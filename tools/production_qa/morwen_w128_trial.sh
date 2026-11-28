@@ -3,6 +3,18 @@ set -euo pipefail
 umask 077
 test -z "${DEST_TOKEN:-}" && test -z "${GH_TOKEN:-}"
 cd "$RUNNER_TEMP/morwen-private-recovery"
+# W133b: on any failure keep bounded VRoid crash diagnostics in the private evidence
+# (W133 run 46199785252: VRoid quit unexpectedly while opening the model, same image as W132).
+collect_crash() {
+  local rc=$?
+  if [ "$rc" -ne 0 ]; then
+    { echo "exit=$rc"; ls -1t "$HOME"/Library/Logs/DiagnosticReports/ 2>/dev/null | head -20; } > evidence/W128-crash-index.txt 2>&1 || true
+    f=$(ls -1t "$HOME"/Library/Logs/DiagnosticReports/VRoid* 2>/dev/null | head -1 || true)
+    if [ -n "$f" ]; then head -c 400000 "$f" > evidence/W128-crash-report.txt || true; fi
+    tail -c 400000 "$RUNNER_TEMP/vroid-player.log" > evidence/W128-player-log.txt 2>/dev/null || true
+  fi
+}
+trap collect_crash EXIT
 test "$(git -C "$GITHUB_WORKSPACE/qualified-vroid" hash-object tools/production_qa/morwen_vroid_session.sh)" = 4221afd5df6282a07bbb370c2fe228892e1fa2f6
 test "$(git -C "$GITHUB_WORKSPACE" hash-object tools/production_qa/morwen_w125_save_return.py)" = f927d3f5e510bb9c76607178a086cf26d4476a59
 mkdir -p qualified-vroid/tools/production_qa
