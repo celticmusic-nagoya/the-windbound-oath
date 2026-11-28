@@ -228,6 +228,15 @@ def test_w132_plan(tmp):
     assert run(lambda d: d["lanes"]["F03"].update(body_deficit_px=5.0)) == "none"       # center lane body is not a flank target
 
 
+def test_w133_outline_trim_and_bounded_crown(tmp):
+    path = [(511.0, 300.0 + 2.4 * i) for i in range(20)]
+    tops = {511: 310}
+    kept, k = w.trim_to_outline(path, tops)
+    assert k == 5 and kept[0][1] >= 312
+    kept, k = w.trim_to_outline(path, {})
+    assert k == 0
+
+
 def main():
     tests = [v for k, v in globals().items() if k.startswith("test_")]
     for fn in tests:

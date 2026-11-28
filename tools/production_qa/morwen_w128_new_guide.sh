@@ -46,6 +46,23 @@ no_modal() {
 }
 
 status STARTED
+main_views() {
+  local p="$1"
+  "$gui" vroid-shortcut front
+  sleep 2
+  "$gui" move 0.70 0.10
+  capture_state "$p-front"
+  "$gui" vroid-shortcut front-right
+  sleep 2
+  capture_state "$p-oblique"
+  "$gui" vroid-shortcut front
+  for n in 1 2 3 4 5 6; do "$gui" vroid-shortcut turn-left; done
+  sleep 2
+  capture_state "$p-profile"
+  "$gui" vroid-shortcut front
+  sleep 1
+}
+main_views W128-main-base
 open_front_editor W128-before Morwen-resume.vroid
 rows W128-before-editor
 "$py" - <<'PY'
@@ -110,7 +127,7 @@ for it in 1 2 3 4; do
   kind=$("$py" "$w128" plan "evidence/$last-guide.json")
   if test "$kind" = crown && "$py" "$w128" crown "evidence/$last.png" "evidence/$last-rows.json" "evidence/$last-registration.json" "evidence/$last-guide.json" "evidence/W128-adjust-$it.json" > "evidence/W128-adjust-$it.txt" 2>"evidence/W128-adjust-$it-error.txt"; then
     :
-  elif test "$kind" = shoulder && "$py" "$w128" shoulder "evidence/$last.png" "evidence/$last-rows.json" "evidence/$last-registration.json" "evidence/$last-guide.json" "evidence/W128-shoulder-$it.json" > "evidence/W128-adjust-$it.txt" 2>"evidence/W128-adjust-$it-error.txt"; then
+  elif test "$kind" != none && "$py" "$w128" shoulder "evidence/$last.png" "evidence/$last-rows.json" "evidence/$last-registration.json" "evidence/$last-guide.json" "evidence/W128-shoulder-$it.json" > "evidence/W128-adjust-$it.txt" 2>"evidence/W128-adjust-$it-error.txt"; then
     :
   else
     echo "adjust$it $kind NOT_APPLIED" >> evidence/W128-guide-attempts.txt
@@ -148,7 +165,7 @@ for lane in $draw; do
   capture_state "W128-$lane-after"
   no_modal "W128-$lane-after"
   "$py" "$w128" newlabel "evidence/$prev.txt" "evidence/W128-$lane-after.txt" > "evidence/W128-$lane-label.txt" 2>&1 || echo LABEL_NOT_OBSERVED >> "evidence/W128-$lane-label.txt"
-  if "$py" "$w128" complete "evidence/$prev.png" "evidence/W128-$lane-after.png" evidence/W128-registration.json "$design" "$lane" "evidence/W128-$lane-completion.json"; then
+  if "$py" "$w128" complete "evidence/$prev.png" "evidence/W128-$lane-after.png" evidence/W128-registration.json "$design" "$lane" "evidence/W128-$lane-completion.json" evidence/W128-g2-guide.json; then
     ndrawn=$((ndrawn+1))
     echo "$lane DRAWN_COMPLETE_G2" >> evidence/W128-lanes.txt
     prev="W128-$lane-after"
@@ -171,6 +188,24 @@ done
 touch evidence/W128-lanes.txt
 status "STROKES_$ndrawn"
 
+# W133 observation: G2 guide/control points from 3/4, profile and top (no mutation).
+"$gui" vroid-shortcut hair-select
+sleep 1
+"$gui" vroid-shortcut front-right
+sleep 2
+"$gui" move 0.70 0.10
+capture_state W128-g2-view-oblique
+"$gui" vroid-shortcut front
+for n in 1 2 3 4 5 6; do "$gui" vroid-shortcut turn-left; done
+sleep 2
+"$gui" move 0.70 0.10
+capture_state W128-g2-view-profile
+"$gui" vroid-shortcut top
+sleep 2
+"$gui" move 0.70 0.10
+capture_state W128-g2-view-top
+"$gui" vroid-shortcut front
+sleep 2
 # 5. Show G1 again (same verified eye point; G1 row is still unselected), verify restoration.
 "$gui" vroid-shortcut hair-select
 sleep 2
@@ -233,6 +268,28 @@ status SAVED_CHECKPOINT
 
 # 6. Reopen the saved copy and verify G1+G2 and the G2 strand labels persisted.
 reopen_copy
+main_views W128-main-cand
+# Zoomed, overlay-free art QA views of the candidate (main editor, no selection/guide).
+"$gui" vroid-shortcut front
+"$gui" zoom 0.50 0.40 12 0
+sleep 2
+"$gui" move 0.70 0.10
+capture_state W128-art-front
+"$gui" vroid-shortcut front-right
+sleep 2
+capture_state W128-art-oblique
+"$gui" vroid-shortcut front
+for n in 1 2 3 4 5 6; do "$gui" vroid-shortcut turn-left; done
+sleep 2
+capture_state W128-art-profile
+"$gui" vroid-shortcut top
+sleep 2
+capture_state W128-art-top
+"$gui" vroid-shortcut front
+sleep 1
+for v in front oblique profile; do
+  "$py" "$GITHUB_WORKSPACE/tools/production_qa/morwen_w133_silhouette.py" compare "evidence/W128-main-base-$v.png" "evidence/W128-main-cand-$v.png" "$v" "evidence/W128-protrusion-$v.json" >> evidence/W128-protrusion.txt 2>&1 || echo "$v CHECK_EXIT_$?" >> evidence/W128-protrusion.txt
+done
 open_front_editor W128-reopened Morwen-c1.vroid
 rows W128-reopened-editor
 read -r r1x r1y r2x r2y <<< "$("$py" "$w128" groups evidence/W128-reopened-editor-rows.json)"
@@ -273,7 +330,7 @@ lanes=(p/'W128-lanes.txt').read_text().splitlines()
 (p/'W128-receipt.json').write_text(json.dumps(dict(
   status='NEW_INDEPENDENT_GUIDE_SAVED_REOPENED_NOT_ADOPTED',source_sha256=sha(p/'input-model.vroid'),
   candidate_sha256=sha(p/'W128-new-guide-not-adopted.vroid'),groups=['Freehand Group 1','Freehand Group 2'],
-  iteration='W132',guide_attempts=(p/'W128-guide-attempts.txt').read_text().splitlines(),
+  iteration='W133',protrusion=(p/'W128-protrusion.txt').read_text().splitlines(),guide_attempts=(p/'W128-guide-attempts.txt').read_text().splitlines(),
   lanes=lanes,draw_plan=(p/'W128-draw-plan.txt').read_text().split(),save_reopen=True,
   screenshots={q.name:sha(q) for q in sorted(p.glob('W128-*.png'))},
   limitations=['G2 guide measured as 2D front proxy; no D4','G1 untouched incl. truncated W108 F01 stub','independent G2/G3/G4 pending']),indent=2))

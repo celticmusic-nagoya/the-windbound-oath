@@ -15,7 +15,7 @@ swiftc "$GITHUB_WORKSPACE/tools/production_qa/morwen_label_boxes.swift" -o "$RUN
 python3 -m venv "$RUNNER_TEMP/w31-venv"
 py="$RUNNER_TEMP/w31-venv/bin/python"
 "$RUNNER_TEMP/w31-venv/bin/pip" install --only-binary=:all: 'Pillow==12.3.0' 'numpy>=2.0,<3'
-"$py" -m py_compile tools/w107_brush.py tools/w108_guide_fit.py tools/w110_camera_register.py "$GITHUB_WORKSPACE/tools/production_qa/morwen_w128_guide.py" "$GITHUB_WORKSPACE/tools/production_qa/morwen_w125_save_return.py"
+"$py" -m py_compile tools/w107_brush.py tools/w108_guide_fit.py tools/w110_camera_register.py "$GITHUB_WORKSPACE/tools/production_qa/morwen_w128_guide.py" "$GITHUB_WORKSPACE/tools/production_qa/morwen_w125_save_return.py" "$GITHUB_WORKSPACE/tools/production_qa/morwen_w133_silhouette.py"
 # Real-fixture preflight of the W128 measurement on the exact W108 F06-ready screen.
 "$py" - <<'PY'
 import json,os,pathlib,sys
