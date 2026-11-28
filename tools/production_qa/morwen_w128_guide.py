@@ -137,6 +137,27 @@ def signed_distance_at(sil, pts):
     return res
 
 
+def outline_top(png):
+    """Per-column top of the non-background silhouette in the editor viewport (no overlays)."""
+    a = rgb(png)
+    bg = np.median(a[195:206, 400:650].reshape(-1, 3), axis=0)
+    m = np.abs(a - bg).max(2) > 18
+    tops = {}
+    for x in range(400, 650):
+        col = np.nonzero(m[180:685, x])[0]
+        if len(col):
+            tops[x] = int(col.min()) + 180
+    return tops
+
+
+def trim_to_outline(path, tops, inside=2):
+    """Drop leading samples above the existing head outline + inside px (W133)."""
+    k = 0
+    while k < len(path) and path[k][1] < tops.get(int(round(path[k][0])), 0) + inside:
+        k += 1
+    return path[k:], k
+
+
 def lane_path(bp, lane, reg, step=2.4):
     (cx, cy), s = reg["center_px"], reg["scale"] * 29 / 51
     t, = [g for g in bp["view_lanes"]["front"] if g["id"] == lane]
@@ -162,7 +183,7 @@ def blue_count(a, x0, x1, y0, y1):
     return int(((b > 170) & (g > 80) & (b - r > 90) & (r < 60)).sum())
 
 
-def guide(png, rows, reg_path, bp_path, out, tool="brush"):
+def guide(png, rows, reg_path, bp_path, out, tool="brush", outline_png=None):
     d = json.loads(Path(rows).read_text())
     require(d["screenshot_sha256"] == sha(png), "stale row capture")
     g1, g2 = groups(rows)
@@ -180,14 +201,17 @@ def guide(png, rows, reg_path, bp_path, out, tool="brush"):
     require(250 <= wire.sum() <= 45000, "G2 guide not established")
     sil, sp, k = silhouette(wire)
     ys, xs = np.nonzero(sil)
+    tops = outline_top(outline_png) if outline_png else {}
     lanes = {}
     for lane in LANES:
         path, cy, s = lane_path(bp, lane, reg)
+        path, trimmed = trim_to_outline(path, tops) if tops else (path, 0)
+        require(len(path) >= 12, "lane trimmed too short")
         require(all(315 <= x <= 710 and 170 <= y <= 685 for x, y in path), "path bounds")
         require(max(y for _, y in path) <= cy - 2 * s, "path crosses iris line")
         dist = signed_distance_at(sil, path)
         r = float(max(dist))
-        lanes[lane] = dict(points=len(path), worst_signed_distance_px=round(r, 3),
+        lanes[lane] = dict(points=len(path), trimmed_root_samples=trimmed, worst_signed_distance_px=round(r, 3),
                            root_deficit_px=round(float(max(dist[:3])), 3),
                            body_deficit_px=round(float(max(dist[3:])), 3),
                            outside_fraction=round(float(sum(v > 0 for v in dist)) / len(dist), 3),
@@ -200,6 +224,8 @@ def guide(png, rows, reg_path, bp_path, out, tool="brush"):
                silhouette_bounds_px=[int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())],
                draw_limit_px=DRAW_LIMIT, uncertainty_px=UNCERTAINTY, registration=str(reg_path),
                g2_row=[g2["x"], g2["y"]], tool=tool, lanes=lanes,
+               outline_sha256=sha(outline_png) if outline_png else None,
+               outline_top={str(x): y for x, y in tops.items() if 440 <= x <= 590},
                draw=[l for l in DRAW_LANES if lanes[l]["draw_eligible"]])
     with Path(out).open("x") as f:
         json.dump(res, f, indent=2)
@@ -216,12 +242,14 @@ def points(guide_json, lane):
     print(" ".join(f"{x:.8f} {y:.8f}" for x, y in pts))
 
 
-def complete(before, after, reg_path, bp_path, lane, out, window=3, threshold=40, minimum=0.9):
+def complete(before, after, reg_path, bp_path, lane, out, guide_json=None, window=3, threshold=40, minimum=0.9):
     a, b = rgb(before), rgb(after)
     reg = json.loads(Path(reg_path).read_text())
     bp = json.loads(Path(bp_path).read_text())
     noise = int(np.abs(a[450:560, 450:575] - b[450:560, 450:575]).max())
     path, _, _ = lane_path(bp, lane, reg)
+    if guide_json:
+        path = [(x * 1024, y * 768) for x, y in json.loads(Path(guide_json).read_text())["lanes"][lane]["normalized_points"]]
     prof = []
     for x, y in path:
         X, Y = round(x), round(y)
@@ -389,6 +417,11 @@ def crown(png, rows_path, reg_path, guide_json, out, margin=2.0, max_lift=27.0):
     require(all(460 <= p[0] <= 565 and 280 <= p[1] <= 380 for p in row), "unqualified crown location")
     need = max(gd["lanes"][l]["root_deficit_px"] for l in LANES)
     lift = need + margin
+    tops = {int(k): v for k, v in (gd.get("outline_top") or {}).items()}
+    if tops:
+        # W133: never raise the guide top above the existing head outline (W132 protruded 9 px).
+        room = min(p[1] - (tops.get(int(round(p[0])), 0) + 1) for p in row)
+        lift = min(lift, room)
     require(lift > 0.5, "no crown lift needed")
     require(lift <= max_lift * ratio, "lift %.1f exceeds bound" % lift)
     drags = [[p[0] / 1024, p[1] / 768, p[0] / 1024, (p[1] - lift) / 768, 0.65] for p in (row[1], row[0], row[2])]

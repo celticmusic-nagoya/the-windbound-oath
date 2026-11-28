@@ -1,4 +1,4 @@
-name: Morwen public runner private Front trial (W132 G2 crown then shoulder, F06/F01)
+name: Morwen public runner private Front trial (W133 F06/F01 in G2 with overlay-free art QA views)
 on:
   pull_request:
     paths:
@@ -9,6 +9,7 @@ on:
       - 'tools/production_qa/test_morwen_public_front_trial.py'
       - 'tools/production_qa/test_morwen_public_front_adapt.py'
       - 'tools/production_qa/morwen_w128*'
+      - 'tools/production_qa/morwen_w133*'
       - 'tools/production_qa/test_morwen_w128_guide.py'
       - 'tools/production_qa/morwen_label_boxes.swift'
       - 'tools/production_qa/morwen_w125_save_return.py'
@@ -44,7 +45,7 @@ jobs:
           python3 tools/production_qa/test_morwen_public_front_adapt.py
           bash -n tools/production_qa/morwen_w128_trial.sh
           bash -n tools/production_qa/morwen_w128_new_guide.sh
-          python3 -m py_compile tools/production_qa/morwen_w128_trial.py tools/production_qa/morwen_w128_guide.py tools/production_qa/morwen_w125_save_return.py
+          python3 -m py_compile tools/production_qa/morwen_w128_trial.py tools/production_qa/morwen_w128_guide.py tools/production_qa/morwen_w125_save_return.py tools/production_qa/morwen_w133_silhouette.py
           test "$(git hash-object tools/production_qa/morwen_w125_save_return.py)" = f927d3f5e510bb9c76607178a086cf26d4476a59
           python3 -m venv "$RUNNER_TEMP/w128-venv"
           "$RUNNER_TEMP/w128-venv/bin/pip" install --only-binary=:all: 'Pillow==12.3.0' 'numpy>=2.0,<3'
