@@ -201,14 +201,17 @@ jobs:
           PY
       - name: Exercise exact compiled helper in isolated synthetic metadata window
         run: python3 tools/production_qa/qualify_vrm_metadata_input_macos.py
+      - name: Report unresolved native qualification without repeating installer download
+        if: github.event.pull_request.number == 659 && !contains(github.event.pull_request.labels.*.name, 'vrm-native-fixture-ready')
+        run: echo 'VRM_NATIVE_UI_QUALIFICATION_HOLD; no native qualification claimed; new causal evidence and reviewer required before reactivation'
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        if: github.event.pull_request.number == 659
+        if: github.event.pull_request.number == 659 && contains(github.event.pull_request.labels.*.name, 'vrm-native-fixture-ready')
         with:
           ref: 3757fdd6ee6b41e4bc0aba12705ef1d431fea6fb
           path: qualified-vroid
           persist-credentials: false
       - name: Qualify exact helper in signed VRoid with disposable fresh model
-        if: github.event.pull_request.number == 659
+        if: github.event.pull_request.number == 659 && contains(github.event.pull_request.labels.*.name, 'vrm-native-fixture-ready')
         timeout-minutes: 14
         run: |
           set -euo pipefail

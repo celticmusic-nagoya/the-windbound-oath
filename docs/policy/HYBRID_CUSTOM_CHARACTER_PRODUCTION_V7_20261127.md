@@ -12,6 +12,19 @@ For all TWO 3D characters/NPCs and all agents/automations, ChatGPT is the prefer
 
 Handoff readiness is evidence-based: relevant D4 PASS, actual editable native base saved/reopened, matched reference views with major silhouette/landmarks and material/UV targets assessed, known residuals and exact bounded refinement tasks, source/output hashes, protected fingerprints, operation qualification and QA status. Do not treat illustrative maturity percentages, stroke completion, CI, provisional 2D lanes or a render alone as acceptance. Hair targets include shared 3D root/tip, scalp attachment, curvature, width/thickness/depth, overlap and registered front/profile/back/top evidence; distinguish measured from inferred, never infer hidden geometry as canon. Skin/eyes/hair/fabric/metal/leather/glass use existing photo-derived material rules, not baked illumination or unlicensed pixels. Perform actual native iterations, not paperwork-only handoff. Preserve latest verified checkpoint; a recipient must retrieve exact bytes, verify SHA/CRC and reopen before ACK. If a needed capability is unavailable, continue qualified independent design/production and route only the specific operation to an authorized executor.
 
+## Advanced native VRoid authoring — director-approved W143 (2026-11-29)
+
+Applies to all TWO 3D characters and NPCs, all agents and automations. VRoid Studio 2.16.0 is primary; maximize native quality, not preset combinations or early Blender migration. [W143 research receipt](https://github.com/celticmusic-nagoya/the-windbound-oath/pull/427#issuecomment-7254583082). This approval establishes technique priority, not runtime qualification or asset adoption.
+
+- Hair: separate deformable guides and independent strands for lower coverage, primary locks, transition locks and fine surface detail; procedural hair for appropriate less-visible regions, freehand for key locks. Fit roots, tips, curvature, width, thickness, taper, twist, cross-section and overlap in registered views. Local repair instead of indiscriminate replacement; no arbitrary strand count or width-only retries. Dedicated group/strand base and highlight materials; protect unrelated shared slots. No baked directional lighting.
+- Face/body: measured shape first; independent iris, highlight, sclera, lid, lash/liner, brow, skin and lip layers as appropriate. Verify actual category, UV, alpha, scale, tint, neutral/blink/smile and accessory fit. Protect base rig and editable body parameters; character-specific proportions, not a universal Morwen ratio.
+- Wardrobe: independently deform and layer native templates, including different categories where qualified. Sequence: native silhouette -> actual UV guide -> verified 3D motif placement -> original independent fabric/pattern/embroidery/trim layers -> import -> matched views, poses, lighting, clipping and local skin mask -> native save/reopen and supported custom-item export. Retain seam, thickness, drape and attachment targets. Reuse qualified existing parts after fit review; never blindly transfer an old UV layout.
+- Accessories: prioritize native glasses and witch hat when design-appropriate, independently adjust shape, scale, placement, colour and texture; verify pupil/bridge/ear, hair clearance, brim/tip and intersections. Qualify accessory .vroidcustomitem import/export/reopen and category-specific XWear exchange; preserve editable originals. Use qualified VRoid sticker tool (stamp, v2.11) for original motifs, one independent raster layer per motif; verify 3D placement before committing. Decals are not substitutes for required protruding geometry.
+- Native MToon is not external PBR. Do not assert unsupported physical roughness, metal/glass or anisotropy channels. Use qualified external tools only for evidenced module-specific limits, independent unsupported parts, or justified interchange/refinement/integration; record actual attempts, limits and editable compatibility. Missing runtime or failed VRM export is not a native feature limitation. VRM transfer is not a global prerequisite: continue qualified native authoring and independent modules; export production candidates after applicable native readiness, source-specific rights and owner checks. Primary environment changes require explicit director approval.
+- Research official VRoid documentation, official creator interviews and Hub creator-described techniques; techniques only, no asset copying. Distinguish documentation, creator self-report, observed editor behavior and verified operation. Qualify features on installed version, category, inputs, rights and exit criteria; do not substitute research/recovery loops for eligible production.
+
+Retain D0–D4, independent G1–G4, rights, protected originals, private/public boundaries, cost and single-writer gates. No blanket launch authority, fixed specialist dependency or formal adoption. Earlier Blender-primary, early-transfer, preset-polish-as-finish, outdated proportions and fixed-role instructions remain superseded; preserve technical evidence and Git history.
+
 ## Precedence and relation to existing policy
 
 - Latest explicit director instruction > this v7.0 > AGENTS.md v6.0 sections and registry > older scoped policies > historical evidence.
@@ -132,7 +145,7 @@ VRoid Studioを主制作環境とし、顔・瞳・肌・身体・髪・対応�
 
 ##### VRoid Studio
 
-人体基盤、顔パラメーター、表情、髪の自由造形、肌・目・衣装テクスチャ、カスタムアイテム制作を担当する。
+人体基盤、顔パラメーター、表情、多層ガイド・独立毛束、肌・目・衣装の部位別テクスチャ、複数型紙の独立変形、標準アクセサリー、独自装飾のスタンプ、カスタムアイテム制作を優先する。上記W143正式方針に従い実機資格を確認する。
 
 顔パーツ、髪型、衣装等は可能な限り新規カスタムから開始する。標準機能の限界を確認し、無理な再現を続けない。
 
@@ -246,13 +259,13 @@ VRoid自由描画・個別毛束編集を第一選択とする。実証済み限
 
 インナー、レッグウェア、上衣、外衣、ベルト、靴、手袋、立体装飾等を独立した構成として制作する。
 
-新規カスタム型紙、独自UV・テクスチャ、Blenderによる立体造形、XWear等を組み合わせる。
+新規カスタム型紙の独立変形・重ね着、実UVガイド、独自テクスチャと装飾別レイヤーを第一選択とする。Blender・XWear等は実証された部位別限界または必要な相互運用に限定する。
 
 既存制作済みの衣装型紙、レッグウェア、ガーター等は正式設計との適合を確認し、有用なら再利用する。
 
 布の厚さ、縫製、折返し、刺繍、金属、革、留め具、重なり、身体との接続を精密に表現する。
 
-眼鏡、装飾品、魔法具、武器、防具等も個別の編集可能なアセットとして制作する。
+眼鏡、帽子、装飾品、魔法具、武器、防具等も個別の編集可能なアセットとして制作する。対応する標準アクセサリーを独自変形して優先し、未対応の立体装備は部位別に補完する。
 
 VRoidの機能限界を超える部分はBlenderで新規制作し、必要に応じてXWearで適合を確認する。
 
@@ -424,7 +437,7 @@ W90までは復元・比較・技術実証用として保護する。旧プリ�
 
 #### 19. 継続的な技術研究
 
-3dnchu、公式技術資料、専門家による制作解説、ハイエンドゲーム、VTuber、フィギュア、アニメーション制作等から有益な技術を継続収集する。
+VRoid公式資料・公式クリエイターインタビュー・VRoid Hubの作者説明、3dnchu、専門家による制作解説、ハイエンドゲーム、VTuber、フィギュア、アニメーション制作等から有益な技術を継続収集する。制作技法のみ参照し、第三者のモデル・テクスチャは無断取得・転用しない。
 
 新技術は実用性、品質向上、商用利用条件、再現性、互換性、総工数を評価して導入する。
 
