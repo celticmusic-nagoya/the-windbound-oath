@@ -40,7 +40,7 @@ if(typeof document!=="undefined"){const input=document.getElementById("model-fil
  const host=document.getElementById("model-status");if(!host)return;
  const make=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
  const panel=make("section","");panel.id="native-sha-panel";panel.className="tile";
- panel.append(make("h3","VRoid・VRM・Blender原本のSHA-256照合"),make("p","取得済み原本と、信頼できる生成／保全記録のSHAを端末内で照合します。形式・ライセンス・再読込・G1〜G4は別途検証。最大100 MiB。ファイル送信なし。"));
+ panel.append(make("h3","VRoid・VRM・Blender原本のSHA-256照合"),make("p","取得済み原本と、信頼できる生成／保全記録のSHAを端末内で照合します。形式・ライセンス・再読込・G1〜G4は別途検証。SHA照合最大1 GiB（1 MiB分割）。描画は従来どおり100 MiBまで。ファイル送信なし。"));
  const source=make("a","VRM→Blender移行担当 PR #570");source.href="https://github.com/celticmusic-nagoya/the-windbound-oath/pull/570";source.rel="noopener noreferrer";panel.append(source);
  const file=make("input","");file.id="native-sha-file";file.type="file";file.accept=".vroid,.vrm,.blend,.glb";
  const fileLabel=make("label","照合するモデル原本");fileLabel.htmlFor=file.id;
@@ -55,10 +55,10 @@ if(typeof document!=="undefined"){const input=document.getElementById("model-fil
   if(busy)return;
   const f=file.files[0],digest=expected.value.trim().toLowerCase().replace(/^sha256:/,"");
   if(!f||!(/\.(vroid|vrm|blend|glb)$/i.test(f.name))||!/^[0-9a-f]{64}$/.test(digest)){out.textContent="対象形式のファイルとSHA-256を指定してください";return;}
-  if(f.size>100*1024*1024||f.size===0){out.textContent="空ファイルまたは100 MiB上限超過";return;}
+  if(f.size>1024**3||f.size===0){out.textContent="空ファイルまたは1 GiB上限超過";return;}
   if(!globalThis.crypto?.subtle){out.textContent="HTTPSまたはlocalhostが必要です";return;}
   busy=true;file.disabled=expected.disabled=verify.disabled=true;out.textContent="照合中";
-  try{const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await f.arrayBuffer())),x=>x.toString(16).padStart(2,"0")).join("");
+  try{const hash=await twoHashFile(f,(done,total)=>{out.textContent="照合中 "+Math.floor(done/total*100)+"%（1 MiB分割）";});
    out.textContent=(hash===digest?"PASS: 指定SHA一致":"FAIL: 指定SHA不一致")+" / "+f.name+" / "+f.size+" bytes / "+hash+" / バイト照合のみ・再読込未検証";
   }catch(e){out.textContent="照合失敗: "+e.message;}
   finally{busy=false;file.disabled=expected.disabled=verify.disabled=false;}

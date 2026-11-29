@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {createReadStream} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 await mkdir('qa-output',{recursive:true});
 const server=spawn('python3',['-m','http.server','8765','--bind','127.0.0.1'],{stdio:'ignore'});
@@ -402,7 +403,7 @@ try {
  }
  await loadLocator({...rec,archive_digest:null});await page.waitForFunction(()=>document.querySelector('#artifact-locator-status').textContent.includes('SHAなし'));
  assert.equal(await locatorCheck.isDisabled(),true);
- await loadLocator({...rec,archive_bytes:128*1024*1024+1});await page.waitForFunction(()=>document.querySelector('#artifact-locator-status').textContent.includes('128 MiB上限超過'));
+ await loadLocator({...rec,archive_bytes:1024**3+1});await page.waitForFunction(()=>document.querySelector('#artifact-locator-status').textContent.includes('1 GiB上限超過'));
  assert.equal(await locatorCheck.isDisabled(),true);
  await locatorInput.setInputFiles({name:'oversize.json',mimeType:'application/json',buffer:Buffer.alloc(16385,32)});
  await page.waitForFunction(()=>document.querySelector('#artifact-locator-status').textContent.includes('16 KiB以内'));assert.equal(await locatorCheck.isDisabled(),true);
@@ -479,6 +480,31 @@ try {
  assert.ok((await nativeResult.innerText()).includes('対象形式'));
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'native SHA mobile overflow');
 
+ // Real file above both former caps; synthetic bytes, not a valid native asset.
+ const largeDir=await mkdtemp(join(tmpdir(),'two-large-sha-')),largePath=join(largeDir,'large.blend');
+ try{
+  const size=160*1024*1024+57;
+  const fd=await open(largePath,'wx');
+  try{await fd.writeFile(Buffer.from('TWO synthetic SHA fixture'));await fd.truncate(size);}finally{await fd.close();}
+  const hash=createHash('sha256');for await(const chunk of createReadStream(largePath))hash.update(chunk);
+  const digest=hash.digest('hex');
+  // Actual Blob slice instrumentation proves bounded read size, not browser RSS.
+  await page.evaluate(()=>{window.__shaSlices=[];window.__shaWholeReads=0;const slice=Blob.prototype.slice,read=Blob.prototype.arrayBuffer;Blob.prototype.slice=function(a,b,...args){if(this.size>128*1024*1024)window.__shaSlices.push([a,b]);return slice.call(this,a,b,...args);};Blob.prototype.arrayBuffer=function(){if(this.size>128*1024*1024){window.__shaWholeReads++;throw Error('full large file read forbidden');}return read.call(this);};});
+  await nativeInput.setInputFiles(largePath);await nativeExpected.fill(digest);await page.locator('#native-sha-verify').click();
+  await page.waitForFunction(()=>document.querySelector('#native-sha-result').textContent.startsWith('PASS:'),null,{timeout:120000});
+  const before=await page.evaluate(()=>window.__shaSlices.length);
+  await zipField.setInputFiles(largePath);await loadLocator({...rec,archive_bytes:size,archive_digest:'sha256:'+digest});
+  await page.waitForFunction(()=>document.querySelector('#artifact-locator-status').textContent.includes('復元情報読込:'));
+  await locatorCheck.click();await page.waitForFunction(()=>document.querySelector('#verify-result').textContent.startsWith('PASS: 復元情報の容量・SHA一致'),null,{timeout:120000});
+  const reads=await page.evaluate(()=>({slices:window.__shaSlices,whole:window.__shaWholeReads}));
+  assert.equal(before,161);assert.equal(reads.slices.length,322);assert.equal(reads.whole,0);
+  for(let j=0;j<2;j++){let pos=0;for(const [a,b] of reads.slices.slice(j*161,(j+1)*161)){assert.equal(a,pos);assert.ok(b>a&&b-a<=1048576);pos=b;}assert.equal(pos,size);}
+  // Preview remains limited and does not read the large input.
+  await page.locator('#preview-zip').click();assert.match(await page.locator('#zip-status').innerText(),/128 MiB以内/);
+  assert.equal(await page.evaluate(()=>window.__shaWholeReads),0);
+  console.log('PASS: real '+size+'-byte synthetic file, native and locator SHA match Node crypto; 322 slices <=1 MiB, zero whole-file reads; preview cap unchanged');
+  await page.locator('#artifact-locator-clear').click();await zipField.setInputFiles([]);await nativeInput.setInputFiles([]);
+ }finally{await rm(largeDir,{recursive:true,force:true});}
  await page.screenshot({path:'qa-output/mobile-diagnostic.png',fullPage:true});
  await page.waitForFunction(()=>!document.querySelector('#refresh').disabled&&!document.querySelector('#handoff-refresh').disabled);
  await page.evaluate(()=>refreshOverview(true));
