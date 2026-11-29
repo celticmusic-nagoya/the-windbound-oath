@@ -28,6 +28,7 @@ on:
       - 'tools/production_qa/transfer_private_release.py'
       - 'tools/production_qa/verify_transfer_output.py'
       - 'tools/production_qa/vrm_export_session.sh'
+      - 'tools/production_qa/test_vrm_speed_regression.py'
       - 'tools/production_qa/test_restore_morwen_artifact_preflight.py'
       - 'tools/production_qa/shared_artifact_reuse.py'
       - 'tools/production_qa/test_shared_artifact_reuse.py'
@@ -80,6 +81,7 @@ jobs:
           set -euo pipefail
           node --test tools/production_qa/test_reviewed_launch_contract.cjs
           python3 -m unittest discover -s tools/production_qa -p test_restore_morwen_artifact_preflight.py -v
+          python3 -m unittest discover -s tools/production_qa -p test_vrm_speed_regression.py -v
       - name: Check candidate pins against checked-out files
         run: |
           python3 - <<'PY'
