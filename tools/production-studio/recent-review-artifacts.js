@@ -360,7 +360,7 @@ function renderRecent(){
      document.getElementById("zip-status").textContent="対象 "+x.name+" のZIPを選択し、必要に応じSHA照合後、ZIP内画像を表示してください。";
      file.scrollIntoView({block:"center"});file.focus({preventScroll:true});
     });card.append(b);
-   }else card.append(make("p",x.metadataOnly?"新規・未分類候補：公開メタデータのみ。内容と権利を確認後に画像登録。":"128 MiB超：GitHubで取得後、端末上で展開してください。"));
+   }else card.append(make("p",x.metadataOnly?"新規・未分類候補：公開メタデータのみ。内容と権利を確認後に画像登録。":"128 MiB超：画像表示は端末上で展開。SHA照合は1 GiB以内で端末内検査ツールを利用できます。"));
    area.append(card);
   }
  status.textContent=rows.length+" 件（直近100 Artifact中、API未失効フラグ・同一制作元、表示 "+rows.length+" / "+eligible.length+"）／ "+lastSuccess+(rows.length?"":"。対象未検出の場合は担当PRを確認。")+(lastError?" / 更新失敗: "+lastError+"。前回取得分を保持。":"");
