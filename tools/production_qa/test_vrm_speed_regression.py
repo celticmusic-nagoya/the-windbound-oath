@@ -97,5 +97,38 @@ class Regression(unittest.TestCase):
         self.assertFalse(ready(text, (800, 600), 'menu'))
 
 
+    def test_slow_observations_and_deadline(self):
+        import time
+        import types
+        body = Path(__file__).with_name('vrm_export_session.sh').read_text().split("<<'PY'\n", 1)[1].rsplit('\nPY\n', 1)[0]
+        tree = ast.parse(body)
+        names = {'TITLE', 'MENU', 'OPTIONS'}
+        selected = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in {'export_ready', 'wait_export'}) or (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names for t in n.targets))]
+        ns = {'time': time}
+        exec(compile(ast.Module(body=selected, type_ignores=[]), '<wait>', 'exec'), ns)
+        good = ns['TITLE'] + '|Export as VRM|Upload to VRoid Hub'
+        for texts, latency, budget, expected, count in [
+            ([good, good], 3.2, 20, True, 2),
+            ([good, 'unknown', good, good], 3.2, 20, True, 4),
+            ([good, good], 3.2, 5, False, 2),
+            (['unknown'] * 8, 3.2, 20, False, 6),
+        ]:
+            with self.subTest(budget=budget, expected=expected, count=count):
+                now = [0.0]
+                calls = []
+                def sleep(seconds): now[0] += seconds
+                def observe(label):
+                    text = texts[len(calls)]
+                    calls.append(label)
+                    now[0] += latency
+                    return label, text, types.SimpleNamespace(size=(1024, 768))
+                if expected:
+                    ns['wait_export'](observe, 'menu', timeout=budget, clock=lambda: now[0], sleep=sleep)
+                else:
+                    with self.assertRaises(TimeoutError):
+                        ns['wait_export'](observe, 'menu', timeout=budget, clock=lambda: now[0], sleep=sleep)
+                self.assertEqual(len(calls), count)
+
+
 if __name__ == '__main__':
     unittest.main()

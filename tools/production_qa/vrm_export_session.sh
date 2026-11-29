@@ -130,11 +130,20 @@ def wait_export(observe, target, *, timeout, clock=time.monotonic, sleep=time.sl
         if clock() >= deadline:
             break
         count += 1
+        started = clock()
         result = observe(f'vrm-{target}-poll-{count}')
+        path, text, image = result
+        ready = export_ready(text, image.size, target)
+        anchors = MENU if target == 'menu' else OPTIONS
+        print('VRM_WAIT_OBSERVATION', target, count,
+              'seconds', round(clock() - started, 3),
+              'dimensions', int(image.size == (1024, 768)),
+              'title', int(TITLE in text),
+              'anchors', ''.join(str(int(a.casefold() in text.casefold())) for a in anchors),
+              'ready', int(ready), flush=True)
         if clock() >= deadline:
             break
-        path, text, image = result
-        if export_ready(text, image.size, target):
+        if ready:
             if previous:
                 return result
             previous = True
@@ -298,9 +307,9 @@ def main():
     source_ok()
     _, _, im = shot("export-editor", "Face", "Hairstyle", "Body", "Outfit")
     click(927, 77)
-    p, _, _ = wait_export(observe, "menu", timeout=5)
+    p, _, _ = wait_export(observe, "menu", timeout=20)
     send("click-label", p, "Export as VRM", "Export as VRM")
-    p, t, _ = wait_export(observe, "options", timeout=10)
+    p, t, _ = wait_export(observe, "options", timeout=25)
     require("VRM Settings" not in t and [s.strip() for s in t.split("|")].count("Export") == 1,
             "options Export is not unique")
     send("click-label", p, "Export", "Export Info")

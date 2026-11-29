@@ -53,10 +53,10 @@ def main():
     assert len(titles) == 1, "disposable editor title not verified"
     ns["TITLE"] = ns["EDITOR_TITLE"] = titles[0]
     click(927, 77)
-    p, _, _ = ns["wait_export"](observe, "menu", timeout=5)
+    p, _, _ = ns["wait_export"](observe, "menu", timeout=20)
     print("VROID_FIXTURE_EXPORT_MENU_PASS", flush=True)
     send("click-label", p, "Export as VRM", "Export as VRM")
-    p, _, _ = ns["wait_export"](observe, "options", timeout=10)
+    p, _, _ = ns["wait_export"](observe, "options", timeout=25)
     print("VROID_FIXTURE_EXPORT_OPTIONS_PASS", flush=True)
     send("click-label", p, "Export", "Export Info")
     for i in range(5):
