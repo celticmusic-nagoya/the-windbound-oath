@@ -18,10 +18,9 @@ foreach ($bad in @($fixture.Replace('2.17.0','2.16.0'),$fixture.Replace('downloa
     if (!$rejected) { throw 'unsafe/ambiguous link accepted' }
 }
 Write-Output 'WINDOWS_217_RESOLVER_6_CASES_PASS'
-$page = Join-Path $root 'page.html'
-& curl.exe --fail --silent --show-error --proto '=https' --max-time 45 --max-filesize 20000000 'https://vroid.com/en/studio' -o $page
-if ($LASTEXITCODE -ne 0) { throw 'official page download failed' }
-$url = Resolve-OfficialLink (Get-Content -LiteralPath $page -Raw)
+# Only consume the strictly validated output of the separate publisher-page job.
+$url = $env:TWO_VROID217_WINDOWS_URL
+if ([string]::IsNullOrEmpty($url) -or $url -cnotmatch ('\A' + $pattern + '\z')) { throw 'WINDOWS_217_LINK_OUTPUT_INVALID' }
 Write-Output "WINDOWS_217_URL $url"
 $installer = Join-Path $root 'VRoid217.exe'
 & curl.exe --fail --silent --show-error --proto '=https' --max-time 300 --max-filesize 1600000000 $url -o $installer

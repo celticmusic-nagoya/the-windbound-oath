@@ -285,9 +285,63 @@ jobs:
         run: |
           bash -n tools/production_qa/audit_vroid_217_bundle.sh
           bash tools/production_qa/audit_vroid_217_bundle.sh
+  vroid-official-217-windows-link:
+    # Causal recovery: resolve the public publisher page on the previously successful macOS route.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == '7761a068e33ae3c1c4423185efcfe4c7dc2647f7' && github.run_attempt == 1
+    runs-on: macos-15
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    outputs:
+      installer_url: ${{ steps.resolve.outputs.installer_url }}
+    steps:
+      - name: Resolve unique version-exact official Windows link without downloading the installer
+        id: resolve
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$(mktemp -d "$RUNNER_TEMP/two-vroid217-winlink.XXXXXX")"
+          curl --fail --silent --show-error --proto '=https' --max-time 45 --max-filesize 20000000 'https://vroid.com/en/studio' -o "$root/page.html"
+          url="$(python3 - "$root/page.html" <<'PY'
+          import html, pathlib, re, sys
+          from html.parser import HTMLParser
+          class Links(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.hrefs = []
+              def handle_starttag(self, tag, attrs):
+                  if tag == "a":
+                      self.hrefs.extend(v for k,v in attrs if k == "href" and v)
+          pattern = r"https://download\.vroid\.com/dist/[A-Za-z0-9_-]+/VRoidStudio-v2\.17\.0-win\.exe"
+          def resolve(raw):
+              p = Links()
+              p.feed(raw)
+              hits = {v for v in p.hrefs if re.fullmatch(pattern, v)}
+              hits |= set(re.findall(pattern + r'(?=["\s<\\])', html.unescape(raw).replace(r"\/", "/")))
+              if len(hits) != 1:
+                  raise ValueError("OFFICIAL_217_LINK_UNRESOLVED; no guessed installer")
+              return hits.pop()
+          fixture = "https://download.vroid.com/dist/FIXTURE/VRoidStudio-v2.17.0-win.exe"
+          assert resolve('<a href="' + fixture + '">Windows</a>') == fixture
+          assert resolve('<script>const x="' + fixture + '";</script>') == fixture
+          for wrong in (fixture.replace("2.17.0","2.16.0"), fixture.replace("download.vroid.com","example.com"), fixture + "?x", fixture + '.evil', fixture + '" ' + fixture.replace("FIXTURE","OTHER") + '"'):
+              try:
+                  resolve('<a href="' + wrong + '">x</a>')
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError("unsafe or ambiguous link accepted")
+          print("OFFICIAL_LINK_RESOLVER_7_CASES_PASS", file=sys.stderr)
+          print(resolve(pathlib.Path(sys.argv[1]).read_text()))
+          PY
+          )"
+          printf 'installer_url=%s\n' "$url" >> "$GITHUB_OUTPUT"
+          printf 'WINDOWS_217_PUBLISHER_LINK %s\n' "$url"
   vroid-official-217-windows-acquisition:
     # Alternate supported OS, one-shot read-only publisher acquisition.
-    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == 'acf7209c948e91172f1e46234e6550916d6bb8f7' && github.run_attempt == 1
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == '7761a068e33ae3c1c4423185efcfe4c7dc2647f7' && github.run_attempt == 1
+    needs: vroid-official-217-windows-link
     runs-on: windows-2025
     timeout-minutes: 10
     permissions:
@@ -298,6 +352,8 @@ jobs:
           persist-credentials: false
       - name: Check exact Windows distribution and signature without installation
         shell: pwsh
+        env:
+          TWO_VROID217_WINDOWS_URL: ${{ needs.vroid-official-217-windows-link.outputs.installer_url }}
         run: |
           $errors = $null
           $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'tools/production_qa/audit_vroid_217_windows.ps1'), [ref]$null, [ref]$errors)
