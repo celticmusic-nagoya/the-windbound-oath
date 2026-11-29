@@ -38,6 +38,8 @@ jobs:
               f.write('cc0_transport='+str(root+'stage_public_cc0.py' in paths).lower()+'\n')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('dulcimer_transport='+str(root+'stage_public_dulcimer.py' in paths).lower()+'\n')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('vsco_cello_transport='+str(root+'stage_public_vsco_cello.py' in paths).lower()+'\n')
           print('Music delta: A01',a01,'A02',a02)
           PY
       - name: Verify or install distribution FFmpeg
@@ -76,6 +78,18 @@ jobs:
         with:
           name: upstream-public-ccby-dulcimer-subset
           path: ${{ runner.temp }}/dulcimer-source-subset/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Stage pinned public CC0 VSCO cello recordings
+        if: steps.scope.outputs.vsco_cello_transport == 'true'
+        run: |
+          python -m py_compile tools/audio-production/stage_public_vsco_cello.py
+          python tools/audio-production/stage_public_vsco_cello.py "$RUNNER_TEMP/vsco-cello-subset"
+      - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.vsco_cello_transport == 'true'
+        with:
+          name: upstream-public-cc0-vsco-cello-subset
+          path: ${{ runner.temp }}/vsco-cello-subset/
           retention-days: 1
           if-no-files-found: error
       - name: Actual offline audio processing and QA
