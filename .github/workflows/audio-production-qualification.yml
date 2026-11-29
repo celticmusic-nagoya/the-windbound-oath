@@ -36,6 +36,8 @@ jobs:
               f.write('button_probe='+str(root+'probe_button_accordion.py' in paths).lower()+'\n')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('cc0_transport='+str(root+'stage_public_cc0.py' in paths).lower()+'\n')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('dulcimer_transport='+str(root+'stage_public_dulcimer.py' in paths).lower()+'\n')
           print('Music delta: A01',a01,'A02',a02)
           PY
       - name: Verify or install distribution FFmpeg
@@ -62,6 +64,18 @@ jobs:
         with:
           name: upstream-public-cc0-accordion-subset
           path: ${{ runner.temp }}/cc0-source-subset/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Stage pinned CC BY dulcimer recordings with attribution
+        if: steps.scope.outputs.dulcimer_transport == 'true'
+        run: |
+          python -m py_compile tools/audio-production/stage_public_dulcimer.py
+          python tools/audio-production/stage_public_dulcimer.py "$RUNNER_TEMP/dulcimer-source-subset"
+      - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.dulcimer_transport == 'true'
+        with:
+          name: upstream-public-ccby-dulcimer-subset
+          path: ${{ runner.temp }}/dulcimer-source-subset/
           retention-days: 1
           if-no-files-found: error
       - name: Actual offline audio processing and QA
