@@ -151,7 +151,11 @@ test("locator binds same repository identity, exact digest and source metadata w
  assert.throws(()=>recoveryLocator(row,"bad"));
 });
 
-const {twoHashFile}=require("./artifact-verify.js");
+// Browser classic script, not an ES module despite package.json type.
+const shaContext={module:{exports:{}}};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,"artifact-verify.js"),"utf8"),shaContext);
+const {twoHashFile}=shaContext.module.exports;
+assert.equal(typeof twoHashFile,"function");
 const {createHash}=require("node:crypto");
 test("incremental SHA matches independent Node crypto across padding and chunk boundaries",async()=>{
  for(const size of [0,1,55,56,63,64,65,119,120,127,128,129,1048575,1048576,1048577,2097152+57]){
