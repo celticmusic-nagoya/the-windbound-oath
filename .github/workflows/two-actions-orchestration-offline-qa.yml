@@ -158,3 +158,38 @@ jobs:
             console.log("LIVE_PRIOR_READ_ONLY_HOLD",e.message.split("\n")[0]);
           }
           JS
+
+  vrm-macos-compile:
+    # Standard public runner; no native source, secrets, VRoid launch or GUI events.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-15
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile the exact embedded CoreGraphics helper
+        run: |
+          set -euo pipefail
+          swiftc --version
+          python3 - <<'PY'
+          import ast, hashlib, pathlib, subprocess, tempfile
+          path = pathlib.Path("tools/production_qa/vrm_export_session.sh")
+          body = path.read_text().split("<<'PY'\n", 1)[1].rsplit("\nPY\n", 1)[0]
+          tree = ast.parse(body)
+          assignments = [n for n in tree.body if isinstance(n, ast.Assign)
+                         and any(isinstance(t, ast.Name) and t.id == "SCRIPT" for t in n.targets)]
+          assert len(assignments) == 1
+          source = ast.literal_eval(assignments[0].value)
+          assert isinstance(source, str) and "import CoreGraphics" in source
+          with tempfile.TemporaryDirectory() as td:
+              src = pathlib.Path(td) / "metadata-input.swift"
+              binary = pathlib.Path(td) / "metadata-input"
+              src.write_bytes(source.encode("utf-8"))
+              subprocess.run(["swiftc", str(src), "-o", str(binary)], check=True, timeout=60)
+              assert binary.is_file() and not binary.is_symlink() and binary.stat().st_size > 0
+              print("MACOS_COREGRAPHICS_COMPILE_PASS", hashlib.sha256(src.read_bytes()).hexdigest())
+              # Deliberately do not execute the event-emitting binary.
+          PY
