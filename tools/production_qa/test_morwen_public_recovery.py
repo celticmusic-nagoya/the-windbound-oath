@@ -74,4 +74,5 @@ class Test(unittest.TestCase):
         with patch.object(m.time,'sleep'):
             with self.assertRaises(m.ActiveSnapshotBlocked):m.check_active(lambda *a:{'total_count':1,'workflow_runs':[{'id':1}]},'x','y','1')
         self.assertEqual(m.STAGE,'PRIVATE_ACTIVE_ROW_INCOMPLETE')
+from test_morwen_public_recovery_verified_trial import SuccessorTrialTests
 if __name__=='__main__':unittest.main()
