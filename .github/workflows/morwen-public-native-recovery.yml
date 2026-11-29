@@ -1,4 +1,4 @@
-name: Morwen public runner private material records (W151)
+name: Morwen public runner private W166 crown work-copy reopen (W167)
 on:
   pull_request:
     paths:
@@ -12,6 +12,7 @@ on:
       - 'tools/production_qa/test_morwen_public_front_adapt.py'
       - 'tools/production_qa/morwen_w128*'
       - 'tools/production_qa/morwen_w133*'
+      - 'tools/production_qa/morwen_w167*'
       - 'tools/production_qa/test_morwen_w128_guide.py'
       - 'tools/production_qa/morwen_label_boxes.swift'
       - 'tools/production_qa/morwen_w125_save_return.py'
@@ -60,6 +61,9 @@ jobs:
           "$RUNNER_TEMP/w128-venv/bin/pip" install --only-binary=:all: 'Pillow==12.3.0' 'numpy>=2.0,<3'
           "$RUNNER_TEMP/w128-venv/bin/python" tools/production_qa/test_morwen_w128_guide.py
           "$RUNNER_TEMP/w128-venv/bin/python" tools/production_qa/test_morwen_public_recovery_guide_measure.py
+          python3 -m py_compile tools/production_qa/morwen_w167_workcopy.py
+          python3 tools/production_qa/morwen_w167_workcopy.py --selftest
+          bash -n tools/production_qa/morwen_w167_views.sh
   recover:
     if: github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor_id == '315379131' && github.run_attempt == 1 && vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true'
     runs-on: macos-15
@@ -87,15 +91,55 @@ jobs:
           bash -n tools/production_qa/morwen_public_recovery_startup.sh
           python3 tools/production_qa/test_morwen_public_recovery.py
           swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"
-      - name: Verify active-job exclusion and restore exact durable successor
+      - name: Verify active-job exclusion and restore the exact private W166 work copy
         env:
           GH_TOKEN: ${{ github.token }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: python3 tools/production_qa/morwen_public_recovery_successor.py prepare
-      - name: Compare exact front material references and textures (read-only)
+        run: python3 tools/production_qa/morwen_w167_workcopy.py prepare
+      - name: Install the previously qualified signed VRoid build
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/morwen-private-recovery"
+          (
+            curl --fail --location --proto '=https' --max-time 420 --output "$RUNNER_TEMP/vroid.dmg" 'https://download.vroid.com/dist/2cbXSb76Bf/VRoidStudio-v2.16.0-mac.dmg'
+            echo "d3d8900b6397e9ed7cea640c679b07dfff011eb9fc393533e26419f5fcf546f6  $RUNNER_TEMP/vroid.dmg" | shasum -a 256 -c
+            hdiutil verify "$RUNNER_TEMP/vroid.dmg"
+            mkdir -p "$RUNNER_TEMP/vroid-mount"
+            hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/vroid-mount" "$RUNNER_TEMP/vroid.dmg"
+            app="$(find "$RUNNER_TEMP/vroid-mount" -maxdepth 2 -name '*.app' -print -quit)"
+            test -n "$app"
+            codesign --verify --deep --strict "$app"
+            spctl --assess --type execute -vv "$app"
+            ditto "$app" "$RUNNER_TEMP/VRoidStudio.app"
+            hdiutil detach "$RUNNER_TEMP/vroid-mount"
+          ) > evidence/install.log 2>&1 || { echo SIGNED_INSTALL_BLOCKED; exit 1; }
+          echo SIGNED_INSTALL_PASS
+      - name: Read-only reopen of the W166 work copy and art views (no save)
+        id: reopen
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/morwen-private-recovery"
+          bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_w167_views.sh" > evidence/gui.log 2>&1 || { echo W167_REOPEN_BLOCKED; exit 1; }
+          echo W167_VIEWS_CAPTURED_REVIEW_REQUIRED
+      - name: Preserve private evidence (review required, not adopted)
+        if: steps.reopen.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: python3 tools/production_qa/morwen_public_recovery_material_records.py
+        run: python3 tools/production_qa/morwen_w167_workcopy.py publish-ok
+      - name: Quarantine private failure evidence
+        if: steps.reopen.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+        run: |
+          python3 tools/production_qa/morwen_w167_workcopy.py publish-failed
+          exit 1
