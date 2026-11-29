@@ -150,3 +150,22 @@ test("locator binds same repository identity, exact digest and source metadata w
  assert.throws(()=>recoveryLocator({...row,head:"bad"},"2026-11-28T12:00:00Z"));
  assert.throws(()=>recoveryLocator(row,"bad"));
 });
+
+const {twoHashFile}=require("./artifact-verify.js");
+const {createHash}=require("node:crypto");
+test("incremental SHA matches independent Node crypto across padding and chunk boundaries",async()=>{
+ for(const size of [0,1,55,56,63,64,65,119,120,127,128,129,1048575,1048576,1048577,2097152+57]){
+  const bytes=Buffer.alloc(size);for(let i=0;i<size;i++)bytes[i]=(i*31+(i>>>9))&255;
+  const calls=[],progress=[];
+  const file={size,arrayBuffer(){throw Error("full read forbidden");},slice(a,b){calls.push([a,b]);return {arrayBuffer:async()=>Uint8Array.from(bytes.subarray(a,b)).buffer};}};
+  const actual=await twoHashFile(file,(n,total)=>progress.push([n,total]));
+  assert.equal(actual,createHash("sha256").update(bytes).digest("hex"),"size "+size);
+  assert.equal(calls.length,Math.ceil(size/1048576));
+  let pos=0;for(const [a,b] of calls){assert.equal(a,pos);assert.ok(b>a&&b-a<=1048576);pos=b;}assert.equal(pos,size);
+  if(size)assert.deepEqual(progress.at(-1),[size,size]);
+ }
+});
+test("bounded SHA rejects oversized and short read without full buffer",async()=>{
+ await assert.rejects(twoHashFile({size:1024**3+1,slice(){throw Error("should not read");}}),/1 GiB/);
+ await assert.rejects(twoHashFile({size:1,slice:()=>({arrayBuffer:async()=>new ArrayBuffer(0)})}),/サイズ不一致/);
+});
