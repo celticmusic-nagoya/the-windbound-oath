@@ -15,6 +15,11 @@ if ((Get-State 'Sample Models Recently Edited Models').State -ne 'HOME_CANDIDATE
 Write-Output 'WINDOWS_SURFACE_CLASSIFIER_5_CASES_PASS'
 if ((Get-State 'Create a New Model').State -ne 'UNKNOWN' -or (Get-State 'Fatal error Face Hairstyle Body Outfit').State -ne 'ERROR') { throw 'STATE_NEGATIVE_FIXTURE_FAIL' }
 Write-Output 'WINDOWS_SURFACE_NEGATIVE_2_CASES_PASS'
+function Test-ClientBounds([int]$x,[int]$y,[int]$w,[int]$h,[int]$sx,[int]$sy,[int]$sw,[int]$sh,[int]$limit) {
+    return ($w -ge 320 -and $h -ge 200 -and $w -le $limit -and $h -le $limit -and $sw -ge 320 -and $sh -ge 200 -and $x -ge $sx -and $y -ge $sy -and ($x+$w) -le ($sx+$sw) -and ($y+$h) -le ($sy+$sh))
+}
+if (!(Test-ClientBounds 0 0 1024 768 0 0 1024 768 4096) -or !(Test-ClientBounds -800 0 800 600 -800 0 800 600 4096) -or (Test-ClientBounds -1 0 1024 768 0 0 1024 768 4096) -or (Test-ClientBounds 0 0 1920 1080 0 0 1024 768 4096) -or (Test-ClientBounds 0 0 319 200 0 0 1024 768 4096) -or (Test-ClientBounds 0 0 5000 1000 0 0 6000 1200 4096)) { throw 'BOUNDS_FIXTURE_FAIL' }
+Write-Output 'WINDOWS_BOUNDS_6_CASES_PASS'
 if ($FixtureOnly) { return }
 if ($ProcId -le 0 -or [string]::IsNullOrWhiteSpace($ExpectedPath)) { throw 'TARGET_ARGUMENTS_REQUIRED' }
 $proc = Get-Process -Id $ProcId
@@ -47,6 +52,11 @@ public static class TwoSurface {
  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h,out RECT r);
  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h,ref POINT p);
  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+ [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
+ [DllImport("user32.dll")] public static extern int GetSystemMetrics(int nIndex);
+ [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+ [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+ [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h,int command);
 }
 '@
 $null = [TwoSurface]::SetProcessDPIAware()
@@ -88,22 +98,48 @@ try {
     if ((Get-State (Read-LocalBitmap $tmp)).State -ne 'HOME_CANDIDATE') { throw 'OCR_SYNTHETIC_FIXTURE_FAIL' }
     Write-Output 'WINDOWS_OCR_SYNTHETIC_PASS'
     Remove-Item -LiteralPath $tmp -Force
-    $proc.Refresh()
-    $hwnd = $proc.MainWindowHandle
-    [uint32]$owner = 0
-    $null = [TwoSurface]::GetWindowThreadProcessId($hwnd,[ref]$owner)
-    if ($owner -ne $ProcId -or [TwoSurface]::GetForegroundWindow() -ne $hwnd) { throw 'TARGET_NOT_FOREGROUND_HOLD' }
-    $rect = New-Object TwoSurface+RECT
-    $origin = New-Object TwoSurface+POINT
-    if (![TwoSurface]::GetClientRect($hwnd,[ref]$rect) -or ![TwoSurface]::ClientToScreen($hwnd,[ref]$origin)) { throw 'CLIENT_BOUNDS_HOLD' }
-    $width = $rect.Right-$rect.Left; $height = $rect.Bottom-$rect.Top
-    $screen = [Windows.Forms.SystemInformation]::VirtualScreen
-    if ($width -lt 320 -or $height -lt 200 -or $width -gt [Windows.Media.Ocr.OcrEngine]::MaxImageDimension -or $height -gt [Windows.Media.Ocr.OcrEngine]::MaxImageDimension -or $origin.X -lt $screen.Left -or $origin.Y -lt $screen.Top -or ($origin.X+$width) -gt $screen.Right -or ($origin.Y+$height) -gt $screen.Bottom) { throw 'CLIENT_BOUNDS_UNSAFE_HOLD' }
+    # Same thread and native coordinate space for client and screen; never crop a partial window.
+    $priorDpiContext = [TwoSurface]::SetThreadDpiAwarenessContext([IntPtr](-4))
+    if ($priorDpiContext -eq [IntPtr]::Zero) { throw 'PER_MONITOR_DPI_CONTEXT_HOLD' }
+    function Measure-Target {
+        $proc.Refresh()
+        $hwnd = $proc.MainWindowHandle
+        [uint32]$owner = 0
+        $null = [TwoSurface]::GetWindowThreadProcessId($hwnd,[ref]$owner)
+        if ($proc.HasExited -or $proc.Path -ne $ExpectedPath -or $hwnd -eq [IntPtr]::Zero -or $owner -ne $ProcId -or [TwoSurface]::GetForegroundWindow() -ne $hwnd -or [TwoSurface]::IsIconic($hwnd)) { throw 'TARGET_NOT_FOREGROUND_HOLD' }
+        $rect = New-Object TwoSurface+RECT
+        $origin = New-Object TwoSurface+POINT
+        if (![TwoSurface]::GetClientRect($hwnd,[ref]$rect) -or ![TwoSurface]::ClientToScreen($hwnd,[ref]$origin)) { throw 'CLIENT_BOUNDS_HOLD' }
+        $width = $rect.Right-$rect.Left; $height = $rect.Bottom-$rect.Top
+        $sx = [TwoSurface]::GetSystemMetrics(76); $sy = [TwoSurface]::GetSystemMetrics(77)
+        $sw = [TwoSurface]::GetSystemMetrics(78); $sh = [TwoSurface]::GetSystemMetrics(79)
+        $monitors = [TwoSurface]::GetSystemMetrics(80)
+        $dpi = [TwoSurface]::GetDpiForWindow($hwnd)
+        $maxDim = [Windows.Media.Ocr.OcrEngine]::MaxImageDimension
+        Write-Host "WINDOWS_BOUNDS client=$($origin.X),$($origin.Y),$width,$height screen=$sx,$sy,$sw,$sh dpi=$dpi monitors=$monitors ocr_limit=$maxDim"
+        if ($monitors -ne 1 -or $sw -lt 320 -or $sh -lt 200 -or $dpi -eq 0) { throw 'DISPLAY_ENVIRONMENT_HOLD' }
+        $fits = Test-ClientBounds $origin.X $origin.Y $width $height $sx $sy $sw $sh $maxDim
+        return [pscustomobject]@{Handle=$hwnd;X=$origin.X;Y=$origin.Y;Width=$width;Height=$height;Fits=$fits}
+    }
+    $measured = Measure-Target
+    if (!$measured.Fits) {
+        # Resize only the already verified foreground target; no clicks, modal acceptance or display changes.
+        if (![TwoSurface]::ShowWindowAsync($measured.Handle,3)) { throw 'TARGET_MAXIMIZE_REQUEST_FAILED' }
+        Start-Sleep -Seconds 3
+        $after = Measure-Target
+        if ($after.Handle -ne $measured.Handle) { throw 'TARGET_WINDOW_CHANGED_HOLD' }
+        $measured = $after
+        Write-Output "WINDOWS_MAXIMIZE_REMEASURE fits=$($measured.Fits)"
+    }
+    if (!$measured.Fits) { throw 'CLIENT_BOUNDS_UNSAFE_HOLD' }
+    $hwnd = $measured.Handle
+    $width = $measured.Width; $height = $measured.Height
     $capture = New-Object Drawing.Bitmap $width,$height
     $g = [Drawing.Graphics]::FromImage($capture)
     try {
-        $g.CopyFromScreen($origin.X,$origin.Y,0,0,$capture.Size)
-        if ([TwoSurface]::GetForegroundWindow() -ne $hwnd) { throw 'FOREGROUND_CHANGED_HOLD' }
+        $g.CopyFromScreen($measured.X,$measured.Y,0,0,$capture.Size)
+        $post = Measure-Target
+        if (!$post.Fits -or $post.Handle -ne $hwnd -or $post.X -ne $measured.X -or $post.Y -ne $measured.Y -or $post.Width -ne $width -or $post.Height -ne $height) { throw 'CAPTURE_GEOMETRY_CHANGED_HOLD' }
         $colors = @{}
         for ($y=0;$y -lt $height;$y += [Math]::Max(1,[int]($height/16))) { for ($x=0;$x -lt $width;$x += [Math]::Max(1,[int]($width/16))) { $colors[$capture.GetPixel($x,$y).ToArgb()] = $true } }
         Write-Output "WINDOWS_CLIENT_CAPTURE width=$width height=$height sampled_colors=$($colors.Count)"
@@ -113,4 +149,7 @@ try {
     $s = Get-State (Read-LocalBitmap $tmp)
     Report-State $s 'LOCAL_OCR'
     if ($s.State -eq 'UNKNOWN') { throw 'UNRECOGNIZED_SURFACE_HOLD' }
-} finally { if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force } }
+} finally {
+    if ($null -ne $priorDpiContext -and $priorDpiContext -ne [IntPtr]::Zero) { $null = [TwoSurface]::SetThreadDpiAwarenessContext($priorDpiContext) }
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force }
+}
