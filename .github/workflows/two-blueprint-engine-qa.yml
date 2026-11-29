@@ -141,3 +141,131 @@ jobs:
           path: ${{ runner.temp }}/out
           retention-days: 14
           if-no-files-found: error
+  v5-read-only-render:
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 668 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/bpy-native-alpha-render-20261130'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Restore locked historical V5 input (read only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_REPOSITORY" = celticmusic-nagoya/the-windbound-oath
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)" = public
+          root="$RUNNER_TEMP/v5-read-only"
+          mkdir -m 700 "$root"
+          metadata=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15109973314" --jq '[.workflow_run.id,.expired,.digest]|@tsv')
+          test "$metadata" = "$(printf '45807905449\tfalse\tsha256:f4fbd642fdb0a74f0579d2bca5f8bb0643d1aeb50cbbfdfa266c434387638aa3')"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15109973314/zip" > "$root/v5.zip"
+          echo 'f4fbd642fdb0a74f0579d2bca5f8bb0643d1aeb50cbbfdfa266c434387638aa3  '"$root/v5.zip" | sha256sum -c
+      - name: Prepare exact bpy runtime
+        run: python -I tools/blueprint_engine/ensure_runtime.py
+      - name: Read original and render two private runner-local views
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/v5-read-only"
+          cat > "$root/probe.py" <<'PYTHON'
+          import hashlib
+          import json
+          import pathlib
+          import sys
+          import zipfile
+          from PIL import Image, ImageStat
+          import bpy
+          
+          root = pathlib.Path(sys.argv[1]).resolve()
+          archive = root / 'v5.zip'
+          expected_archive = 'f4fbd642fdb0a74f0579d2bca5f8bb0643d1aeb50cbbfdfa266c434387638aa3'
+          expected_native = '1876ae7edbf008689cdfe7ed2f3d154283ebe8c7c0356141704798b2f0bdd58b'
+          member = 'cliff_coast_scan_v5_UNAPPROVED.blend'
+          source = root / member
+          report = root / 'receipt.json'
+          stage = 'preflight'
+          def digest(p):
+              with p.open('rb') as f:
+                  return hashlib.file_digest(f, 'sha256').hexdigest()
+          try:
+              assert bpy.app.version_string == '5.3.0'
+              assert bpy.app.build_hash.decode() == '02f0899d78e3'
+              assert digest(archive) == expected_archive
+              with zipfile.ZipFile(archive) as z:
+                  assert len(z.namelist()) == len(set(z.namelist())) == 4
+                  assert z.testzip() is None
+                  receipt = json.loads(z.read('qa.json'))
+                  assert receipt['outputs'][member] == expected_native
+                  for name, h in receipt['outputs'].items():
+                      assert hashlib.sha256(z.read(name)).hexdigest() == h
+                  source.write_bytes(z.read(member))
+              assert digest(source) == expected_native
+              stage = 'native_open'
+              bpy.ops.wm.read_factory_settings(use_empty=True)
+              bpy.context.preferences.filepaths.use_scripts_auto_execute = False
+              bpy.ops.wm.open_mainfile(filepath=str(source), load_ui=False, use_scripts=False)
+              scene = bpy.context.scene
+              assert scene.camera is not None
+              assert sum(o.type == 'MESH' for o in scene.objects) > 100
+              assert not any(im.source == 'FILE' and not im.packed_file and not pathlib.Path(bpy.path.abspath(im.filepath)).is_file() for im in bpy.data.images)
+              before = digest(source)
+              stage = 'cycles_render'
+              scene.render.engine = 'CYCLES'
+              scene.cycles.device = 'CPU'
+              scene.cycles.samples = 4
+              scene.cycles.seed = 49
+              scene.cycles.use_denoising = False
+              scene.render.resolution_x = 320
+              scene.render.resolution_y = 180
+              scene.render.resolution_percentage = 100
+              scene.render.image_settings.file_format = 'PNG'
+              scene.render.image_settings.color_mode = 'RGB'
+              scene.render.use_compositing = False
+              scene.render.use_sequencer = False
+              scene.render.use_border = False
+              results = []
+              for name in ('stored', 'event'):
+                  if name == 'event':
+                      cam = scene.camera.copy()
+                      cam.data = scene.camera.data.copy()
+                      scene.collection.objects.link(cam)
+                      cam.parent = None
+                      cam.constraints.clear()
+                      cam.rotation_mode = 'XYZ'
+                      cam.location = (-27, 9, 7.5774605253)
+                      cam.rotation_euler = (1.595, 0, -1.95)
+                      cam.data.type = 'PERSP'
+                      cam.data.lens = 22
+                      cam.data.sensor_width = 36
+                      scene.camera = cam
+                  png = root / (name + '.png')
+                  scene.render.filepath = str(png)
+                  bpy.ops.render.render(write_still=True)
+                  with Image.open(png) as im:
+                      im.load()
+                      assert im.size == (320, 180)
+                      std = ImageStat.Stat(im.convert('RGB')).stddev
+                      assert max(std) > 5, 'blank image'
+                  results.append({'view': name, 'bytes': png.stat().st_size, 'sha256': digest(png), 'size': [320,180]})
+              stage = 'source_protection'
+              assert digest(source) == before == expected_native
+              assert results[0]['sha256'] != results[1]['sha256']
+              report.write_text(json.dumps({'status':'PASS','blender':'5.3.0','build':'02f0899d78e3','source_sha256_verified':True,'source_unchanged':True,'render_count':2,'engine':'CYCLES_CPU','samples':4,'renders':results}))
+          except BaseException as exc:
+              report.write_text(json.dumps({'status':'FAIL','stage':stage,'exception_type':type(exc).__name__}))
+              raise
+          PYTHON
+          python -m py_compile "$root/probe.py"
+          status=0
+          python -I "$root/probe.py" "$root" > "$root/native.log" 2>&1 || status=$?
+          if [[ -f "$root/receipt.json" ]]; then cat "$root/receipt.json"; else echo 'V5_PROBE_FAILED_BEFORE_RECEIPT'; fi
+          test "$status" = 0
+          python -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["status"]=="PASS" and r["render_count"]==2 and r["source_unchanged"]' "$root/receipt.json"
