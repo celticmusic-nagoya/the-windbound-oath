@@ -59,13 +59,26 @@ def main():
     p, _, _ = ns["wait_export"](observe, "options", timeout=25)
     print("VROID_FIXTURE_EXPORT_OPTIONS_PASS", flush=True)
     send("click-label", p, "Export", "Export Info")
-    for i in range(5):
-        time.sleep(3)
-        _, text, im = observe("fixture-metadata-" + str(i))
-        if all(ns["dialog_flags"](im, text)[:2]) and all(ns["dialog_flags"](im, text)[2]) and "Export Format" in text and "VRM1.0" in text and ns["blue"](im, 286, 189):
-            break
-    else:
-        raise RuntimeError("metadata dialog not verified; no further input")
+    # Reuse the production metadata transition, including its conditional
+    # alternate button locator. No second click unless all five observations
+    # prove that the exact options screen is still present.
+    mains = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main"]
+    assert len(mains) == 1
+    transition = [n for n in mains[0].body if isinstance(n, ast.FunctionDef)
+                  and n.name in {"metadata_state", "await_metadata"}]
+    assert {n.name for n in transition} == {"metadata_state", "await_metadata"}
+    class DisposableTitle(ast.NodeTransformer):
+        def visit_Constant(self, node):
+            if node.value == "VRoid Studio 2.16.0 - Morwen-resume.vroid":
+                return ast.copy_location(ast.Constant(value=titles[0]), node)
+            return node
+    module = ast.fix_missing_locations(DisposableTitle().visit(ast.Module(body=transition, type_ignores=[])))
+    # No source file exists in this disposable test; the fixture is never saved.
+    # Still check the foreground before the historically qualified alternate click.
+    ns.update(observe=observe, click=click, source_ok=foreground)
+    exec(compile(module, "<exact metadata transition>", "exec"), ns)
+    im = ns["await_metadata"]()
+    assert ns["blue"](im, 286, 189), "VRM1.0 selection not verified"
     print("VROID_FIXTURE_METADATA_DIALOG_PASS", flush=True)
     values = {"name": "Morwen-transfer-FIXTURE", "version": "0.2", "creator": "TWO-QA-FIXTURE"}
     with tempfile.TemporaryDirectory(dir=root, prefix="helper-") as tmp:
