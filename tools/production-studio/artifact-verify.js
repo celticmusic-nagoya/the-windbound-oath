@@ -1,6 +1,8 @@
 "use strict";
 // FIPS 180-4; 1 MiB aligned slices, bounded state, never full file buffer.
-async function twoHashFile(file,progress=()=>{}){
+async function twoHashFile(file,progress=()=>{},signal){
+ const check=()=>{if(signal?.aborted){const e=new Error("照合を中止しました");e.name="AbortError";throw e;}};
+ check();
  const limit=1024**3,chunk=1024**2;
  if(!Number.isSafeInteger(file?.size)||file.size<0||file.size>limit||typeof file.slice!=="function")throw Error("SHA照合の1 GiB上限またはファイル形式不正");
  const k=new Uint32Array([
@@ -27,14 +29,18 @@ async function twoHashFile(file,progress=()=>{}){
  }
  const tail=new Uint8Array(128);let remainder=0;
  for(let offset=0;offset<file.size;offset+=chunk){
+  check();
   const end=Math.min(offset+chunk,file.size),buf=await file.slice(offset,end).arrayBuffer();
+  check();
   if(buf.byteLength!==end-offset)throw Error("分割読込みサイズ不一致");
   const v=new DataView(buf),complete=buf.byteLength-buf.byteLength%64;
   for(let p=0;p<complete;p+=64)block(v,p);
   remainder=buf.byteLength-complete;
   if(remainder)tail.set(new Uint8Array(buf,complete,remainder));
   progress(end,file.size);
+  check();
  }
+ check();
  tail[remainder]=0x80;
  const padding=remainder<56?64:128,bits=file.size*8,view=new DataView(tail.buffer);
  view.setUint32(padding-8,Math.floor(bits/4294967296),false);
@@ -48,9 +54,9 @@ if(typeof document==="undefined")return;
 const REPO="celticmusic-nagoya/the-windbound-oath",LIMIT=1024**3,JSON_LIMIT=16384;
 const get=id=>document.getElementById(id);
 const zipInput=get("artifact-zip"),expected=get("artifact-digest"),verify=get("verify-artifact"),result=get("verify-result");
-const preview=get("preview-zip");
+const preview=get("preview-zip"),cancel=get("artifact-sha-cancel");
 const input=get("artifact-locator"),clear=get("artifact-locator-clear"),status=get("artifact-locator-status"),source=get("artifact-locator-source");
-let generation=0,mode="manual",locator=null,busy=false;
+let generation=0,mode="manual",locator=null,busy=false,controller=null;
 const id=n=>Number.isSafeInteger(n)&&n>0;
 const label=s=>typeof s==="string"&&s.length>0&&s.length<=180&&!/[\x00-\x1f\x7f]/.test(s);
 const time=s=>typeof s==="string"&&s.length<=40&&Number.isFinite(Date.parse(s));
@@ -66,6 +72,7 @@ function readLocator(x){
  return {name:x.name,id:x.artifact_id,run:x.run_id,head:x.head_sha,bytes:x.archive_bytes,digest:x.archive_digest,observed:x.metadata_observed_at,expiry:x.expires_at,url};
 }
 function controls(){
+ cancel.disabled=!busy||!!controller?.signal.aborted;
  zipInput.disabled=busy||preview.disabled;input.disabled=busy;clear.disabled=busy;
  expected.disabled=busy||mode!=="manual";
  verify.disabled=busy||mode==="loading"||mode==="invalid"||(mode==="locator"&&(!locator?.digest||locator.bytes>LIMIT));
@@ -76,6 +83,7 @@ function manual(digest=""){
  ++generation;locator=null;mode="manual";input.value="";expected.value=digest;hideSource();status.textContent="復元情報未選択・手動SHA照合";result.textContent="未照合";controls();
 }
 clear.addEventListener("click",()=>{if(!busy)manual();});
+cancel.addEventListener("click",()=>{if(!busy||!controller)return;controller.abort();cancel.disabled=true;result.textContent="照合中止処理中";});
 window.addEventListener("studio-artifact-target",e=>{
  if(busy||preview.disabled)return;
  const digest=e.detail?.digest;
@@ -109,12 +117,12 @@ verify.addEventListener("click",async()=>{
  if(file.size>LIMIT){result.textContent="1 GiB上限超過（SHA照合の上限）";return;}
  if(pin&&file.size!==pin.bytes){result.textContent="FAIL: 復元情報の容量と不一致 / "+file.size+" bytes（期待 "+pin.bytes+" bytes）";return;}
  if(!globalThis.crypto?.subtle){result.textContent="HTTPSまたはlocalhostが必要です";return;}
- busy=true;controls();preview.disabled=true;result.textContent="照合中 0%";
+ busy=true;controller=new AbortController();controls();preview.disabled=true;result.textContent="照合中 0%";
  try{
-  const hash=await twoHashFile(file,(done,total)=>{result.textContent="照合中 "+Math.floor(done/total*100)+"%（1 MiB分割）";});
+  const hash=await twoHashFile(file,(done,total)=>{result.textContent="照合中 "+Math.floor(done/total*100)+"%（1 MiB分割）";},controller.signal);
   result.textContent=(hash===digest?(pin?"PASS: 復元情報の容量・SHA一致":"PASS: 指定digestと一致"):(pin?"FAIL: 復元情報のSHA不一致":"FAIL: 指定digestと不一致"))+" / "+file.name+" / "+hash+(pin?" / 記録とのバイト一致のみ・発行者認証／ZIP内部／保全／原本再読込／品質は未確認":" / 来歴・内容・品質は別途確認");
- }catch(e){result.textContent="照合失敗: "+e.message;}
- finally{busy=false;preview.disabled=false;controls();}
+ }catch(e){result.textContent=e.name==="AbortError"?"照合中止・未検証":"照合失敗: "+e.message;}
+ finally{busy=false;controller=null;preview.disabled=false;controls();}
 });
 zipInput.addEventListener("change",()=>{if(!busy)result.textContent="未照合";});
 expected.addEventListener("input",()=>{if(!busy)result.textContent="未照合";});
