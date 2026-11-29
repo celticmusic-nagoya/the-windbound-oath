@@ -59,21 +59,29 @@ def guide_tree(raw,depth=0):
         else: raise ValueError('UNEXPECTED_GUIDE_WIRE_TYPE')
     return out
 
+def index_top(top):
+    req(collections.Counter(f for f,t,x in top)=={1:1,2:1,3:1,4:52,5:40,6:1})
+    by_name={}; protected=[]; target_group=0
+    for f,t,x in top:
+        req(t==2)
+        name=txt(one(x,2)) if f in (4,5) else 'top_'+str(f)
+        # W108 has seven same-name AdditionalClothingSkinAlphaMask records.
+        # Only target hair categories must be unique; keep EVERY other fingerprint.
+        if f==4 and name in (FRONT,BACK):
+            req(name not in by_name); by_name[name]=x
+        if (f,name)==(5,FRONT_GROUP): target_group+=1
+        if (f,name) not in ((4,FRONT),(5,FRONT_GROUP)):
+            protected.append([f,name,r.sha(x)])
+    req(set(by_name)=={FRONT,BACK} and target_group==1)
+    return by_name,protected
+
 def inspect(native):
     with zipfile.ZipFile(io.BytesIO(native)) as z:
         r.require(v.inventory(z,nested=True)==v.NAMES)
         meta=v.unique_json(z.read('meta.json')); model=v.unique_json(z.read('v1model/meta.json'))
         req([meta[k] for k in ('vroidVersionMajor','vroidVersionMinor','vroidVersionPatch')]==[2,16,0] and model['modelBinEncodingVersion']==1)
         raw=z.read('v1model/data.bin')
-    top=parse(raw); req(collections.Counter(f for f,t,x in top)=={1:1,2:1,3:1,4:52,5:40,6:1})
-    by_name={}; protected=[]
-    for f,t,x in top:
-        req(t==2)
-        name=txt(one(x,2)) if f in (4,5) else 'top_'+str(f)
-        if f==4:
-            req(name not in by_name); by_name[name]=x
-        if (f,name) not in ((4,FRONT),(5,FRONT_GROUP)):
-            protected.append([f,name,r.sha(x)])
+    by_name,protected=index_top(parse(raw))
     front=by_name[FRONT]; back=group_records(by_name[BACK]); groups=[]
     global_record=one(raw,3); mats={}
     for x in many(one(global_record,5),9):
@@ -102,7 +110,9 @@ def run(api,env,root):
     pin=v.unique_json((root/'pin.json').read_bytes()); native=v.verify((root/'source.zip').read_bytes(),pin)
     r.require(pin['source_sha256']==r.NATIVE_SHA and native==(Path(env['RUNNER_TEMP'])/'Morwen-resume.vroid').read_bytes())
     r.stage('HAIR_RECORD_PARENT'); parent=d.fetch_parent(api,env)
-    r.stage('HAIR_RECORD_COMPARE'); a=inspect(parent); b=inspect(native); delta=compare(a,b)
+    r.stage('HAIR_RECORD_PARENT_LAYOUT'); a=inspect(parent)
+    r.stage('HAIR_RECORD_SUCCESSOR_LAYOUT'); b=inspect(native)
+    r.stage('HAIR_RECORD_COMPARE'); delta=compare(a,b)
     r.require(len(a['groups'])==1 and len(a['groups'][0]['strands'])==5 and a['back_groups']==18)
     report=dict(status='EXACT_NATIVE_RECORDS_NOT_WORLD_GEOMETRY_NOT_D4',parent=a,successor=b,delta=delta,run_id=env['GITHUB_RUN_ID'],source_release_asset_id=pin['asset_id'],limitations=['Wire field paths inferred from qualified VRoid 2.16.0 samples, not official schema','Guide and strand numbers are stored records only; no physical units, transform evaluation, scalp surface or attachment claimed','No native writer, GUI edit, VRM export or material import; no adoption'])
     data=json.dumps(report,sort_keys=True,indent=2,allow_nan=False).encode()
@@ -132,6 +142,31 @@ def selftest():
     else:raise AssertionError('nonfinite accepted')
     assert one(b'\x12\x01a',2)==b'a'
     print('HAIR_RECORD_SYNTHETIC_8_PASS',flush=True)
+    def vi(n):
+        out=bytearray()
+        while n>=128: out.append((n&127)|128); n>>=7
+        out.append(n); return bytes(out)
+    def named(name): 
+        data=name.encode(); return b'\x12'+vi(len(data))+data
+    top=[(f,2,b'') for f in (1,2,3,6)]
+    names=[FRONT,BACK]+['other-'+str(i) for i in range(43)]+['duplicate-mask']*7
+    top += [(4,2,named(n)) for n in names]
+    top += [(5,2,named(n)) for n in [FRONT_GROUP]+['group-'+str(i) for i in range(39)]]
+    _, protected=index_top(top)
+    assert len(protected)==94 and sum(x[1]=='duplicate-mask' for x in protected)==7
+    for replacement in (FRONT,BACK):
+        bad=list(top); bad[6]=(4,2,named(replacement))
+        try:index_top(bad)
+        except ValueError:pass
+        else:raise AssertionError('duplicate target accepted')
+    bad=list(top); bad[-1]=(5,2,named(FRONT_GROUP))
+    try:index_top(bad)
+    except ValueError:pass
+    else:raise AssertionError('duplicate target group accepted')
+    bad=list(top); bad[6]=(4,2,named('other-changed'))
+    assert sorted(index_top(bad)[1])!=sorted(protected)
+    print('HAIR_RECORD_DUPLICATE_CATEGORY_5_PASS',flush=True)
+
 
 if __name__=='__main__':
     try:
