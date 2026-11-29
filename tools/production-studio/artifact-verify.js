@@ -66,7 +66,7 @@ function readLocator(x){
  return {name:x.name,id:x.artifact_id,run:x.run_id,head:x.head_sha,bytes:x.archive_bytes,digest:x.archive_digest,observed:x.metadata_observed_at,expiry:x.expires_at,url};
 }
 function controls(){
- zipInput.disabled=busy;input.disabled=busy;clear.disabled=busy;
+ zipInput.disabled=busy||preview.disabled;input.disabled=busy;clear.disabled=busy;
  expected.disabled=busy||mode!=="manual";
  verify.disabled=busy||mode==="loading"||mode==="invalid"||(mode==="locator"&&(!locator?.digest||locator.bytes>LIMIT));
 }
@@ -77,7 +77,7 @@ function manual(digest=""){
 }
 clear.addEventListener("click",()=>{if(!busy)manual();});
 window.addEventListener("studio-artifact-target",e=>{
- if(busy)return;
+ if(busy||preview.disabled)return;
  const digest=e.detail?.digest;
  if(typeof digest!=="string"||!(/^[a-f0-9]{64}$/.test(digest)||digest===""))return;
  zipInput.value="";zipInput.dispatchEvent(new Event("change"));manual(digest);
@@ -106,7 +106,7 @@ verify.addEventListener("click",async()=>{
  const file=zipInput.files[0],pin=mode==="locator"?locator:null;
  const digest=pin?pin.digest?.slice(7):expected.value.trim().toLowerCase().replace(/^sha256:/,"");
  if(!file||!digest||!/^[a-f0-9]{64}$/.test(digest)){result.textContent="ZIPと配布元SHA-256を指定してください";return;}
- if(file.size>LIMIT){result.textContent="128 MiB上限超過（端末メモリ保護）";return;}
+ if(file.size>LIMIT){result.textContent="1 GiB上限超過（SHA照合の上限）";return;}
  if(pin&&file.size!==pin.bytes){result.textContent="FAIL: 復元情報の容量と不一致 / "+file.size+" bytes（期待 "+pin.bytes+" bytes）";return;}
  if(!globalThis.crypto?.subtle){result.textContent="HTTPSまたはlocalhostが必要です";return;}
  busy=true;controls();preview.disabled=true;result.textContent="照合中 0%";
