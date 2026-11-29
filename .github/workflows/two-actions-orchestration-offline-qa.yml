@@ -30,6 +30,8 @@ on:
       - 'tools/production_qa/vrm_export_session.sh'
       - 'tools/production_qa/test_vrm_speed_regression.py'
       - 'tools/production_qa/qualify_vrm_metadata_input_macos.py'
+      - 'tools/production_qa/qualify_vrm_vroid_fixture.sh'
+      - 'tools/production_qa/qualify_vrm_vroid_fixture.py'
       - 'tools/production_qa/test_restore_morwen_artifact_preflight.py'
       - 'tools/production_qa/shared_artifact_reuse.py'
       - 'tools/production_qa/test_shared_artifact_reuse.py'
@@ -83,6 +85,8 @@ jobs:
           node --test tools/production_qa/test_reviewed_launch_contract.cjs
           python3 -m unittest discover -s tools/production_qa -p test_restore_morwen_artifact_preflight.py -v
           python3 -m unittest discover -s tools/production_qa -p test_vrm_speed_regression.py -v
+          bash -n tools/production_qa/qualify_vrm_vroid_fixture.sh
+          python3 -m py_compile tools/production_qa/qualify_vrm_vroid_fixture.py
       - name: Check candidate pins against checked-out files
         run: |
           python3 - <<'PY'
@@ -163,8 +167,9 @@ jobs:
   vrm-macos-compile:
     # Standard public runner; no native source, secrets or VRoid launch. Synthetic fixture only.
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: reviewed-launch-contract
     runs-on: macos-15
-    timeout-minutes: 5
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -196,3 +201,19 @@ jobs:
           PY
       - name: Exercise exact compiled helper in isolated synthetic metadata window
         run: python3 tools/production_qa/qualify_vrm_metadata_input_macos.py
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: github.event.pull_request.number == 659
+        with:
+          ref: 3757fdd6ee6b41e4bc0aba12705ef1d431fea6fb
+          path: qualified-vroid
+          persist-credentials: false
+      - name: Qualify exact helper in signed VRoid with disposable fresh model
+        if: github.event.pull_request.number == 659
+        timeout-minutes: 14
+        run: |
+          set -euo pipefail
+          bash -n tools/production_qa/qualify_vrm_vroid_fixture.sh
+          python3 -m py_compile tools/production_qa/qualify_vrm_vroid_fixture.py
+          python3 -m venv "$RUNNER_TEMP/two-vroid-fixture-venv"
+          "$RUNNER_TEMP/two-vroid-fixture-venv/bin/pip" install --only-binary=:all: 'Pillow==12.3.0'
+          bash tools/production_qa/qualify_vrm_vroid_fixture.sh "$PWD/qualified-vroid/tools/production_qa/macos_gui.swift" "$PWD/tools/production_qa/qualify_vrm_vroid_fixture.py"
