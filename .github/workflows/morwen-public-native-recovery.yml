@@ -1,4 +1,4 @@
-name: Morwen public runner private hair records (W149)
+name: Morwen public runner private material records (W151)
 on:
   pull_request:
     paths:
@@ -44,6 +44,8 @@ jobs:
           python3 tools/production_qa/test_morwen_public_recovery_source_delta.py
           python3 -m py_compile tools/production_qa/morwen_public_recovery_hair_records.py
           python3 tools/production_qa/morwen_public_recovery_hair_records.py --selftest
+          python3 -m py_compile tools/production_qa/morwen_public_recovery_material_records.py
+          python3 tools/production_qa/morwen_public_recovery_material_records.py --selftest
           bash -n tools/production_qa/morwen_public_front_trial.sh
           python3 -m py_compile tools/production_qa/morwen_public_front_trial.py
           python3 tools/production_qa/test_morwen_public_front_trial.py
@@ -91,9 +93,9 @@ jobs:
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
         run: python3 tools/production_qa/morwen_public_recovery_successor.py prepare
-      - name: Measure exact hair records with duplicate-category fix (read-only)
+      - name: Compare exact front material references and textures (read-only)
         env:
           GH_TOKEN: ${{ github.token }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: python3 tools/production_qa/morwen_public_recovery_hair_records.py
+        run: python3 tools/production_qa/morwen_public_recovery_material_records.py
