@@ -1,3 +1,4 @@
+param([switch]$InspectSurface)
 # Disposable standard public Windows runner; exact signed installer; no user data or GUI input.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_EVENT_NAME -ne 'pull_request') { throw 'PR only' }
@@ -69,6 +70,12 @@ try {
     }
     if ($proc.HasExited -or $seen -lt 2) { throw 'WINDOWS_GUI_STARTUP_HOLD' }
     Write-Output 'WINDOWS_RESPONSIVE_WINDOW_OBSERVED_NOT_EDITOR_QUALIFIED'
+    if ($InspectSurface) {
+        $appHash = (Get-FileHash -LiteralPath $app.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($appHash -cne '5761736a817f27e7120a992e6784af42d3b6c23e423e9d45b97a66063bcaf838') { throw 'INSTALLED_APP_SHA_MISMATCH' }
+        & powershell.exe -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'inspect_vroid_217_windows_surface.ps1') -ProcId $proc.Id -ExpectedPath $app.FullName
+        if ($LASTEXITCODE -ne 0) { throw 'WINDOWS_SURFACE_INSPECTION_HOLD' }
+    }
 } finally {
     if (!$proc.HasExited) { Stop-Process -Id $proc.Id -ErrorAction SilentlyContinue }
 }
