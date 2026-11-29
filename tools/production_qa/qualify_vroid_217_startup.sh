@@ -55,7 +55,7 @@ let expected = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileUR
 let live = apps.filter { !$0.isTerminated && $0.bundleURL?.standardizedFileURL.resolvingSymlinksInPath() == expected }
 let front = NSWorkspace.shared.frontmostApplication
 let foreground = live.count == 1 && front?.processIdentifier == live[0].processIdentifier
-print("VROID217_PROCESS_COUNT \(live.count) FOREGROUND \(foreground ? 1 : 0) INPUT_ACCESS \(CGPreflightPostEventAccess() ? 1 : 0)")
+print("VROID217_BUNDLE_COUNT \(apps.count) PROCESS_COUNT \(live.count) FOREGROUND \(foreground ? 1 : 0) INPUT_ACCESS \(CGPreflightPostEventAccess() ? 1 : 0)")
 guard foreground else { exit(3) }
 if CommandLine.arguments.count == 2 { exit(0) }
 let req = VNRecognizeTextRequest()
@@ -85,26 +85,77 @@ if texts.contains("get started") || texts.contains("welcome to vroid studio") ||
 }
 SWIFT
 swiftc "$root/observe.swift" -o "$root/observe"
-# Only the exact signed bundle is launched. Do not interact with its UI.
-open -n -a "$app" --args -logFile "$root/player.log"
-echo "VROID217_LAUNCH_REQUESTED"
-recognized=0
-for delay in 20 20 30 30; do
-  sleep "$delay"
-  if "$root/observe" "$app"; then
-    screencapture -x "$root/screen.png"
-    if "$root/observe" "$app" "$root/screen.png"; then
-      recognized=$((recognized+1))
-    else
-      recognized=0
-    fi
-    if [ "$recognized" -ge 2 ]; then
-      echo "VROID217_STARTUP_UI_TWO_OBSERVATIONS_PASS_NO_INPUT"
-      exit 0
-    fi
-  else
+# Causal change: launch the exact verified executable as an owned child.
+# The previous LaunchServices open returned zero but no verified process was observed.
+# Keep raw process/player logs local; emit only finite diagnostic categories.
+python3 - "$root" "$app" <<'PY'
+import pathlib, plistlib, re, subprocess, sys, time
+root, app = map(pathlib.Path, sys.argv[1:])
+info = plistlib.loads((app/"Contents/Info.plist").read_bytes())
+name = info["CFBundleExecutable"]
+assert name == pathlib.Path(name).name
+exe = app/"Contents/MacOS"/name
+assert exe.is_file() and not exe.is_symlink()
+print("VROID217_EXECUTABLE_ARCH", subprocess.check_output(["lipo","-archs",str(exe)], text=True, timeout=10).strip(), flush=True)
+print("VROID217_HOST_ARCH", subprocess.check_output(["uname","-m"], text=True, timeout=10).strip(), flush=True)
+patterns = {
+    "graphics": r"Metal|graphics device|GfxDevice|GPU",
+    "crash": r"crash|SIGSEGV|SIGABRT|fatal error",
+    "dependency": r"dyld|Library not loaded|bad CPU type|architecture",
+    "license": r"licen[cs]e|terms of use",
+    "network": r"network|connection|HTTP|TLS",
+    "unity": r"Unity|Initialize engine",
+}
+def diagnostics():
+    data = ""
+    for filename in ("player.log", "process.log"):
+        file = root/filename
+        if file.is_file():
+            with file.open("rb") as f:
+                f.seek(max(0,file.stat().st_size-1024*1024))
+                data += f.read().decode(errors="replace")
+            print("VROID217_LOG_BYTES", filename, file.stat().st_size, flush=True)
+    for label, pattern in patterns.items():
+        print("VROID217_DIAGNOSTIC", label, int(bool(re.search(pattern,data,re.I))), flush=True)
+with (root/"process.log").open("wb") as out:
+    try:
+        p = subprocess.Popen([str(exe), "-logFile", str(root/"player.log")],
+                             cwd=exe.parent, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+    except OSError as e:
+        print("VROID217_EXEC_ERROR_ERRNO", e.errno, flush=True)
+        diagnostics()
+        raise SystemExit(1)
+    print("VROID217_CHILD_STARTED", flush=True)
     recognized=0
-  fi
-done
-echo "VROID217_STARTUP_UI_HOLD_NO_INPUT"
-exit 1
+    try:
+        for delay in (10, 15, 25, 30, 30):
+            time.sleep(delay)
+            code=p.poll()
+            print("VROID217_CHILD_ALIVE", int(code is None), flush=True)
+            if code is not None:
+                print("VROID217_CHILD_EXIT", code, flush=True)
+                diagnostics()
+                raise SystemExit(1)
+            if subprocess.run([str(root/"observe"),str(app)],timeout=15).returncode == 0:
+                subprocess.run(["screencapture","-x",str(root/"screen.png")],check=True,timeout=15)
+                if subprocess.run([str(root/"observe"),str(app),str(root/"screen.png")],timeout=20).returncode == 0:
+                    recognized+=1
+                else:
+                    recognized=0
+                if recognized>=2:
+                    print("VROID217_STARTUP_UI_TWO_OBSERVATIONS_PASS_NO_INPUT",flush=True)
+                    raise SystemExit(0)
+            else:
+                recognized=0
+        diagnostics()
+        print("VROID217_STARTUP_UI_HOLD_NO_INPUT",flush=True)
+        raise SystemExit(1)
+    finally:
+        if p.poll() is None:
+            p.terminate()
+            try:
+                p.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait(timeout=5)
+PY

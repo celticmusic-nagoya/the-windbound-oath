@@ -255,7 +255,7 @@ jobs:
           bash tools/production_qa/qualify_vroid_217_official.sh
   vroid-official-217-startup:
     # Signed, exact-byte disposable startup; no credentials, native asset or input events.
-    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == 'fbea4d83f9aeef0f788c9d41ce2a8076957f66fd' && github.run_attempt == 1
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == 'd5d62c01cb4d9140e859cffa175e337f8721757b' && github.run_attempt == 1
     runs-on: macos-15
     timeout-minutes: 12
     permissions:
@@ -264,7 +264,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Launch verified 2.17.0 and observe startup UI without input
+      - name: Diagnose exact 2.17.0 child process and observe startup without input
         run: |
           bash -n tools/production_qa/qualify_vroid_217_startup.sh
           bash tools/production_qa/qualify_vroid_217_startup.sh
