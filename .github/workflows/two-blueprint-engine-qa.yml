@@ -141,7 +141,7 @@ jobs:
           path: ${{ runner.temp }}/out
           retention-days: 14
           if-no-files-found: error
-official-wheel-locators:
+  official-wheel-locators:
     if: github.event_name == 'pull_request' && github.event.pull_request.number == 668 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/bpy-native-alpha-render-20261130'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
