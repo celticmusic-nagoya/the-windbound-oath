@@ -173,3 +173,17 @@ test("bounded SHA rejects oversized and short read without full buffer",async()=
  await assert.rejects(twoHashFile({size:1024**3+1,slice(){throw Error("should not read");}}),/1 GiB/);
  await assert.rejects(twoHashFile({size:1,slice:()=>({arrayBuffer:async()=>new ArrayBuffer(0)})}),/サイズ不一致/);
 });
+
+test("abort before reading, after an awaited slice, and at the last progress event never returns a digest",async()=>{
+ const calls=[];const chunk=1048576;
+ const file={size:chunk+1,slice(a,b){calls.push([a,b]);return {arrayBuffer:async()=>new ArrayBuffer(b-a)};}};
+ let c=new AbortController();c.abort();
+ await assert.rejects(twoHashFile(file,()=>{},c.signal),{name:"AbortError"});assert.equal(calls.length,0);
+ c=new AbortController();
+ const pending={size:chunk,slice(){return {arrayBuffer:async()=>{c.abort();return new ArrayBuffer(chunk);}};}};
+ await assert.rejects(twoHashFile(pending,()=>assert.fail("aborted read must not report progress"),c.signal),{name:"AbortError"});
+ c=new AbortController();
+ await assert.rejects(twoHashFile(file,()=>c.abort(),c.signal),{name:"AbortError"});assert.equal(calls.length,1);
+ c=new AbortController();
+ await assert.rejects(twoHashFile({size:1,slice(){return {arrayBuffer:async()=>new ArrayBuffer(1)};}},()=>c.abort(),c.signal),{name:"AbortError"});
+});
