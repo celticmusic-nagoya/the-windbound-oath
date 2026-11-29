@@ -13,6 +13,7 @@ Status: research shared by director approval; not tool adoption, asset acceptanc
 | XWear | independent wearable packaging and fitting | interoperability candidate |
 
 ## Native-first modular workflow
+Current governing technique: [W143 advanced native authoring](../policy/HYBRID_CUSTOM_CHARACTER_PRODUCTION_V7_20261127.md#advanced-native-vroid-authoring--director-approved-w143-2026-11-29). These dated research steps do not require external sewing tools or VRM export before independent native wardrobe. Use independently deformed templates, actual UV and 3D placement, original motif/sticker layers, native save/reopen and qualified custom-item exchange; escalate only a demonstrated module-specific limit.
 W01: verify approved clothed references, hashes, directional asymmetry and visible material regions. Record attachment landmarks, silhouette, projection dimensions, tolerances and unknown depth; do not infer hidden anatomy or fixed real dimensions.
 W02: obtain actual VRoid clothing UV templates and control mappings; record native template IDs and observed slider responses.
 W03: layer native templates and refine shape, thickness allowances and overlap; preserve editable .vroid master and unique checkpoints.
