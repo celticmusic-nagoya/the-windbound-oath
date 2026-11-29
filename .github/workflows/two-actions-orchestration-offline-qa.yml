@@ -29,6 +29,7 @@ on:
       - 'tools/production_qa/verify_transfer_output.py'
       - 'tools/production_qa/vrm_export_session.sh'
       - 'tools/production_qa/test_vrm_speed_regression.py'
+      - 'tools/production_qa/qualify_vrm_metadata_input_macos.py'
       - 'tools/production_qa/test_restore_morwen_artifact_preflight.py'
       - 'tools/production_qa/shared_artifact_reuse.py'
       - 'tools/production_qa/test_shared_artifact_reuse.py'
@@ -160,7 +161,7 @@ jobs:
           JS
 
   vrm-macos-compile:
-    # Standard public runner; no native source, secrets, VRoid launch or GUI events.
+    # Standard public runner; no native source, secrets or VRoid launch. Synthetic fixture only.
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: macos-15
     timeout-minutes: 5
@@ -193,3 +194,5 @@ jobs:
               print("MACOS_COREGRAPHICS_COMPILE_PASS", hashlib.sha256(src.read_bytes()).hexdigest())
               # Deliberately do not execute the event-emitting binary.
           PY
+      - name: Exercise exact compiled helper in isolated synthetic metadata window
+        run: python3 tools/production_qa/qualify_vrm_metadata_input_macos.py
