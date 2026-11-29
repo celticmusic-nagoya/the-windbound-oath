@@ -1,20 +1,24 @@
-param([Parameter(Mandatory=$true)][int]$ProcId, [Parameter(Mandatory=$true)][string]$ExpectedPath)
+param([int]$ProcId, [string]$ExpectedPath, [switch]$FixtureOnly)
 # Windows PowerShell 5.1 only. Local read-only UIA, fallback Windows OCR. Never emit raw text/images.
 $ErrorActionPreference = 'Stop'
-$proc = Get-Process -Id $ProcId
-if ($proc.Path -ne $ExpectedPath -or $proc.MainWindowHandle -eq [IntPtr]::Zero -or !$proc.Responding) { throw 'TARGET_IDENTITY_HOLD' }
 function Get-State([string]$raw) {
-    $home = @('Sample Models','Recently Edited Models','Your Models','Create a New Model','Import a Model','New Model') | Where-Object { $raw -match [regex]::Escape($_) }
-    $edit = @('Face','Hairstyle','Body','Outfit','Accessories','Look') | Where-Object { $raw -match ('\b'+[regex]::Escape($_)+'\b') }
+    $homeHits = @('Sample Models','Recently Edited Models','Your Models','Create a New Model','Import a Model') | Where-Object { $raw -match [regex]::Escape($_) }
+    $editHits = @('Face','Hairstyle','Body','Outfit','Accessories','Look') | Where-Object { $raw -match ('\b'+[regex]::Escape($_)+'\b') }
     $terms = $raw -match '(?i)terms of (use|service)|privacy policy|user agreement|agree to'
     $login = $raw -match '(?i)log in|sign in|pixiv account'
     $base = ($raw -match '(?i)select (a |your )?(model|base)|choose (a |your )?base') -and ($raw -match '(?i)masculine|feminine|male|female')
     $errorFlag = $raw -match '(?i)fatal error|failed to initialize|graphics device error'
-    $state = if ($errorFlag) {'ERROR'} elseif ($terms) {'TERMS_OR_PRIVACY_REVIEW'} elseif ($login -and @($home).Count -lt 2) {'LOGIN_REVIEW'} elseif (@($edit).Count -ge 4) {'EDITOR_CANDIDATE'} elseif (@($home).Count -ge 2) {'HOME_CANDIDATE'} elseif ($base) {'BASE_SELECTION_CANDIDATE'} else {'UNKNOWN'}
-    [pscustomobject]@{State=$state;Home=@($home).Count;Edit=@($edit).Count;Terms=$terms;Login=$login;Error=$errorFlag;Base=$base}
+    $state = if ($errorFlag) {'ERROR'} elseif ($terms) {'TERMS_OR_PRIVACY_REVIEW'} elseif ($login -and @($homeHits).Count -lt 2) {'LOGIN_REVIEW'} elseif (@($editHits).Count -ge 4) {'EDITOR_CANDIDATE'} elseif (@($homeHits).Count -ge 2) {'HOME_CANDIDATE'} elseif ($base) {'BASE_SELECTION_CANDIDATE'} else {'UNKNOWN'}
+    [pscustomobject]@{State=$state;Home=@($homeHits).Count;Edit=@($editHits).Count;Terms=$terms;Login=$login;Error=$errorFlag;Base=$base}
 }
 if ((Get-State 'Sample Models Recently Edited Models').State -ne 'HOME_CANDIDATE' -or (Get-State 'Terms of Use Sample Models Recently Edited Models').State -ne 'TERMS_OR_PRIVACY_REVIEW' -or (Get-State 'Face Hairstyle Body Outfit').State -ne 'EDITOR_CANDIDATE' -or (Get-State '').State -ne 'UNKNOWN' -or (Get-State 'Sign in pixiv account').State -ne 'LOGIN_REVIEW') { throw 'STATE_FIXTURE_FAIL' }
 Write-Output 'WINDOWS_SURFACE_CLASSIFIER_5_CASES_PASS'
+if ((Get-State 'Create a New Model').State -ne 'UNKNOWN' -or (Get-State 'Fatal error Face Hairstyle Body Outfit').State -ne 'ERROR') { throw 'STATE_NEGATIVE_FIXTURE_FAIL' }
+Write-Output 'WINDOWS_SURFACE_NEGATIVE_2_CASES_PASS'
+if ($FixtureOnly) { return }
+if ($ProcId -le 0 -or [string]::IsNullOrWhiteSpace($ExpectedPath)) { throw 'TARGET_ARGUMENTS_REQUIRED' }
+$proc = Get-Process -Id $ProcId
+if ($proc.Path -ne $ExpectedPath -or $proc.MainWindowHandle -eq [IntPtr]::Zero -or !$proc.Responding) { throw 'TARGET_IDENTITY_HOLD' }
 function Report-State($s,[string]$method) {
     Write-Output "WINDOWS_SURFACE method=$method state=$($s.State) home=$($s.Home) edit=$($s.Edit) terms=$($s.Terms) login=$($s.Login) error=$($s.Error) base=$($s.Base)"
 }
@@ -53,7 +57,7 @@ $null = [Windows.Graphics.Imaging.BitmapDecoder,Windows.Graphics.Imaging,Content
 $null = [Windows.Graphics.Imaging.SoftwareBitmap,Windows.Graphics.Imaging,ContentType=WindowsRuntime]
 $null = [Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime]
 $null = [Windows.Media.Ocr.OcrResult,Windows.Foundation,ContentType=WindowsRuntime]
-$methods = @([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.IsGenericMethodDefinition -and $_.GetGenericArguments().Count -eq 1 -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation' + [char]96 + '1' })
+$methods = @([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.IsGenericMethodDefinition -and $_.GetGenericArguments().Count -eq 1 -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq ('IAsyncOperation' + [char]96 + '1') })
 if ($methods.Count -ne 1) { throw 'WINRT_TASK_BRIDGE_HOLD' }
 function Await-Result($op,[type]$type) {
     $task = $methods[0].MakeGenericMethod($type).Invoke($null,@($op))
