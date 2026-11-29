@@ -32,6 +32,7 @@ on:
       - 'tools/production_qa/qualify_vrm_metadata_input_macos.py'
       - 'tools/production_qa/qualify_vrm_vroid_fixture.sh'
       - 'tools/production_qa/qualify_vrm_vroid_fixture.py'
+      - 'tools/production_qa/qualify_vroid_steam_acquisition.sh'
       - 'tools/production_qa/test_restore_morwen_artifact_preflight.py'
       - 'tools/production_qa/shared_artifact_reuse.py'
       - 'tools/production_qa/test_shared_artifact_reuse.py'
@@ -220,3 +221,18 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/two-vroid-fixture-venv"
           "$RUNNER_TEMP/two-vroid-fixture-venv/bin/pip" install --only-binary=:all: 'Pillow==12.3.0'
           bash tools/production_qa/qualify_vrm_vroid_fixture.sh "$PWD/qualified-vroid/tools/production_qa/macos_gui.swift" "$PWD/tools/production_qa/qualify_vrm_vroid_fixture.py"
+  vroid-steam-acquisition:
+    # Exact one-shot trial authorized by the director. Do not repeat on unrelated pushes.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == '0b9787a445e62fa2bc8f06671fda3a661c90182c'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test official Steam anonymous macOS acquisition once
+        run: |
+          bash -n tools/production_qa/qualify_vroid_steam_acquisition.sh
+          bash tools/production_qa/qualify_vroid_steam_acquisition.sh
