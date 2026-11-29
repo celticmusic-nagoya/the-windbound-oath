@@ -6,6 +6,12 @@ Scope: all TWO 3D characters and all AI agents/automations (Claude, ChatGPT, Cod
 
 Director correction (2026-11-27): Morwen's production target is 6.25 heads nominal, range 6.2–6.3. This supersedes conflicting earlier 7.75 / 7.5–8 targets. W04 is a verified surface-proxy candidate, not an adopted or independently verified anatomical landmark ratio. Retain B01/B02 for comparison; remeasure the 6.25 work copy using neutral anatomical crown/chin/sole, excluding hair, hats and shoe heels. Preserve the latest verified native hair (W108 at W116 recovery) and independent modules; W99 is historical. Do not blindly reverse B02. Morwen only; all other requirements remain. [Decision](https://github.com/celticmusic-nagoya/the-windbound-oath/pull/427#issuecomment-7214642613). The originally registered v7 text is retained in merge commit 69411da7998260280561dff70b0c6c103490ba1f. Current text includes the director's 2026-11-28 VRoid-primary clarification.
 
+## ChatGPT-led precision blueprint and VRoid base production (director-approved 2026-11-29)
+
+For all TWO 3D characters/NPCs and all agents/automations, ChatGPT is the preferred lead for integrated reference analysis, executable precision blueprints (D0–D4 per module), new-custom VRoid base geometry, and initial materials. Claude is preferred for targeted artistic refinement (face, hair, expression, silhouette, material fidelity); Codex is preferred for targeted technical refinement (topology, UV, rig, deformation, shader, optimization, integration). These are flexible defaults, not exclusive roles, mandatory dependencies, or writer authority. Earlier assistance is allowed when useful; continue independent qualified work without waiting for an AI or unrelated module. Use the existing blueprint engine and owner PR, not a duplicate engine. Retain VRoid as primary, qualified external tools only for evidenced module limits, independent non-author QA, G1–G4, rights, cost, canon and protected original gates. The former Claude-head/ChatGPT-body initial division is superseded, not a live work order. Safe handoff and single-writer fencing remain mandatory; no forced transfer or rollback of saved work.
+
+Handoff readiness is evidence-based: relevant D4 PASS, actual editable native base saved/reopened, matched reference views with major silhouette/landmarks and material/UV targets assessed, known residuals and exact bounded refinement tasks, source/output hashes, protected fingerprints, operation qualification and QA status. Do not treat illustrative maturity percentages, stroke completion, CI, provisional 2D lanes or a render alone as acceptance. Hair targets include shared 3D root/tip, scalp attachment, curvature, width/thickness/depth, overlap and registered front/profile/back/top evidence; distinguish measured from inferred, never infer hidden geometry as canon. Skin/eyes/hair/fabric/metal/leather/glass use existing photo-derived material rules, not baked illumination or unlicensed pixels. Perform actual native iterations, not paperwork-only handoff. Preserve latest verified checkpoint; a recipient must retrieve exact bytes, verify SHA/CRC and reopen before ACK. If a needed capability is unavailable, continue qualified independent design/production and route only the specific operation to an authorized executor.
+
 ## Precedence and relation to existing policy
 
 - Latest explicit director instruction > this v7.0 > AGENTS.md v6.0 sections and registry > older scoped policies > historical evidence.
@@ -68,7 +74,7 @@ Director correction (2026-11-27): Morwen's production target is 6.25 heads nomin
 
 #### 3. AI非依存・担当交代可能な制作体制
 
-現行担当PRのライブ状態・実行資格・所有権に基づき主制作担当を判断する。Claude・ChatGPT・Codexの担当を固定せず、いずれのAIも必須依存としない。
+ChatGPTを精密設計・VRoid基本造形・初期材質の優先担当とし、Claudeは美術・造形、Codexは技術・構造の専門ブラッシュアップを優先する。旧顔髪／身体の初期分業は無効。現行担当PR・実行資格・所有権に基づく柔軟な優先分担であり、固定担当・必須依存・writer移管ではない。早期支援や独立工程を妨げない。
 
 すべてのAIが制作、設計、実装、技術調査、障害復旧、QAを実行できるものとし、利用制限、実行環境、得意分野、制作効率に応じて担当を切り替える。
 
@@ -404,7 +410,7 @@ Actions Artifactsの期限切れを前提に、重要なcheckpointは既存の�
 
 W90までは復元・比較・技術実証用として保護する。旧プリセット由来の髪型を完成品としない。
 
-W99空Frontは履歴とし、W108保存・再読込済み新規前髪5毛束を起点とする（[W116公開環境読取復旧PASS](https://github.com/celticmusic-nagoya/the-windbound-oath/pull/427#issuecomment-7238578428)）。最新の検証済み原本を優先し、W92由来の設計を実頭部へ登録して、未制作F06・前髪材質分離・頭頂部等の実制作を進める。W116は読取復旧の実証であり、新規編集・正式採用の証明ではない。W96型紙は保存再読込・実UVを確認する。H04は独立未採用比較候補として保全し、測定・設計知見のみ利用する。W104/W105Bの旧衣装改修は比較資料。最新担当PRと原本を確認し、同一作業を重複起動しない。
+[W133b evidence](https://github.com/celticmusic-nagoya/the-windbound-oath/pull/427#issuecomment-7247498587) / [independent audit](https://github.com/celticmusic-nagoya/the-windbound-oath/pull/427#issuecomment-7248021380): W133b saved/reopened, not adopted; W92 is provisional 2D, D4 incomplete, crown depth and material/face work remain. Recipient byte restore/reopen and writer transfer not established; resolve newer owner receipts before editing. W96 wardrobe save/reopen/actual UV and 6.25-head anatomical measurement remain open; W127 editable layers are not model QA. W99/W108 are historical recovery evidence; do not recreate completed F01/F06 or silently roll back.
 
 正式目標：
 
