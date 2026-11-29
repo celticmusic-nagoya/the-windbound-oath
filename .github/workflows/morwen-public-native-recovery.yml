@@ -1,4 +1,4 @@
-name: Morwen public runner private successor read-only recovery (W138)
+name: Morwen public runner private guide measurement (W139)
 on:
   pull_request:
     paths:
@@ -53,6 +53,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/w128-venv"
           "$RUNNER_TEMP/w128-venv/bin/pip" install --only-binary=:all: 'Pillow==12.3.0' 'numpy>=2.0,<3'
           "$RUNNER_TEMP/w128-venv/bin/python" tools/production_qa/test_morwen_w128_guide.py
+          "$RUNNER_TEMP/w128-venv/bin/python" tools/production_qa/test_morwen_public_recovery_guide_measure.py
   recover:
     if: github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor_id == '315379131' && github.run_attempt == 1 && vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true'
     runs-on: macos-15
@@ -86,43 +87,16 @@ jobs:
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
         run: python3 tools/production_qa/morwen_public_recovery_successor.py prepare
-      - name: Install the previously qualified signed VRoid build
+      - name: Prepare existing qualified image analysis dependencies
         shell: bash
         run: |
           set -euo pipefail
-          umask 077
-          cd "$RUNNER_TEMP/morwen-private-recovery"
-          (
-            curl --fail --location --proto '=https' --max-time 420 --output "$RUNNER_TEMP/vroid.dmg" 'https://download.vroid.com/dist/2cbXSb76Bf/VRoidStudio-v2.16.0-mac.dmg'
-            echo "d3d8900b6397e9ed7cea640c679b07dfff011eb9fc393533e26419f5fcf546f6  $RUNNER_TEMP/vroid.dmg" | shasum -a 256 -c
-            hdiutil verify "$RUNNER_TEMP/vroid.dmg"
-            mkdir -p "$RUNNER_TEMP/vroid-mount"
-            hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/vroid-mount" "$RUNNER_TEMP/vroid.dmg"
-            app="$(find "$RUNNER_TEMP/vroid-mount" -maxdepth 2 -name '*.app' -print -quit)"
-            test -n "$app"
-            codesign --verify --deep --strict "$app"
-            spctl --assess --type execute -vv "$app"
-            ditto "$app" "$RUNNER_TEMP/VRoidStudio.app"
-            hdiutil detach "$RUNNER_TEMP/vroid-mount"
-          ) > evidence/install.log 2>&1 || { echo SIGNED_INSTALL_BLOCKED; exit 1; }
-          echo SIGNED_INSTALL_PASS
-      - name: Recheck live owner and exclusion before read-only reopen
+          python3 -m venv "$RUNNER_TEMP/w139-venv"
+          "$RUNNER_TEMP/w139-venv/bin/pip" install --only-binary=:all: 'Pillow==12.3.0' 'numpy>=2.0,<3'
+          "$RUNNER_TEMP/w139-venv/bin/python" tools/production_qa/test_morwen_public_recovery_guide_measure.py
+      - name: Measure verified prior guide views and preserve private readback
         env:
           GH_TOKEN: ${{ github.token }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: python3 tools/production_qa/morwen_public_recovery_successor.py fence
-      - name: Reopen exact successor without editing or saving
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          cd "$RUNNER_TEMP/morwen-private-recovery"
-          bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_public_recovery_startup.sh" > evidence/gui.log 2>&1 || { echo SUCCESSOR_REOPEN_BLOCKED; exit 1; }
-          echo SUCCESSOR_READONLY_REOPEN_CHECK_PENDING
-      - name: Verify unchanged native bytes and preserve private readback evidence
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
-          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: python3 tools/production_qa/morwen_public_recovery_successor.py preserve
+        run: '"$RUNNER_TEMP/w139-venv/bin/python" tools/production_qa/morwen_public_recovery_guide_measure.py'
