@@ -1,10 +1,11 @@
-name: Morwen public runner private Front trial (W133b rerun with crash diagnostics)
+name: Morwen public runner private successor read-only recovery (W138)
 on:
   pull_request:
     paths:
       - '.github/workflows/morwen-public-native-recovery.yml'
       - 'tools/production_qa/morwen_public_recovery*'
       - 'tools/production_qa/test_morwen_public_recovery.py'
+      - 'tools/production_qa/test_morwen_public_recovery_successor.py'
       - 'tools/production_qa/morwen_public_front*'
       - 'tools/production_qa/test_morwen_public_front_trial.py'
       - 'tools/production_qa/test_morwen_public_front_adapt.py'
@@ -37,6 +38,8 @@ jobs:
           bash -n tools/production_qa/morwen_public_recovery_startup.sh
           python3 -m py_compile tools/production_qa/morwen_public_recovery.py
           python3 tools/production_qa/test_morwen_public_recovery.py
+          python3 -m py_compile tools/production_qa/morwen_public_recovery_successor.py
+          python3 tools/production_qa/test_morwen_public_recovery_successor.py
           bash -n tools/production_qa/morwen_public_front_trial.sh
           python3 -m py_compile tools/production_qa/morwen_public_front_trial.py
           python3 tools/production_qa/test_morwen_public_front_trial.py
@@ -77,12 +80,12 @@ jobs:
           bash -n tools/production_qa/morwen_public_recovery_startup.sh
           python3 tools/production_qa/test_morwen_public_recovery.py
           swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"
-      - name: Verify active-job exclusion (bounded full rescan) and restore exact durable W108 with pinned W128 helpers
+      - name: Verify active-job exclusion and restore exact durable successor
         env:
           GH_TOKEN: ${{ github.token }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: python3 tools/production_qa/morwen_w128_trial.py prepare
+        run: python3 tools/production_qa/morwen_public_recovery_successor.py prepare
       - name: Install the previously qualified signed VRoid build
         shell: bash
         run: |
@@ -103,31 +106,23 @@ jobs:
             hdiutil detach "$RUNNER_TEMP/vroid-mount"
           ) > evidence/install.log 2>&1 || { echo SIGNED_INSTALL_BLOCKED; exit 1; }
           echo SIGNED_INSTALL_PASS
-      - name: Recheck live owner and exclusion before isolated native trial
+      - name: Recheck live owner and exclusion before read-only reopen
         env:
           GH_TOKEN: ${{ github.token }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: python3 tools/production_qa/morwen_w128_trial.py fence
-      - name: Reopen and add independent new guide G2 with measured F06/F01 strokes (W128)
-        id: front_trial
+        run: python3 tools/production_qa/morwen_public_recovery_successor.py fence
+      - name: Reopen exact successor without editing or saving
         shell: bash
         run: |
           set -euo pipefail
           umask 077
           cd "$RUNNER_TEMP/morwen-private-recovery"
-          bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_w128_trial.sh" > evidence/gui.log 2>&1 || { echo W128_BLOCKED_PRIVATE_EVIDENCE_STAGE_$(cat evidence/W128-status.txt 2>/dev/null | tr -cd 'A-Z0-9_' || true); exit 1; }
-          echo W128_SAVED_REOPENED_NOT_ADOPTED_STAGE_$(cat evidence/W128-status.txt | tr -cd 'A-Z0-9_')
-      - name: Preserve only in existing private Release transport and read back
+          bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_public_recovery_startup.sh" > evidence/gui.log 2>&1 || { echo SUCCESSOR_REOPEN_BLOCKED; exit 1; }
+          echo SUCCESSOR_READONLY_REOPEN_CHECK_PENDING
+      - name: Verify unchanged native bytes and preserve private readback evidence
         env:
           GH_TOKEN: ${{ github.token }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: python3 tools/production_qa/morwen_w128_trial.py preserve
-      - name: Preserve failed trial evidence only in private quarantine
-        if: failure() && steps.front_trial.outcome == 'failure'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
-          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: python3 tools/production_qa/morwen_w128_trial.py quarantine
+        run: python3 tools/production_qa/morwen_public_recovery_successor.py preserve
