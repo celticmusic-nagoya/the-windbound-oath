@@ -35,6 +35,7 @@ on:
       - 'tools/production_qa/qualify_vroid_steam_acquisition.sh'
       - 'tools/production_qa/qualify_vroid_217_official.sh'
       - 'tools/production_qa/qualify_vroid_217_startup.sh'
+      - 'tools/production_qa/audit_vroid_217_bundle.sh'
       - 'tools/production_qa/test_restore_morwen_artifact_preflight.py'
       - 'tools/production_qa/shared_artifact_reuse.py'
       - 'tools/production_qa/test_shared_artifact_reuse.py'
@@ -268,3 +269,18 @@ jobs:
         run: |
           bash -n tools/production_qa/qualify_vroid_217_startup.sh
           bash tools/production_qa/qualify_vroid_217_startup.sh
+  vroid-official-217-static-audit:
+    # One bounded causal diagnostic, no runtime launch or account access.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == 'dd6e48d640ccc8bb0e7c8b234f9e15df04cc7135' && github.run_attempt == 1
+    runs-on: macos-15
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Inspect signed 2.17.0 binary architecture and dependency metadata without launch
+        run: |
+          bash -n tools/production_qa/audit_vroid_217_bundle.sh
+          bash tools/production_qa/audit_vroid_217_bundle.sh
