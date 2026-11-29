@@ -162,6 +162,11 @@ def run(api, env, root):
         r.verify_inventory(z);r.require(all(z.read(k)==x for k,x in members.items()))
     s.fence(api,env,root)
     r.publish_private(api,env,raw,'recovery')
+    # Sanitized QA flags only; no native identifiers, hashes, counts or private bytes.
+    png=report['embedded_png']
+    print('SOURCE_DELTA_PNG_CHANGE_PRESENT' if png['added_hashes'] or png['removed_hashes'] else 'SOURCE_DELTA_PNG_MULTISET_EQUAL',flush=True)
+    print('SOURCE_DELTA_PNG_SIGNATURE_HOLD' if png['parent_invalid_signature_count'] or png['candidate_invalid_signature_count'] else 'SOURCE_DELTA_PNG_SIGNATURE_SCAN_COMPLETE',flush=True)
+    print('SOURCE_DELTA_WIRE_PARSED' if report['wire']['status']=='PARSED_SCHEMA_AGNOSTIC' else 'SOURCE_DELTA_WIRE_HOLD',flush=True)
     print('SOURCE_DELTA_PRIVATE_PRESERVED_NOT_EXPORT_APPROVAL',flush=True)
 
 if __name__=='__main__':
