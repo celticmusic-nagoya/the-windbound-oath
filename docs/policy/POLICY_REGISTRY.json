@@ -105,7 +105,7 @@
     "approved": "2026-11-27",
     "scope": "all 3D characters; all agents and automations",
     "policy": "docs/policy/HYBRID_CUSTOM_CHARACTER_PRODUCTION_V7_20261127.md",
-    "supersedes": "Retired production-order directives; VRoid-primary new-custom authoring, evidenced supplementary tools only.",
+    "supersedes": "Retired production-order directives; VRoid-primary new-custom authoring, evidenced supplementary tools only.; 2026-11-29 former Claude-head/ChatGPT-body initial division retired; see blueprint_led_refinement.",
     "retained": [
       "D0-D4",
       "G1-G4",
@@ -131,7 +131,26 @@
     },
     "primary_environment": "VRoid_Studio",
     "primary_change_requires_director_approval": true,
-    "clarified": "2026-11-28"
+    "clarified": "2026-11-28",
+    "blueprint_led_refinement": {
+      "approved": "2026-11-29",
+      "scope": "all_TWO_3D_characters_and_NPCs_all_agents",
+      "preferred_blueprint_and_native_base_lead": "ChatGPT",
+      "preferred_art_refinement": "Claude",
+      "preferred_technical_refinement": "Codex",
+      "fixed_roles": false,
+      "mandatory_ai_dependency": false,
+      "early_specialist_support_allowed": true,
+      "existing_engine_required": true,
+      "module_D4_before_precision_handoff": true,
+      "editable_native_save_reopen_required": true,
+      "matched_reference_and_residual_evidence_required": true,
+      "independent_non_author_qa_required": true,
+      "illustrative_percentages_are_not_gates": true,
+      "supersedes": "Claude_head_ChatGPT_body_initial_allocation",
+      "writer_transfer_requires_existing_safe_handoff": true,
+      "status": "DIRECTOR_APPROVED_POLICY_RUNTIME_NOT_VERIFIED"
+    }
   },
   "retired_policy_history": [
     {
