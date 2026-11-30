@@ -3,7 +3,7 @@ Local private use: python mix_airwindows_stems.py mix manifest.json official.zip
 Public CI: python mix_airwindows_stems.py selftest new-output-dir (synthetic only).
 Manifest: {"sample_rate":48000,"loop":true,"stems":{"lead":{"file":"lead.wav","sha256":"..."},
 "short_bows":{...},"cello":{...},"bodhran":{...}}}. Stereo PCM WAVs, same aligned length.
-Optional manifest "profile":"c43-color"; omitted profile retains C40.
+Optional manifest "profile":"c43-color" or "c45-frame"; omitted profile retains C40.
 Preserve source mix weights in the stems. No external upload. Output is an unadopted candidate.
 """
 import argparse
@@ -29,7 +29,7 @@ PRESETS = {
     "bodhran": (.85, (.53,.33), .30),
 }
 # C42 proven native color candidates; single stage, not serial overprocessing.
-PROFILES = ("c40", "c43-color")
+PROFILES = ("c40", "c43-color", "c45-frame")
 COLOR_PRESETS = {
     "lead": ("Tube2", (.50,.35), .35),
     "short_bows": ("TransDesk", (), .22),
@@ -85,10 +85,12 @@ def match(x, target):
 def process_stem(bundle, role, x, loop, profile="c40"):
     verify(x)
     require(profile in PROFILES,"unknown mix profile")
-    if profile=="c43-color" and role in COLOR_PRESETS:
+    presets = COLOR_PRESETS if profile=="c43-color" else (
+        {**COLOR_PRESETS,"bodhran":("TransDesk", (), .22)} if profile=="c45-frame" else {})
+    if role in presets:
         from probe_preamp_colors import COLORS
         aw.EFFECTS.update({name:labels for name,(labels,_,_) in COLORS.items()})
-        name,values,wet=COLOR_PRESETS[role]
+        name,values,wet=presets[role]
         scale=.42/peak(x)
         z=np.asarray(x*scale,dtype=np.float32)
         b,p1=fx(bundle,name,values,z,loop)
@@ -96,7 +98,7 @@ def process_stem(bundle, role, x, loop, profile="c40"):
         y=np.asarray(((1-wet)*z+wet*b)/scale,dtype=np.float32)
         y,final_gain=match(y,x)
         verify(y,x.shape[1])
-        return y,{"role":role,"profile":"c43-color","wet":wet,"effects":[p1],
+        return y,{"role":role,"profile":profile,"wet":wet,"effects":[p1],
                   "wet_gain_db":wet_gain,"final_gain_db":final_gain,
                   "input_rms":rms(x),"output_rms":rms(y),
                   "delta_relative_db":db(rms(y-x)/rms(x)),"peak":peak(y)}
@@ -209,6 +211,14 @@ def with_bundle(blob,stems,loop,out,synthetic,profile="c40",input_kind=None):
         require(sha(binary.read_bytes())==aw.PINNED_BINARY,"unqualified binary")
         return mix(bundle,stems,loop,out,synthetic,profile,input_kind)
 
+def acquire_pinned_archive():
+    # Publisher asset 802650864, independently qualified in C38-C44.
+    # No mutable release discovery or unauthenticated REST quota dependency.
+    url="https://github.com/baconpaul/airwin2rack/releases/download/DAWPlugin/AirwindowsConsolidated-2026-11-28-317df39-Linux.zip"
+    data=aw.fetch(url,aw.MAX_ARCHIVE)
+    require(len(data)==33143401 and sha(data)==aw.PINNED_SHA,"pinned archive size or SHA mismatch")
+    return data
+
 def selftest(out):
     # Four different deterministic non-musical periodic waveforms, no project audio.
     t=np.arange(FS*6,dtype=np.float64)/FS
@@ -217,11 +227,7 @@ def selftest(out):
     for role,freq,amp in (("lead",439,.11),("short_bows",331,.075),("cello",111,.10),("bodhran",67,.085)):
         s=amp*env*(.75*np.sin(2*np.pi*freq*t)+.25*np.sin(2*np.pi*freq*3*t))
         stems[role]=np.asarray([s,s*.85],dtype=np.float32)
-    release=json.loads(aw.fetch(aw.API,2*1024*1024))
-    asset=aw.resolve(release)
-    require(asset["id"]==aw.PINNED_ASSET and asset["digest"]=="sha256:"+aw.PINNED_SHA,"release changed")
-    blob=aw.fetch(asset["browser_download_url"],aw.MAX_ARCHIVE)
-    require(len(blob)==asset["size"],"archive size")
+    blob=acquire_pinned_archive()
     result=with_bundle(blob,stems,True,out,True)
     require(all(r["delta_relative_db"]>-100 for r in result["stems"]),"no processing effect")
     # Roundtrip 24-bit PCM; demonstrate exact SHA required on real input.
