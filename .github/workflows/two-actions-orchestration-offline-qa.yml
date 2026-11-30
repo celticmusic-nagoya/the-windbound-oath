@@ -92,6 +92,7 @@ jobs:
           node --test tools/production_qa/test_reviewed_launch_contract.cjs
           python3 -m unittest discover -s tools/production_qa -p test_restore_morwen_artifact_preflight.py -v
           python3 -m unittest discover -s tools/production_qa -p test_vrm_speed_regression.py -v
+          python3 tools/production_qa/qualify_vrm_metadata_input_macos.py --preflight
           bash -n tools/production_qa/qualify_vrm_vroid_fixture.sh
           python3 -m py_compile tools/production_qa/qualify_vrm_vroid_fixture.py
       - name: Check candidate pins against checked-out files

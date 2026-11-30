@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -83,7 +84,7 @@ def wait_state(process, state, predicate, timeout=10):
         time.sleep(0.2)
     raise RuntimeError("synthetic fixture foreground/access/readback not verified; no retry input")
 
-def main():
+def main(preflight=False):
     worker = Path(__file__).with_name("vrm_export_session.sh")
     body = worker.read_text().split("<<'PY'\n", 1)[1].rsplit("\nPY\n", 1)[0]
     tree = ast.parse(body)
@@ -94,12 +95,14 @@ def main():
     source = ast.literal_eval(scripts[0].value)
     digest = hashlib.sha256(source.encode()).hexdigest()
     assert digest == "e073cb12bbd1899a8105b3e8b5559c31a83087e78252e653d17ec352b2577c82"
-    # Observe the real worker helper's subprocess calls without changing its source
-    # or mocking execution. Count only the exact compiler and helper invocations.
+    # Audit every subprocess attribute used by the exact helper before any GUI work.
+    # The preflight uses a fake runner; native qualification uses real subprocess.run.
     class CountedSubprocess:
         SubprocessError = subprocess.SubprocessError
+        DEVNULL = subprocess.DEVNULL
 
-        def __init__(self):
+        def __init__(self, runner=subprocess.run):
+            self.runner = runner
             self.compiles = 0
             self.inputs = 0
             self.compile_seconds = 0.0
@@ -110,22 +113,52 @@ def main():
                 assert len(args) == 4 and args[2] == "-o"
                 assert hashlib.sha256(Path(args[1]).read_bytes()).hexdigest() == digest
                 started = time.monotonic()
-                result = subprocess.run(args, **kwargs)
+                result = self.runner(args, **kwargs)
                 self.compile_seconds = time.monotonic() - started
                 binary = Path(args[3])
                 assert binary.is_file() and not binary.is_symlink() and binary.stat().st_size > 0
                 self.compiles += 1
-                print("MACOS_COREGRAPHICS_COMPILE_PASS", digest, flush=True)
+                print("MOCK_HELPER_COMPILE_PASS" if preflight else "MACOS_COREGRAPHICS_COMPILE_PASS", digest, flush=True)
                 return result
             assert self.compiles == 1 and self.inputs < 3
             assert len(args) == 1 and Path(args[0]).name == "metadata-input"
-            result = subprocess.run(args, **kwargs)
+            result = self.runner(args, **kwargs)
             self.inputs += 1
             return result
 
+    attrs = {n.attr for n in ast.walk(helpers[0])
+             if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)
+             and n.value.id == "subprocess"}
+    assert attrs == {"run", "DEVNULL", "SubprocessError"}, attrs
+    assert all(hasattr(CountedSubprocess, attr) for attr in attrs)
+    def make_scope(counter):
+        scope = dict(os=os, subprocess=counter, Path=Path)
+        exec(compile(ast.Module(body=scripts+helpers, type_ignores=[]), "<exact helper>", "exec"), scope)
+        return scope
+    if preflight:
+        with tempfile.TemporaryDirectory(prefix="two-helper-mock-") as tmp:
+            root = Path(tmp)
+            observed = []
+            def fake_run(args, **kwargs):
+                assert kwargs["check"] is True
+                assert kwargs["stdout"] == subprocess.DEVNULL
+                assert kwargs["stderr"] == subprocess.DEVNULL
+                if args[0] == "swiftc":
+                    Path(args[3]).write_bytes(b"synthetic helper")
+                else:
+                    observed.append((kwargs["env"]["MORWEN_INPUT_ROW"],
+                                     kwargs["env"]["MORWEN_INPUT_VALUE"]))
+                return subprocess.CompletedProcess(args, 0)
+            counter = CountedSubprocess(fake_run)
+            helper = make_scope(counter)["MetadataInput"](root)
+            targets = [(451, "TWO-FIXTURE"), (545, "0.2"), (639, "QA-SYNTHETIC")]
+            assert all(helper.enter(row, value) for row, value in targets)
+            assert observed == [(str(row), value) for row, value in targets]
+            assert counter.compiles == 1 and counter.inputs == 3
+            print("HELPER_PROXY_PREFLIGHT_PASS compile=1 inputs=3", flush=True)
+        return
     counted = CountedSubprocess()
-    scope = dict(os=os, subprocess=counted, Path=Path)
-    exec(compile(ast.Module(body=scripts+helpers, type_ignores=[]), "<exact helper>", "exec"), scope)
+    scope = make_scope(counted)
     with tempfile.TemporaryDirectory(prefix="two-synthetic-metadata-") as tmp:
         root = Path(tmp)
         fixture = root / "fixture.swift"
@@ -165,4 +198,5 @@ def main():
                 child.wait(timeout=5)
 
 if __name__ == "__main__":
-    main()
+    assert sys.argv[1:] in ([], ["--preflight"])
+    main(preflight=sys.argv[1:] == ["--preflight"])
