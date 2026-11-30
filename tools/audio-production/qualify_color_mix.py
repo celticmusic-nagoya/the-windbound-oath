@@ -50,10 +50,7 @@ def run(out):
     sources={"lead":(vname,vraw,.12,FS//4,False),"short_bows":(sname,sraw,.08,FS//2,True),
              "cello":(cname,craw,.10,FS//8,False),"bodhran":(pname,praw,.07,FS//3,True)}
     stems={k:make(raw,amp,offset,repeat) for k,(_,raw,amp,offset,repeat) in sources.items()}
-    release=json.loads(aw.fetch(aw.API,2*1024*1024));asset=aw.resolve(release)
-    mixer.require(asset["id"]==aw.PINNED_ASSET and asset["digest"]=="sha256:"+aw.PINNED_SHA,"release changed")
-    blob=aw.fetch(asset["browser_download_url"],aw.MAX_ARCHIVE)
-    mixer.require(len(blob)==asset["size"] and mixer.sha(blob)==aw.PINNED_SHA,"archive SHA")
+    blob=mixer.acquire_pinned_archive()
     out.mkdir(parents=True,exist_ok=False)
     with tempfile.TemporaryDirectory() as td:
         root=pathlib.Path(td);bundle,binary=aw.unpack_bundle(blob,root)
