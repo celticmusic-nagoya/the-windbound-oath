@@ -178,6 +178,28 @@ try{
  assert.equal(await page.locator('#music-track-a option').count(),10);
  assert.equal(await page.locator('#music-player').getAttribute('src'),null);
  console.log('PASS: independent 10/12-track version pins, both saved, latest restore, legacy selection, selective deletion, legacy recovery, no autoplay');
+ // Clean-browser direct playback uses a synthetic tone only.
+ const tone=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','sine=frequency=330:sample_rate=48000:duration=4','-c:a','libopus','-f','ogg','pipe:1']);
+ const pin={file:'synthetic.ogg',sha:createHash('sha256').update(tone).digest('hex'),bytes:tone.length,title:'Direct synthetic tone',loop:false};
+ const directPage=await browser.newPage({viewport:{width:390,height:844}});
+ const directErrors=[];directPage.on('pageerror',e=>directErrors.push(e.message));
+ let requests=0;
+ await directPage.route('https://**/*',route=>route.fulfill({status:503,body:'fixture offline'}));
+ assert.ok(realScript.includes('const directCatalog=[];'));
+ await directPage.route('**/audio-compare.js',r=>r.fulfill({contentType:'application/javascript',body:realScript.replace('const directCatalog=[];','const directCatalog='+JSON.stringify([pin,{...pin,file:'wrong.ogg',title:'Wrong bytes'}])+';')}));
+ await directPage.route('**/music-preview/synthetic.ogg',r=>{requests++;return r.fulfill({contentType:'audio/ogg',body:tone});});
+ await directPage.route('**/music-preview/wrong.ogg',r=>r.fulfill({contentType:'audio/ogg',body:Buffer.alloc(tone.length)}));
+ await directPage.goto(host+'/index.html');
+ assert.equal(await directPage.locator('#music-direct-list button').count(),2);
+ assert.equal(requests,0);assert.equal(await directPage.locator('#music-pack').isVisible(),false);
+ await directPage.locator('#music-direct-list button').first().click();
+ await directPage.waitForFunction(()=>{const p=document.getElementById('music-direct-player');return p.readyState>=2&&!p.paused&&p.currentTime>0;});
+ assert.equal(requests,1);assert.match(await directPage.locator('#music-direct-status').innerText(),/照合済み/);
+ await directPage.locator('#music-direct-list button').nth(1).click();
+ await directPage.waitForFunction(()=>document.getElementById('music-direct-status').textContent.includes('SHA-256不一致'));
+ assert.equal(await directPage.locator('#music-direct-player').getAttribute('src'),null);
+ assert.deepEqual(directErrors,[]);await directPage.close();
+ console.log('PASS: direct playback from clean browser, no ZIP, no autoplay, exact SHA mismatch rejected');
  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
  console.log('PASS: PCM and exact hashes, native playback, same-position A/B, mismatch rejection, clear, mobile, no network writes');
 }finally{await browser?.close();server.kill();}
