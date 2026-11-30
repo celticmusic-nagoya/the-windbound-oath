@@ -51,11 +51,16 @@ class BackupTests(unittest.TestCase):
                 git("config","user.email","test@example.com")
                 git("commit","--allow-empty","-m","anchor")
                 anchor = git("rev-parse","HEAD")
+                approval = {"asset": "LIND-CLIFF", "sha256": digest, "repository_id": 1420925740,
+                            "rights": "PRIVATE_REVIEW_BACKUP"}
+                with self.assertRaises(ValueError):
+                    acquire_backup(str(remote),"LIND-CLIFF",digest,anchor,deadline,approval={})
+                self.assertEqual(git("ls-remote","--refs",str(remote)), "")
                 gate = Barrier(2)
                 def contender():
                     gate.wait(timeout=5)
                     try:
-                        return acquire_backup(str(remote),digest,anchor,deadline)
+                        return acquire_backup(str(remote),"LIND-CLIFF",digest,anchor,deadline,approval=approval)
                     except (RuntimeError, subprocess.CalledProcessError):
                         return None
                 with ThreadPoolExecutor(max_workers=2) as pool:
@@ -63,9 +68,7 @@ class BackupTests(unittest.TestCase):
                 self.assertEqual(results.count(None), 1)
                 token = next(result for result in results if result is not None)
                 with self.assertRaises(RuntimeError):
-                    acquire_backup(str(remote),digest,anchor,deadline)
-                approval = {"asset": "LIND-CLIFF", "sha256": digest, "repository_id": 1420925740,
-                            "rights": "PRIVATE_REVIEW_BACKUP"}
+                    acquire_backup(str(remote),"LIND-CLIFF",digest,anchor,deadline,approval=approval)
                 with self.assertRaises(ValueError):
                     publish_backup(str(remote),"LIND-CLIFF",archive,digest,token,deadline,approval={})
                 wrong = root / "other.zip"
@@ -98,7 +101,7 @@ class BackupTests(unittest.TestCase):
                 self.assertEqual(destination.read_bytes(),archive.read_bytes())
                 release(str(remote),backup_refs(digest)[0],rotated)
                 with self.assertRaises(RuntimeError):
-                    acquire_backup(str(remote),digest,anchor,deadline)
+                    acquire_backup(str(remote),"LIND-CLIFF",digest,anchor,deadline,approval=approval)
                 with self.assertRaises(ValueError):
                     restore_backup(str(remote),"LIND-WORLD",digest,revision,reader/"wrong.zip",deadline)
             finally:

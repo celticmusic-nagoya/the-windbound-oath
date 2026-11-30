@@ -68,7 +68,16 @@ def verify_archive(path, digest, deadline):
                 raise ValueError("ZIP CRC mismatch")
 
 
-def acquire_backup(remote, digest, anchor, deadline):
+def require_approval(owner_asset, digest, approval):
+    asset_key(owner_asset)
+    if approval != {"asset": owner_asset, "sha256": digest, "repository_id": REPOSITORY_ID,
+                     "rights": "PRIVATE_REVIEW_BACKUP"}:
+        raise ValueError("backup scope and rights receipt mismatch")
+
+
+def acquire_backup(remote, owner_asset, digest, anchor, deadline, *, approval):
+    # Authorization must be checked before the first remote mutation (the lease).
+    require_approval(owner_asset, digest, approval)
     verify_destination(remote, deadline)
     key, lock, output = backup_refs(digest)
     if git("ls-remote", "--refs", remote, lock, output, deadline=deadline):
@@ -77,12 +86,9 @@ def acquire_backup(remote, digest, anchor, deadline):
 
 
 def publish_backup(remote, owner_asset, path, digest, token, deadline, *, approval):
-    owner_asset = asset_key(owner_asset)
+    require_approval(owner_asset, digest, approval)
     verify_destination(remote, deadline)
     key, lock, output = backup_refs(digest)
-    if (approval != {"asset": owner_asset, "sha256": digest, "repository_id": REPOSITORY_ID,
-                     "rights": "PRIVATE_REVIEW_BACKUP"}):
-        raise ValueError("backup scope and rights receipt mismatch")
     path = Path(path)
     assert_owned(remote, key, token, deadline=deadline)
     verify_archive(path, digest, deadline)
