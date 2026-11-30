@@ -55,6 +55,7 @@ jobs:
               f.write('airwindows_mix='+str(bool(paths & {root+'mix_airwindows_stems.py',root+'probe_airwindows_vst3.py'})).lower()+'\n')
               f.write('battle_recovery='+str(root+'deliver_airwindows_battle.py' in paths).lower()+'\n')
               f.write('preamp_colors='+str(root+'probe_preamp_colors.py' in paths).lower()+'\n')
+              f.write('color_mix='+str(bool(paths & {root+'qualify_color_mix.py',root+'mix_airwindows_stems.py'})).lower()+'\n')
           print('Music delta: A01',a01,'A02',a02)
           PY
       - name: Verify C41 exact recovery gate (no project audio)
@@ -216,6 +217,22 @@ jobs:
         with:
           name: airwindows-preamp-colors-cc0
           path: ${{ runner.temp }}/preamp-colors/qualification.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Compare production mix profiles on public CC0 recordings
+        if: steps.scope.outputs.color_mix == 'true'
+        run: |
+          python -m py_compile tools/audio-production/qualify_color_mix.py
+          if [ ! -x "$RUNNER_TEMP/airwindows-venv/bin/python" ]; then
+            python -m venv "$RUNNER_TEMP/airwindows-venv"
+            "$RUNNER_TEMP/airwindows-venv/bin/pip" install --only-binary=:all: pedalboard==0.9.23 numpy==2.2.6
+          fi
+          "$RUNNER_TEMP/airwindows-venv/bin/python" tools/audio-production/qualify_color_mix.py "$RUNNER_TEMP/color-mix"
+      - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.color_mix == 'true'
+        with:
+          name: airwindows-color-mix-cc0
+          path: ${{ runner.temp }}/color-mix/qualification.json
           retention-days: 7
           if-no-files-found: error
       - name: Actual offline audio processing and QA
