@@ -219,14 +219,20 @@ const pack={bytes:8341098,sha:"31e411ec200ad622af0d2cd1ca2bac3eb2f44d6937e6800d0
 const history={bytes:12273815,sha:"3fde66f823cdeef09237d4ff6969e1d27eb49517355baccf6438a234c72f5d83"};
 const versions=[{...pack,key:"windbound-c48",label:"C48 標準版（10曲）",count:10},{...history,key:"windbound-c48-history",label:"C48 History Edition（12曲）",count:12}];
 const section=document.createElement("section");section.id="music-library";section.className="tile";section.setAttribute("aria-labelledby","music-library-title");
-section.innerHTML='<h3 id="music-library-title">WINDBOUND｜楽曲ライブラリ</h3><p class="note">主題・フィールド・タイトル・イベント・戦闘曲の比較・遷移デモ。C48標準版（10曲）とHistory Edition（12曲）の私用試聴ZIPに対応。解凍不要・音声の送信なし。未採用候補／公開権利・聴感評価は別途確認。</p><label for="music-pack">試聴用ZIP</label><input id="music-pack" type="file" accept=".zip,application/zip" style="max-width:100%"><div class="audio-actions"><button id="music-pack-load" type="button">照合して楽曲を読み込む</button><button id="music-pack-clear" type="button">クリア</button><button id="music-cache-delete" type="button">端末保存を削除</button></div><label for="music-cache-version">端末保存の版</label><select id="music-cache-version" style="width:100%;min-width:0"></select><p id="music-cache-status" role="status">保存状態を確認中</p><p class="note">保存は任意。このブラウザ・同一オリジンの領域にZIPを保存します。共有端末では保存しないでください。保存は暗号化・認証・バックアップではありません。</p><p id="music-pack-status" role="status">未読込</p><div id="music-pack-results" hidden><button id="music-cache-save" type="button">この端末に保存する</button><label for="music-track-a">A｜比較元</label><select id="music-track-a" style="width:100%;min-width:0"></select><label for="music-track-b">B｜比較候補</label><select id="music-track-b" style="width:100%;min-width:0"></select><div class="audio-actions"><button id="music-play-a" type="button">Aを試聴</button><button id="music-play-b" type="button">Bを試聴</button></div><p id="music-now" role="status"></p><audio id="music-player" controls preload="metadata" style="width:100%"></audio><p class="note">同じ長さの主題・戦闘曲・遷移デモの版を切り替えると再生位置を引き継ぎます。ループ指定曲は繰り返し再生。保存しない場合はページを閉じると読み込みは解除されます。</p></div>';
+section.innerHTML='<h3 id="music-library-title">WINDBOUND｜楽曲ライブラリ</h3><p class="note">主題・フィールド・タイトル・イベント・戦闘曲の比較・遷移デモ。C48標準版（10曲）とHistory Edition（12曲）の私用試聴ZIPに対応。解凍不要・音声の送信なし。未採用候補／公開権利・聴感評価は別途確認。</p><label for="music-pack">試聴用ZIP</label><input id="music-pack" type="file" accept=".zip,application/zip" style="max-width:100%"><div class="audio-actions"><button id="music-pack-load" type="button">照合して楽曲を読み込む</button><button id="music-pack-clear" type="button">クリア</button><button id="music-cache-delete" type="button">端末保存を削除</button></div><label for="music-cache-version">端末保存の版</label><select id="music-cache-version" style="width:100%;min-width:0"></select><p id="music-cache-status" role="status">保存状態を確認中</p><p class="note">保存は任意。このブラウザ・同一オリジンの領域にZIPを保存します。共有端末では保存しないでください。保存は暗号化・認証・バックアップではありません。</p><p id="music-pack-status" role="status">未読込</p><div id="music-pack-results" hidden><button id="music-cache-save" type="button">この端末に保存する</button><label for="music-track-a">A｜比較元</label><select id="music-track-a" style="width:100%;min-width:0"></select><label for="music-track-b">B｜比較候補</label><select id="music-track-b" style="width:100%;min-width:0"></select><div class="audio-actions"><button id="music-play-a" type="button">Aを試聴</button><button id="music-play-b" type="button">Bを試聴</button></div><p id="music-now" role="status"></p><audio id="music-player" controls preload="metadata" style="width:100%"></audio><p class="note">A/B比較では同じ長さの主題・戦闘曲・遷移デモの再生位置を引き継ぎます。一覧の曲切替は曲頭から。連続再生は選択カテゴリの末尾で停止します。通常はループ指定を維持します。保存しない場合はページを閉じると読み込みは解除されます。</p></div>';
 const label=document.querySelector('label[for="audio-mode"]');(label||anchor).before(section);
 const nav=document.querySelector(".studio-nav");
 if(nav){const link=document.createElement("a");link.href="#music-library";link.textContent="楽曲ライブラリ";nav.append(link);}
 const quick=document.createElement("div");quick.id="music-quick-list";quick.setAttribute("aria-label","楽曲一覧");
 quick.style.cssText="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));margin:12px 0";
 const heading=document.createElement("h4");heading.textContent="楽曲一覧｜タップして試聴";
-section.querySelector('label[for="music-track-a"]').before(heading,quick);
+const controls=document.createElement("div");
+controls.innerHTML='<label for="music-group">楽曲カテゴリ</label><select id="music-group" style="width:100%;min-width:0"><option value="">すべて</option></select><label><input id="music-sequential" type="checkbox"> 一覧を順番に再生（曲のループを解除）</label><div class="audio-actions"><button id="music-prev" type="button">前の曲</button><button id="music-next" type="button">次の曲</button></div><p id="music-count" role="status"></p>';
+section.querySelector('label[for="music-track-a"]').before(controls,heading,quick);
+const group=document.getElementById("music-group"),sequential=document.getElementById("music-sequential"),prev=document.getElementById("music-prev"),next=document.getElementById("music-next"),count=document.getElementById("music-count");
+const mediaPanel=document.createElement("div");
+mediaPanel.append(document.getElementById("music-now"),document.getElementById("music-player"));
+controls.before(mediaPanel);
 const get=id=>document.getElementById(id),input=get("music-pack"),load=get("music-pack-load"),status=get("music-pack-status"),results=get("music-pack-results"),player=get("music-player"),a=get("music-track-a"),b=get("music-track-b"),now=get("music-now");
 let gen=0,tracks=[],active=-1,urls=[],verifiedZip=null,verifiedVersion=null;
 const save=get("music-cache-save"),forget=get("music-cache-delete"),cacheStatus=get("music-cache-status");
@@ -242,7 +248,7 @@ async function cacheOp(mode,operation){
 async function cacheTask(work){if(cacheBusy)return;cacheBusy=true;cacheControls();try{await work();}catch(e){cacheStatus.textContent="端末保存を利用できません："+(e?.message||"不明なエラー");}finally{cacheBusy=false;cacheControls();}}
 const hash=async data=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),x=>x.toString(16).padStart(2,"0")).join("");
 function require(ok,msg){if(!ok)throw Error(msg);}
-function reset(){quick.replaceChildren();gen++;verifiedZip=null;verifiedVersion=null;cacheControls();player.pause();player.removeAttribute("src");player.load();urls.forEach(URL.revokeObjectURL);urls=[];tracks=[];active=-1;a.replaceChildren();b.replaceChildren();results.hidden=true;load.disabled=false;status.textContent="未読込";now.textContent="";}
+function reset(){quick.replaceChildren();group.replaceChildren(new Option("すべて",""));sequential.checked=false;count.textContent="";prev.disabled=true;next.disabled=true;gen++;verifiedZip=null;verifiedVersion=null;cacheControls();player.pause();player.removeAttribute("src");player.load();urls.forEach(URL.revokeObjectURL);urls=[];tracks=[];active=-1;a.replaceChildren();b.replaceChildren();results.hidden=true;load.disabled=false;status.textContent="未読込";now.textContent="";}
 function storedEntries(buffer,count){
   const v=new DataView(buffer),dec=new TextDecoder("utf-8",{fatal:true}),end=v.byteLength-22,entries=new Map();
   require(end>=0&&v.getUint32(end,true)===0x06054b50&&v.getUint16(end+20,true)===0,"ZIP終端不正");
@@ -262,15 +268,33 @@ async function importPack(file,token){
     button.type="button";button.dataset.trackIndex=String(i);button.setAttribute("aria-pressed","false");
     button.style.cssText="min-height:48px;text-align:left;white-space:normal;overflow-wrap:anywhere";
     button.textContent="▶ "+t.title+" ｜ "+t.group+" ・ "+t.seconds.toFixed(1)+"秒";
-    button.addEventListener("click",()=>choose(i));quick.append(button);
+    button.addEventListener("click",()=>choose(i,{restart:true}));quick.append(button);
   }
-  a.value="4";b.value="8";results.hidden=false;status.textContent="照合 PASS："+version.count+"/"+version.count+"音源（端末内）｜"+version.label;
+  for(const name of new Set(tracks.map(t=>t.group)))group.add(new Option(name,name));
+  updateList();a.value="4";b.value="8";results.hidden=false;status.textContent="照合 PASS："+version.count+"/"+version.count+"音源（端末内）｜"+version.label;
 }
-async function choose(index){
-  const t=tracks[index];if(!t)return;const token=gen,position=active>=0&&["主題","戦闘曲","演出デモ"].includes(t.group)&&tracks[active].group===t.group&&Math.abs(tracks[active].seconds-t.seconds)<=.05?player.currentTime:0;
-  if(active!==index){player.pause();active=index;player.loop=t.loop;player.src=urls[index];if(position>0){player.addEventListener("loadedmetadata",()=>{if(token===gen&&active===index)player.currentTime=Math.min(position,player.duration);},{once:true});}}
-  for(const button of quick.querySelectorAll("button"))button.setAttribute("aria-pressed",String(Number(button.dataset.trackIndex)===index));
-  now.textContent=t.title+(t.loop?"｜ループ":"｜1回再生");try{await player.play();}catch(e){if(token===gen)status.textContent="音声再生には再生ボタンの操作が必要です。";}
+function visibleIndices(){return tracks.map((t,i)=>i).filter(i=>!group.value||tracks[i].group===group.value);}
+function updateList(){
+  const ids=visibleIndices(),pos=ids.indexOf(active);
+  for(const button of quick.querySelectorAll("button")){
+    const i=Number(button.dataset.trackIndex),selected=i===active;
+    button.hidden=!ids.includes(i);button.style.display=button.hidden?"none":"";
+    button.setAttribute("aria-pressed",String(selected));
+    button.style.outline=selected?"2px solid currentColor":"";
+  }
+  count.textContent=ids.length+" / "+tracks.length+" 曲";
+  prev.disabled=pos<=0;next.disabled=ids.length===0||pos===ids.length-1;
+}
+function updateMode(){if(active<0)return;const t=tracks[active];player.loop=!sequential.checked&&t.loop;now.textContent=t.title+(sequential.checked?"｜連続再生":t.loop?"｜ループ":"｜1回再生");}
+function step(delta){const ids=visibleIndices(),pos=ids.indexOf(active),i=ids[pos+delta];if(i!==undefined)choose(i,{restart:true});}
+group.addEventListener("change",updateList);
+sequential.addEventListener("change",updateMode);
+prev.addEventListener("click",()=>step(-1));next.addEventListener("click",()=>step(1));
+player.addEventListener("ended",()=>{if(sequential.checked&&visibleIndices().includes(active))step(1);});
+async function choose(index,{restart=false}={}){
+  const t=tracks[index];if(!t)return;const token=gen,position=!restart&&active>=0&&["主題","戦闘曲","演出デモ"].includes(t.group)&&tracks[active].group===t.group&&Math.abs(tracks[active].seconds-t.seconds)<=.05?player.currentTime:0;
+  if(active!==index){player.pause();active=index;player.src=urls[index];if(position>0){player.addEventListener("loadedmetadata",()=>{if(token===gen&&active===index)player.currentTime=Math.min(position,player.duration);},{once:true});}}
+  updateMode();updateList();try{await player.play();}catch(e){if(token===gen&&active===index)status.textContent="音声再生には再生ボタンの操作が必要です。";}
 }
 input.addEventListener("change",reset);get("music-pack-clear").addEventListener("click",()=>{reset();input.value="";});
 load.addEventListener("click",async()=>{reset();const token=gen;load.disabled=true;status.textContent="端末内でSHA照合中";try{await importPack(input.files[0],token);}catch(e){if(token===gen)status.textContent="照合失敗："+e.message;}finally{if(token===gen)load.disabled=false;}});

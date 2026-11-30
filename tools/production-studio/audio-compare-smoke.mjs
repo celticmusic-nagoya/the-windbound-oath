@@ -127,7 +127,7 @@ try{
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  console.log('PASS: opt-in IndexedDB cache, reload native SHA recheck 10/10, no autoplay, tampered cache rejected, deletion persists, mobile. Synthetic ZIP only; no project audio in CI.');
  // Test two distinct pinned packs and the legacy IndexedDB key without exposing protected audio.
- const historyFixture=execFileSync('python3',['-c', "import io,zipfile,json,hashlib,sys; b=io.BytesIO(); z=zipfile.ZipFile(b,'w',zipfile.ZIP_STORED); rows=[]\nfor i in range(12):\n n='history-%d.ogg'%i; d=b'OggS'+bytes([i])*64; z.writestr(n,d); rows.append(dict(file=n,bytes=len(d),sha=hashlib.sha256(d).hexdigest(),title='history %d'%i,seconds=1,group='戦闘曲',loop=True))\nz.writestr('catalog.json',json.dumps(rows)); z.writestr('README.txt','Synthetic fixture'); z.close(); sys.stdout.buffer.write(b.getvalue())"]);
+ const historyFixture=execFileSync('python3',['-c', "import io,zipfile,json,hashlib,sys,subprocess; b=io.BytesIO(); z=zipfile.ZipFile(b,'w',zipfile.ZIP_STORED); rows=[]\nd=subprocess.check_output(['ffmpeg','-v','error','-f','lavfi','-i','sine=frequency=440:sample_rate=48000:duration=4','-c:a','libopus','-f','ogg','pipe:1'])\nfor i in range(12):\n n='history-%d.ogg'%i; z.writestr(n,d); rows.append(dict(file=n,bytes=len(d),sha=hashlib.sha256(d).hexdigest(),title='history %d'%i,seconds=4,group='戦闘曲' if i<6 else '主題',loop=True))\nz.writestr('catalog.json',json.dumps(rows)); z.writestr('README.txt','Synthetic tone, no project audio'); z.close(); sys.stdout.buffer.write(b.getvalue())"]);
  const historyPin='const history={bytes:12273815,sha:"3fde66f823cdeef09237d4ff6969e1d27eb49517355baccf6438a234c72f5d83"};';
  assert.ok(realScript.includes(historyPin));
  await page.unroute('**/audio-compare.js');
@@ -147,7 +147,27 @@ try{
  await page.locator('#music-quick-list button').nth(3).click();
  assert.equal(await page.locator('#music-quick-list button').nth(2).getAttribute('aria-pressed'),'false');
  assert.equal(await page.locator('#music-quick-list button').nth(3).getAttribute('aria-pressed'),'true');
+ await page.waitForFunction(()=>{const p=document.getElementById('music-player');return p.readyState>=2&&!p.paused&&p.currentTime>0;});
+ assert.equal(await page.locator('#music-player').evaluate(p=>p.loop),true);
+ await page.locator('#music-group').selectOption('戦闘曲');
+ assert.equal(await page.locator('#music-quick-list button:visible').count(),6);
+ await page.locator('#music-sequential').check();assert.equal(await page.locator('#music-player').evaluate(p=>p.loop),false);
+ await page.locator('#music-next').click();assert.match(await page.locator('#music-now').innerText(),/history 4/);
+ await page.locator('#music-prev').click();assert.match(await page.locator('#music-now').innerText(),/history 3/);
+ await page.waitForFunction(()=>document.getElementById('music-player').readyState>=2);
+ await page.locator('#music-player').evaluate(p=>{p.currentTime=p.duration-.1;});
+ await page.waitForFunction(()=>document.getElementById('music-now').textContent.includes('history 4'));
+ await page.locator('#music-next').click();assert.match(await page.locator('#music-now').innerText(),/history 5/);
+ await page.waitForFunction(()=>document.getElementById('music-player').readyState>=2);
+ await page.locator('#music-player').evaluate(p=>{p.currentTime=p.duration-.1;});
+ await page.waitForFunction(()=>document.getElementById('music-player').ended);
+ assert.match(await page.locator('#music-now').innerText(),/history 5/);
+ assert.equal(await page.locator('#music-next').isDisabled(),true);
+ await page.locator('#music-group').selectOption('主題');assert.equal(await page.locator('#music-quick-list button:visible').count(),6);
+ await page.locator('#music-next').click();assert.match(await page.locator('#music-now').innerText(),/history 6/);
+ await page.locator('#music-sequential').uncheck();assert.equal(await page.locator('#music-player').evaluate(p=>p.loop),true);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ console.log('PASS: real synthetic Opus playback, filtered playlist, previous/next, natural ended advance and final stop, loop restoration');
  await page.locator('#music-cache-version').selectOption('windbound-c48');await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('標準版')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
  assert.equal(await page.locator('#music-track-a option').count(),10);
  assert.equal(await page.locator('#music-quick-list button').count(),10);
