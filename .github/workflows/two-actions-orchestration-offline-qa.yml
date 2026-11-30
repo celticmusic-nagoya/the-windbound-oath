@@ -83,7 +83,8 @@ jobs:
       - name: W171 source binding offline regression
         run: |
           set -euo pipefail
-          bash -n tools/production_qa/capture_transfer_views.sh tools/production_qa/vrm_export_session.sh
+          bash -n tools/production_qa/capture_transfer_views.sh
+          bash -n tools/production_qa/vrm_export_session.sh
           python3 -m unittest discover -s tools/production_qa -p test_reset10_w171_transfer.py -v
       - name: Check candidate pins against checked-out files
         run: |
