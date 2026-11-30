@@ -37,9 +37,54 @@ def selftest():
     t=[(0,0,.01),(.2,0,.205),(0,.2,.205)];assert abs(sum(p[2] for p in t)/3)>.06;assert tri_clearance(t,lambda p:abs(p[2]),.06)['status']=='VIOLATION';count+=2
     assert tri_clearance([(0,0,.06)]*3,lambda p:abs(p[2]),.06,max_nodes=1)['status']=='HOLD';count+=1
     assert abs(aabb_distance(((0,0,0),(1,1,1)),((2,2,2),(3,3,3)))-math.sqrt(3))<1e-12;count+=1
-    return dict(cases=2003,assertions=count,plane_classification=stats)
+    return dict(cases=2003,assertions=count,plane_classification=stats,entrance_probe_cases=entrance_probe_selftest())
 def sha(path):
     with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+def entrance_probe_plan(angle_deg, radius=5.85):
+    # V81 source convention: zero faces the approach, +/-128 are back niches.
+    a=math.radians(angle_deg)
+    return [(radius-1.4, radius+1.4, k/10, h) for h in (.4,1.,1.6) for k in range(-6,7,2)]
+
+def entrance_probe_selftest():
+    for a in (0,128,-128):
+        rows=entrance_probe_plan(a)
+        assert len(rows)==21 and all(lo<5.85<hi and abs(x)<=.6 and h>0 for lo,hi,x,h in rows)
+        assert {x for _,_,x,_ in rows}=={-.6,-.4,-.2,0.,.2,.4,.6}
+    return 3
+
+def entrance_survey(scene):
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    eye=Vector((78.17052459716797,-80.77701568603516))
+    center=Vector((93.94316101074219,-93.07432556152344))
+    outward=(eye-center).normalized(); side=Vector((-outward.y,outward.x))
+    def tree(names):
+        vs=[]; ts=[]; owners=[]
+        for name in names:
+            o=scene.objects[name]; assert o.type=='MESH' and not o.modifiers
+            off=len(vs); vs.extend(o.matrix_world@v.co for v in o.data.vertices)
+            o.data.calc_loop_triangles()
+            for t in o.data.loop_triangles:
+                ts.append(tuple(off+i for i in t.vertices));owners.append(name)
+        return BVHTree.FromPolygons(vs,ts,all_triangles=True),owners
+    stone,names=tree(('V81_ruin_back','V81_ruin_posts'))
+    floor,_=tree(('A3 provisional reconstructed terrain','V58_SCENIC_ONLY_terrain_extension','V77_SCENIC_ONLY_FAR_RELIEF','V81_ruin_platform'))
+    results=[]
+    for angle in (0,128,-128):
+        a=math.radians(angle); radial=outward*math.cos(a)+side*math.sin(a); tangent=Vector((-radial.y,radial.x))
+        counts={}; ground_missing=0; blocked=0; total=0
+        for lo,hi,lateral,height in entrance_probe_plan(angle):
+            p=center+radial*hi+tangent*lateral; q=center+radial*lo+tangent*lateral
+            ground=floor.ray_cast(Vector((p.x,p.y,300)),Vector((0,0,-1)),400)[0]
+            if ground is None:ground_missing+=1;continue
+            start=Vector((p.x,p.y,ground.z+height));end=Vector((q.x,q.y,ground.z+height));d=end-start
+            hit,normal,index,dist=stone.ray_cast(start,d.normalized(),d.length)
+            total+=1
+            if hit is not None:
+                blocked+=1; name=names[index];counts[name]=counts.get(name,0)+1
+        results.append(dict(angle_deg=angle,samples=total,blocked_by_masonry=blocked,missing_ground=ground_missing,blockers=counts))
+    return dict(status='MEASURED_DIAGNOSTIC_NOT_TRAVERSAL_PASS',samples=results,source_model='V81 front approach and paired back niches',limits='Horizontal point rays over exterior surface; not swept character volume, slope, foliage, collision, CG alignment or route adoption.')
+
 def native():
     import bpy
     from mathutils import Vector
@@ -73,6 +118,8 @@ def native():
     mote_box=((cx-1.16,cy-1.16,cz+.06),(cx+1.16,cy+1.16,cz+1.88))
     groups={};possible_mote=[];worst=[];ntri=0
     qa={'source_sha256':lock,'object_count':len(objects),'fx_count':len(fx),'fx_triangles':len(fp),'test':selftest(),'groups':groups,'mote_sweep_aabb':mote_box,'limits':['Distance oracle is Blender float BVH; provisional epsilon .0001, not calibrated exact arithmetic','Threshold .06 for ivy/all other dressing, .12 ledge moss','HOLD when subdivision budget exhausted; witness denotes near surface not necessarily intersection','Mote sweep AABB overlap is potential only, not exact moving-particle collision','Raw mesh transforms only, no modifiers allowed','No traversal or game QA']}
+    qa['entrance_survey']=entrance_survey(scene)
+    print('V94_ENTRANCE_SURVEY',json.dumps(qa['entrance_survey']),flush=True)
     def checkpoint():
         qa['triangles_accounted']=ntri;qa['mote_aabb_candidates']=possible_mote;qa['witnesses']=sorted(worst,key=lambda x:x['upper'])[:100]
         (out/'v94_clearance_qa.json').write_text(json.dumps(qa,indent=2,allow_nan=False))
