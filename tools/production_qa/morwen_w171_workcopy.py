@@ -1,4 +1,4 @@
-"""W171: read-only VRoid 2.16.0 reopen of the private W171 new-custom hair work copy (all legacy hair groups replaced).
+"""W171: fresh-session read-only VRoid 2.16.0 reopen of the VRoid-saved W170 new-custom hair (in-app saved bytes).
 
 Restores exact pinned bytes from a private Git blob (no public bytes), hands the file to the
 existing qualified read-only startup, then packages fresh screenshots as private evidence.
