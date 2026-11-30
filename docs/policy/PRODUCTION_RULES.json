@@ -305,7 +305,7 @@
     "premature_method_switch_requires_director_approval": true,
     "policy": "docs/policy/MORWEN_VROID_FIRST_AUTHORING_20261121.md",
     "hair_method_priority": [
-      "VRoid_native_freehand_new_custom",
+      "VRoid_empty_custom_blueprint_trace_per_lock",
       "HairHarpy_2.0.0_qualified_for_evidenced_gap",
       "Blender_supplement_for_evidenced_gap"
     ],
@@ -349,7 +349,8 @@
       "formal_adoption_separate": true,
       "status": "POLICY_APPROVED_RUNTIME_NOT_RUN",
       "policy": "docs/policy/MULTI_STAGE_PRODUCTION_BATCHES_20261122.md"
-    }
+    },
+    "per_component_trace_and_verify": true
   },
   "continuity_readiness": {
     "policy": "docs/policy/CONTINUITY_AND_PRODUCTION_READINESS_20261123.md",
@@ -526,7 +527,11 @@
         "independent_deformable_guides_and_strands": true,
         "procedural_less_visible_freehand_key_locks": true,
         "dedicated_base_highlight_materials": true,
-        "protect_unrelated_shared_slots": true
+        "protect_unrelated_shared_slots": true,
+        "empty_custom_required": true,
+        "per_lock_multiview_gate": true,
+        "failed_candidate_start_allowed": false,
+        "design_before_native_precision": true
       },
       "face": {
         "measured_shape_first": true,
@@ -625,5 +630,27 @@
     "evidence": "docs/production/VERIFIED_VROID_BLENDER_EXECUTION_AND_RECOVERY_20261126.md",
     "status": "POLICY_ONLY_RUNTIME_ENFORCEMENT_NOT_VERIFIED",
     "live_owner_not_fixed_AI_required": true
+  },
+  "precision_trace_first": {
+    "approved": "2026-11-30",
+    "scope": "all_TWO_agents_automations_characters_maps_environment_architecture_props",
+    "policy": "docs/policy/HYBRID_CUSTOM_CHARACTER_PRODUCTION_V7_20261127.md#director-approved-precision-blueprint-and-component-trace-first-2026-11-30",
+    "existing_engine_required": true,
+    "source_grounded_trace_first": true,
+    "independent_D4_before_precision_authoring": true,
+    "clean_custom_or_modular_scene": true,
+    "failed_candidate_geometry_as_new_stage_input": false,
+    "per_component_multiview_and_interface_verification": true,
+    "measured_vs_inferred": true,
+    "checkpoint_and_engine_reproducibility": true,
+    "morwen": {
+      "design_baseline": "HAIR_RESET_01",
+      "detail_design_adopted": true,
+      "archive_sha256": "be6923b903860587e1b9525ea816601321cdd253fcb6bcb067b99fc93a8e988a",
+      "design_status": "DIRECTOR_ADOPTED_BASELINE_D3_D4_PENDING",
+      "native_asset_adopted": false,
+      "receipt": "https://github.com/celticmusic-nagoya/the-windbound-oath/pull/427#issuecomment-7266023760"
+    },
+    "runtime_enforcement": "NOT_VERIFIED"
   }
 }
