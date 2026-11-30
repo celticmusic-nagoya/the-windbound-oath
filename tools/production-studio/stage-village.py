@@ -36,7 +36,7 @@ def stage():
             raise ValueError("local review source metadata mismatch")
         raw=subprocess.check_output(["git","show",head+":"+path])
         sha=hashlib.sha256(raw).hexdigest()
-        if len(raw)!=row["bytes"] or not raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n") or sha!=row["sha256"] or hashlib.sha1(f"blob {len(raw)}\\0".encode()+raw).hexdigest()!=row["blob"]:
+        if len(raw)!=row["bytes"] or raw[:8]!=bytes.fromhex("89504e470d0a1a0a") or sha!=row["sha256"] or hashlib.sha1(f"blob {len(raw)}".encode()+bytes([0])+raw).hexdigest()!=row["blob"]:
             raise ValueError("local review image byte mismatch")
         total+=len(raw)
         if total>128*1024*1024 or any(e["sha256"]==sha for e in data["entries"]):
