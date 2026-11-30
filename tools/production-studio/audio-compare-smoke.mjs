@@ -92,6 +92,8 @@ try{
  }
  await page.locator('#audio-mode').selectOption('wav');assert.equal(await page.locator('#audio-wav-inputs').isVisible(),true);assert.equal(await page.locator('#audio-music-a').evaluate(x=>x.files.length),0);
  assert.equal(await page.locator('#music-library').count(),1);
+ assert.equal(await page.locator('.studio-nav a[href="#music-library"]').count(),1);
+ assert.equal(await page.locator('#music-quick-list button').count(),0);
  assert.equal(await page.locator('#music-pack-results').isVisible(),false);
  await page.locator('#music-pack-load').click();
  await page.waitForFunction(()=>document.querySelector('#music-pack-status').textContent.includes('サイズ不一致'));
@@ -137,8 +139,19 @@ try{
  await page.locator('#music-cache-save').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('History Edition')&&document.querySelector('#music-cache-status').textContent.includes('次回は自動照合'));
  await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('History Edition')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
  assert.equal(await page.locator('#music-track-a option').count(),12);
+ assert.equal(await page.locator('#music-quick-list button').count(),12);
+ await page.locator('#music-quick-list button').nth(2).click();
+ assert.match(await page.locator('#music-now').innerText(),/history 2/);
+ assert.equal(await page.locator('#music-quick-list button').nth(2).getAttribute('aria-pressed'),'true');
+ assert.match(await page.locator('#music-player').getAttribute('src'),/^blob:/);
+ await page.locator('#music-quick-list button').nth(3).click();
+ assert.equal(await page.locator('#music-quick-list button').nth(2).getAttribute('aria-pressed'),'false');
+ assert.equal(await page.locator('#music-quick-list button').nth(3).getAttribute('aria-pressed'),'true');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.locator('#music-cache-version').selectOption('windbound-c48');await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('標準版')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
  assert.equal(await page.locator('#music-track-a option').count(),10);
+ assert.equal(await page.locator('#music-quick-list button').count(),10);
+ assert.equal(await page.locator('#music-player').getAttribute('src'),null);
  await page.locator('#music-cache-version').selectOption('windbound-c48-history');await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('History Edition')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
  await page.locator('#music-cache-delete').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('削除しました'));
  await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('標準版')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
