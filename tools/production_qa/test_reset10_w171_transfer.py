@@ -30,9 +30,16 @@ class TestReset10(unittest.TestCase):
         self.validate=metadata_validator()
     def reviewed_fixture(self):
         return dict(self.profile,review_state='OWNER_ONLY_INTEGRATION_PROFILE',execution_authorized=True)
-    def test_actual_candidate_refused(self):
-        self.assertFalse(self.profile['execution_authorized'])
-        with self.assertRaises(SystemExit):self.validate(self.profile)
+    def candidate_fixture(self):
+        return dict(self.profile,review_state='CANDIDATE_REVIEW_REQUIRED',execution_authorized=False)
+    def test_candidate_fixture_refused(self):
+        with self.assertRaises(SystemExit):self.validate(self.candidate_fixture())
+    def test_profile_mixed_flags_refused(self):
+        for profile in (dict(self.candidate_fixture(),execution_authorized=True),
+                        dict(self.reviewed_fixture(),execution_authorized=False),
+                        dict(self.reviewed_fixture(),execution_authorized=1)):
+            with self.subTest(profile_state=profile['review_state'],flag=profile['execution_authorized']):
+                with self.assertRaises(SystemExit):self.validate(profile)
     def test_exact_reviewed_fixture(self):
         self.assertEqual(self.validate(self.reviewed_fixture())['name'],'Morwen-transfer-W171')
     def test_wrong_source(self):
@@ -80,9 +87,47 @@ class TestReset10(unittest.TestCase):
         p['native_sha256']='0'*64
         with patch.object(r,'private'),patch.object(ft,'pinned_blob',return_value=json.dumps(pin).encode()):
             with self.assertRaises(ValueError):restore.restore_w171(api,'fake')
-    def test_draft_contract(self):
+    def assert_paired_state(self,contract,profile_bytes):
+        profile=json.loads(profile_bytes)
+        self.assertEqual(contract['restore_source'],'private_blob_w171')
+        self.assertEqual(contract['profile_sha256'],hashlib.sha256(profile_bytes).hexdigest())
+        state=contract['review_state']
+        if state=='CANDIDATE_REVIEW_REQUIRED':
+            self.assertEqual(profile['review_state'],'CANDIDATE_REVIEW_REQUIRED')
+            self.assertIs(profile['execution_authorized'],False)
+            with self.assertRaises(SystemExit):self.validate(profile)
+        elif state=='REVIEWED_FOR_OWNER_LAUNCH':
+            self.assertEqual(profile['review_state'],'OWNER_ONLY_INTEGRATION_PROFILE')
+            self.assertIs(profile['execution_authorized'],True)
+            self.assertEqual(self.validate(profile)['name'],'Morwen-transfer-W171')
+        else:
+            self.fail('unknown contract review state')
+    def test_checked_in_contract_and_profile(self):
         c=json.loads((ROOT/'.github/morwen/reviewed-launch-contract.json').read_text())
-        self.assertEqual(c['review_state'],'CANDIDATE_REVIEW_REQUIRED')
-        self.assertEqual(c['restore_source'],'private_blob_w171')
-        self.assertEqual(c['profile_sha256'],hashlib.sha256(PROFILE.read_bytes()).hexdigest())
+        self.assert_paired_state(c,PROFILE.read_bytes())
+    def test_both_consistent_states(self):
+        for state,profile in [('CANDIDATE_REVIEW_REQUIRED',self.candidate_fixture()),
+                              ('REVIEWED_FOR_OWNER_LAUNCH',self.reviewed_fixture())]:
+            raw=json.dumps(profile).encode()
+            with self.subTest(state=state):
+                self.assert_paired_state(dict(review_state=state,restore_source='private_blob_w171',
+                                              profile_sha256=hashlib.sha256(raw).hexdigest()),raw)
+    def test_inconsistent_states_rejected(self):
+        for state in ('CANDIDATE_REVIEW_REQUIRED','REVIEWED_FOR_OWNER_LAUNCH','UNKNOWN'):
+            for profile in (self.candidate_fixture(),self.reviewed_fixture(),
+                            dict(self.reviewed_fixture(),execution_authorized=False),
+                            dict(self.candidate_fixture(),execution_authorized=True)):
+                valid=(state=='CANDIDATE_REVIEW_REQUIRED' and profile==self.candidate_fixture()
+                       or state=='REVIEWED_FOR_OWNER_LAUNCH' and profile==self.reviewed_fixture())
+                if valid:continue
+                raw=json.dumps(profile).encode()
+                with self.subTest(state=state,profile_state=profile['review_state'],flag=profile['execution_authorized']):
+                    with self.assertRaises(AssertionError):
+                        self.assert_paired_state(dict(review_state=state,restore_source='private_blob_w171',
+                                                      profile_sha256=hashlib.sha256(raw).hexdigest()),raw)
+    def test_digest_mismatch_rejected(self):
+        raw=json.dumps(self.candidate_fixture()).encode()
+        with self.assertRaises(AssertionError):
+            self.assert_paired_state(dict(review_state='CANDIDATE_REVIEW_REQUIRED',restore_source='private_blob_w171',
+                                          profile_sha256='0'*64),raw)
 if __name__=='__main__':unittest.main()
