@@ -48,6 +48,8 @@ jobs:
               f.write('vsco_solo_violin_transport='+str(root+'stage_public_vsco_solo_violin.py' in paths).lower()+'\n')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('vsco_solo_spic_transport='+str(root+'stage_public_vsco_solo_spic.py' in paths).lower()+'\n')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('vsco_solo_rr2_transport='+str(root+'stage_public_vsco_solo_rr2.py' in paths).lower()+'\n')
           print('Music delta: A01',a01,'A02',a02)
           PY
       - name: Verify or install distribution FFmpeg
@@ -146,6 +148,18 @@ jobs:
         with:
           name: upstream-public-cc0-vsco-solo-spic-subset
           path: ${{ runner.temp }}/vsco-solo-spic-subset/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Stage pinned public CC0 solo violin second takes
+        if: steps.scope.outputs.vsco_solo_rr2_transport == 'true'
+        run: |
+          python -m py_compile tools/audio-production/stage_public_vsco_solo_rr2.py
+          python tools/audio-production/stage_public_vsco_solo_rr2.py "$RUNNER_TEMP/vsco-solo-rr2-subset"
+      - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.vsco_solo_rr2_transport == 'true'
+        with:
+          name: upstream-public-cc0-vsco-solo-rr2-subset
+          path: ${{ runner.temp }}/vsco-solo-rr2-subset/
           retention-days: 1
           if-no-files-found: error
       - name: Actual offline audio processing and QA
