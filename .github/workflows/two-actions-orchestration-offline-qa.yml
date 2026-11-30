@@ -28,6 +28,17 @@ on:
       - 'tools/production_qa/transfer_private_release.py'
       - 'tools/production_qa/verify_transfer_output.py'
       - 'tools/production_qa/vrm_export_session.sh'
+      - 'tools/production_qa/test_vrm_speed_regression.py'
+      - 'tools/production_qa/qualify_vrm_metadata_input_macos.py'
+      - 'tools/production_qa/qualify_vrm_vroid_fixture.sh'
+      - 'tools/production_qa/qualify_vrm_vroid_fixture.py'
+      - 'tools/production_qa/qualify_vroid_steam_acquisition.sh'
+      - 'tools/production_qa/qualify_vroid_217_official.sh'
+      - 'tools/production_qa/qualify_vroid_217_startup.sh'
+      - 'tools/production_qa/audit_vroid_217_bundle.sh'
+      - 'tools/production_qa/audit_vroid_217_windows.ps1'
+      - 'tools/production_qa/qualify_vroid_217_windows_startup.ps1'
+      - 'tools/production_qa/inspect_vroid_217_windows_surface.ps1'
       - 'tools/production_qa/test_restore_morwen_artifact_preflight.py'
       - 'tools/production_qa/shared_artifact_reuse.py'
       - 'tools/production_qa/test_shared_artifact_reuse.py'
@@ -80,6 +91,10 @@ jobs:
           set -euo pipefail
           node --test tools/production_qa/test_reviewed_launch_contract.cjs
           python3 -m unittest discover -s tools/production_qa -p test_restore_morwen_artifact_preflight.py -v
+          python3 -m unittest discover -s tools/production_qa -p test_vrm_speed_regression.py -v
+          python3 tools/production_qa/qualify_vrm_metadata_input_macos.py --preflight
+          bash -n tools/production_qa/qualify_vrm_vroid_fixture.sh
+          python3 -m py_compile tools/production_qa/qualify_vrm_vroid_fixture.py
       - name: Check candidate pins against checked-out files
         run: |
           python3 - <<'PY'
@@ -156,3 +171,215 @@ jobs:
             console.log("LIVE_PRIOR_READ_ONLY_HOLD",e.message.split("\n")[0]);
           }
           JS
+
+  vrm-macos-compile:
+    # Standard public runner; no native source, secrets or VRoid launch. Synthetic fixture only.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: reviewed-launch-contract
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile exact CoreGraphics helper once and verify three synthetic field readbacks
+        run: |
+          set -euo pipefail
+          swiftc --version
+          python3 -m py_compile tools/production_qa/qualify_vrm_metadata_input_macos.py
+          python3 tools/production_qa/qualify_vrm_metadata_input_macos.py
+      - name: Report unresolved native qualification without repeating installer download
+        if: github.event.pull_request.number == 659 && !contains(github.event.pull_request.labels.*.name, 'vrm-native-fixture-ready')
+        run: echo 'VRM_NATIVE_UI_QUALIFICATION_HOLD; no native qualification claimed; new causal evidence and reviewer required before reactivation'
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: github.event.pull_request.number == 659 && contains(github.event.pull_request.labels.*.name, 'vrm-native-fixture-ready')
+        with:
+          ref: 3757fdd6ee6b41e4bc0aba12705ef1d431fea6fb
+          path: qualified-vroid
+          persist-credentials: false
+      - name: Qualify exact helper in signed VRoid with disposable fresh model
+        if: github.event.pull_request.number == 659 && contains(github.event.pull_request.labels.*.name, 'vrm-native-fixture-ready')
+        timeout-minutes: 14
+        run: |
+          set -euo pipefail
+          bash -n tools/production_qa/qualify_vrm_vroid_fixture.sh
+          python3 -m py_compile tools/production_qa/qualify_vrm_vroid_fixture.py
+          python3 -m venv "$RUNNER_TEMP/two-vroid-fixture-venv"
+          "$RUNNER_TEMP/two-vroid-fixture-venv/bin/pip" install --only-binary=:all: 'Pillow==12.3.0'
+          bash tools/production_qa/qualify_vrm_vroid_fixture.sh "$PWD/qualified-vroid/tools/production_qa/macos_gui.swift" "$PWD/tools/production_qa/qualify_vrm_vroid_fixture.py"
+  vroid-steam-acquisition:
+    # Exact one-shot trial authorized by the director. Do not repeat on unrelated pushes.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == '0b9787a445e62fa2bc8f06671fda3a661c90182c'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test official Steam anonymous macOS acquisition once
+        run: |
+          bash -n tools/production_qa/qualify_vroid_steam_acquisition.sh
+          bash tools/production_qa/qualify_vroid_steam_acquisition.sh
+  vroid-official-217-acquisition:
+    # One-shot parallel fallback evidence only; no account credentials or model access.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == '7c4f39fadd714bef60968fdd7c5bac6881068bb8'
+    runs-on: macos-15
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify exact official 2.17.0 installer without launch
+        run: |
+          bash -n tools/production_qa/qualify_vroid_217_official.sh
+          bash tools/production_qa/qualify_vroid_217_official.sh
+  vroid-official-217-startup:
+    # Signed, exact-byte disposable startup; no credentials, native asset or input events.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == 'd5d62c01cb4d9140e859cffa175e337f8721757b' && github.run_attempt == 1
+    runs-on: macos-15
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Diagnose exact 2.17.0 child process and observe startup without input
+        run: |
+          bash -n tools/production_qa/qualify_vroid_217_startup.sh
+          bash tools/production_qa/qualify_vroid_217_startup.sh
+  vroid-official-217-static-audit:
+    # One bounded causal diagnostic, no runtime launch or account access.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == 'dd6e48d640ccc8bb0e7c8b234f9e15df04cc7135' && github.run_attempt == 1
+    runs-on: macos-15
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Inspect signed 2.17.0 binary architecture and dependency metadata without launch
+        run: |
+          bash -n tools/production_qa/audit_vroid_217_bundle.sh
+          bash tools/production_qa/audit_vroid_217_bundle.sh
+  vroid-official-217-windows-link:
+    # Causal recovery: resolve the public publisher page on the previously successful macOS route.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == '7761a068e33ae3c1c4423185efcfe4c7dc2647f7' && github.run_attempt == 1
+    runs-on: macos-15
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    outputs:
+      installer_url: ${{ steps.resolve.outputs.installer_url }}
+    steps:
+      - name: Resolve unique version-exact official Windows link without downloading the installer
+        id: resolve
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$(mktemp -d "$RUNNER_TEMP/two-vroid217-winlink.XXXXXX")"
+          curl --fail --silent --show-error --proto '=https' --max-time 45 --max-filesize 20000000 'https://vroid.com/en/studio' -o "$root/page.html"
+          url="$(python3 - "$root/page.html" <<'PY'
+          import html, pathlib, re, sys
+          from html.parser import HTMLParser
+          class Links(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.hrefs = []
+              def handle_starttag(self, tag, attrs):
+                  if tag == "a":
+                      self.hrefs.extend(v for k,v in attrs if k == "href" and v)
+          pattern = r"https://download\.vroid\.com/dist/[A-Za-z0-9_-]+/VRoidStudio-v2\.17\.0-win\.exe"
+          def resolve(raw):
+              p = Links()
+              p.feed(raw)
+              hits = {v for v in p.hrefs if re.fullmatch(pattern, v)}
+              hits |= set(re.findall(pattern + r'(?=["\s<\\])', html.unescape(raw).replace(r"\/", "/")))
+              if len(hits) != 1:
+                  raise ValueError("OFFICIAL_217_LINK_UNRESOLVED; no guessed installer")
+              return hits.pop()
+          fixture = "https://download.vroid.com/dist/FIXTURE/VRoidStudio-v2.17.0-win.exe"
+          assert resolve('<a href="' + fixture + '">Windows</a>') == fixture
+          assert resolve('<script>const x="' + fixture + '";</script>') == fixture
+          for wrong in (fixture.replace("2.17.0","2.16.0"), fixture.replace("download.vroid.com","example.com"), fixture + "?x", fixture + '.evil', fixture + '" ' + fixture.replace("FIXTURE","OTHER") + '"'):
+              try:
+                  resolve('<a href="' + wrong + '">x</a>')
+              except ValueError:
+                  pass
+              else:
+                  raise AssertionError("unsafe or ambiguous link accepted")
+          print("OFFICIAL_LINK_RESOLVER_7_CASES_PASS", file=sys.stderr)
+          print(resolve(pathlib.Path(sys.argv[1]).read_text()))
+          PY
+          )"
+          printf 'installer_url=%s\n' "$url" >> "$GITHUB_OUTPUT"
+          printf 'WINDOWS_217_PUBLISHER_LINK %s\n' "$url"
+  vroid-official-217-windows-acquisition:
+    # Alternate supported OS, one-shot read-only publisher acquisition.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == '7761a068e33ae3c1c4423185efcfe4c7dc2647f7' && github.run_attempt == 1
+    needs: vroid-official-217-windows-link
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check exact Windows distribution and signature without installation
+        shell: pwsh
+        env:
+          TWO_VROID217_WINDOWS_URL: ${{ needs.vroid-official-217-windows-link.outputs.installer_url }}
+        run: |
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'tools/production_qa/audit_vroid_217_windows.ps1'), [ref]$null, [ref]$errors)
+          if ($errors.Count -gt 0) { throw 'PowerShell syntax failed' }
+          & 'tools/production_qa/audit_vroid_217_windows.ps1'
+  vroid-official-217-windows-startup:
+    # One-shot exact-byte installation and observation, no credentials or source models.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == '722843a7e68889a3b41f828b9503ed3b96ed6ad8' && github.run_attempt == 1
+    runs-on: windows-2025
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate exact PowerShell syntax and observe signed Windows startup
+        shell: pwsh
+        run: |
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'tools/production_qa/qualify_vroid_217_windows_startup.ps1'), [ref]$null, [ref]$errors)
+          if ($errors.Count -gt 0) { throw 'PowerShell syntax failed' }
+          & 'tools/production_qa/qualify_vroid_217_windows_startup.ps1'
+  vroid-official-217-windows-surface:
+    # Observe exact signed disposable app after startup; no input or raw capture publication.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == '0854d27743b04b9fdc6a90fd580c249ca3b49c64' && github.run_attempt == 1
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Syntax preflight and classify actual VRoid startup surface
+        shell: pwsh
+        run: |
+          foreach ($path in @('tools/production_qa/qualify_vroid_217_windows_startup.ps1','tools/production_qa/inspect_vroid_217_windows_surface.ps1')) {
+            $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $path), [ref]$null, [ref]$errors)
+            if ($errors.Count -gt 0) { throw 'PowerShell syntax failed' }
+          }
+          & powershell.exe -NoProfile -NonInteractive -File 'tools/production_qa/inspect_vroid_217_windows_surface.ps1' -FixtureOnly
+          if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 classifier preflight failed; no installer download' }
+          & 'tools/production_qa/qualify_vroid_217_windows_startup.ps1' -InspectSurface -WarpProbe

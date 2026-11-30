@@ -24,6 +24,7 @@ import re
 import subprocess
 import sys
 import time
+import tempfile
 import zipfile
 from PIL import Image
 
@@ -98,10 +99,64 @@ def blank_field(image):
     return True
 
 
-def enter_empty_field(y, value):
-    # Reuse the input event sequence observed in successful run 44733016182.
-    # Wait for focus before emitting a single Unicode key-down event.
-    script = """
+"""Isolated candidate for existing export worker; no GUI or I/O actions."""
+import time
+
+TITLE = 'VRoid Studio 2.16.0 - Morwen-resume.vroid'
+MENU = ('Export as VRM', 'Upload to VRoid Hub')
+OPTIONS = ('Export as VRM', 'Export Info', 'Reduce Polygons', 'Reduce Materials', 'Reduce Bones')
+
+def export_ready(text, size, target):
+    if size != (1024, 768) or TITLE not in text:
+        return False
+    if any(x.casefold() in text.casefold() for x in ('VRM Settings', 'Save As:', 'Replace', 'Recently Edited', 'Texture Editor')):
+        return False
+    labels = [s.strip() for s in text.split('|')]
+    if target == 'menu':
+        return all(a.casefold() in text.casefold() for a in MENU) and labels.count('Export as VRM') == 1 and 'Export Info' not in text
+    if target == 'options':
+        return all(a.casefold() in text.casefold() for a in OPTIONS) and labels.count('Export') == 1
+    raise ValueError('unknown target')
+
+def wait_export(observe, target, *, timeout, clock=time.monotonic, sleep=time.sleep, interval=0.5):
+    # Observe only. No clicks/retry input, no private OCR output.
+    if target not in ('menu', 'options') or not (0 < interval <= timeout <= 30):
+        raise ValueError('invalid wait contract')
+    deadline = clock() + timeout
+    previous = False
+    count = 0
+    while clock() < deadline:
+        sleep(min(interval, deadline - clock()))
+        if clock() >= deadline:
+            break
+        count += 1
+        started = clock()
+        result = observe(f'vrm-{target}-poll-{count}')
+        path, text, image = result
+        ready = export_ready(text, image.size, target)
+        anchors = MENU if target == 'menu' else OPTIONS
+        print('VRM_WAIT_OBSERVATION', target, count,
+              'seconds', round(clock() - started, 3),
+              'dimensions', int(image.size == (1024, 768)),
+              'title', int(TITLE in text),
+              'anchors', ''.join(str(int(a.casefold() in text.casefold())) for a in anchors),
+              'ready', int(ready), flush=True)
+        if clock() >= deadline:
+            break
+        if ready:
+            if previous:
+                return result
+            previous = True
+        else:
+            previous = False
+    raise TimeoutError('VRM_' + target.upper() + '_NOT_VERIFIED_NO_FURTHER_INPUT')
+
+"""Isolated candidate: compile the unchanged CoreGraphics sequence once per session."""
+import os
+import subprocess
+from pathlib import Path
+
+SCRIPT = '''
 import CoreGraphics
 import Foundation
 let display = CGDisplayBounds(CGMainDisplayID())
@@ -124,11 +179,38 @@ utf16.withUnsafeBufferPointer {
 }
 key.post(tap: .cgSessionEventTap)
 usleep(400000)
-"""
-    environment = dict(os.environ, MORWEN_INPUT_ROW=str(y), MORWEN_INPUT_VALUE=value)
-    return subprocess.run(["swift", "-e", script], env=environment,
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+'''
 
+class MetadataInput:
+    def __init__(self, private_dir):
+        self.root = Path(private_dir)
+        self.binary = self.root / 'metadata-input'
+        self.source = self.root / 'metadata-input.swift'
+        self.ready = False
+        self.failed = False
+
+    def enter(self, y, value):
+        if self.failed:
+            return False
+        try:
+            if not self.ready:
+                with self.source.open('x', encoding='utf-8') as f:
+                    f.write(SCRIPT)
+                if os.path.lexists(self.binary):
+                    raise FileExistsError('unexpected existing helper')
+                subprocess.run(['swiftc', str(self.source), '-o', str(self.binary)],
+                               check=True, timeout=60, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+                if not self.binary.is_file() or self.binary.is_symlink():
+                    raise OSError('missing or invalid helper')
+                self.ready = True
+            environment = dict(os.environ, MORWEN_INPUT_ROW=str(y), MORWEN_INPUT_VALUE=value)
+            subprocess.run([str(self.binary)], env=environment, check=True, timeout=10,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        except (OSError, subprocess.SubprocessError):
+            self.failed = True
+            return False
 
 def write_diagnostic(private_dir, field, phase, flags, dialog, dialog_ocr, crop, field_ocr):
     path = private_dir / "Morwen-metadata-diagnostic.zip"
@@ -165,11 +247,11 @@ def main():
         require(native.is_file() and not native.is_symlink() and hashlib.sha256(native.read_bytes()).hexdigest() == SOURCE,
                 "native source changed")
     def send(*args):
-        subprocess.run([gui, *map(str, args)], check=True)
+        subprocess.run([gui, *map(str, args)], check=True, timeout=30)
     def click(x, y):
         send("click", x / 1024, y / 768)
     def ocr(path):
-        return subprocess.check_output([gui, "ocr", str(path)], text=True)
+        return subprocess.check_output([gui, "ocr", str(path)], text=True, timeout=10)
     def diagnostic_ocr(path):
         try:
             return ocr(path)
@@ -225,11 +307,9 @@ def main():
     source_ok()
     _, _, im = shot("export-editor", "Face", "Hairstyle", "Body", "Outfit")
     click(927, 77)
-    time.sleep(5)
-    p, _, _ = shot("export-menu", "Export as VRM", "Upload to VRoid Hub")
+    p, _, _ = wait_export(observe, "menu", timeout=20)
     send("click-label", p, "Export as VRM", "Export as VRM")
-    time.sleep(10)
-    p, t, _ = shot("vrm-options", "Export as VRM", "Export Info", "Reduce Polygons", "Reduce Materials", "Reduce Bones")
+    p, t, _ = wait_export(observe, "options", timeout=25)
     require("VRM Settings" not in t and [s.strip() for s in t.split("|")].count("Export") == 1,
             "options Export is not unique")
     send("click-label", p, "Export", "Export Info")
@@ -238,38 +318,40 @@ def main():
     values = dict(name=meta["name"], version=meta["version"], creator=meta["authors"][0])
     dialog = out / "metadata-dialog.png"
     im.crop(DIALOG_BOX).save(dialog)
-    for field, y, region in METADATA_FIELDS:
-        for phase in ("before", "after"):
-            input_sent = True
-            if phase == "after" and not already_matches:
-                input_sent = enter_empty_field(y, values[field])
-                if input_sent:
-                    # Blur on the non-interactive Avatar Information heading.
-                    click(320, 273)
-                    time.sleep(0.7)
-            _, text, im = observe(f"metadata-{field}-{phase}", diagnostic_ocr)
-            flags = dialog_flags(im, text)
-            ready = flags[0] and flags[1] and all(flags[2]) and blue(im, 286, 189)
-            crop = None
-            field_ocr = ""
-            matched = False
-            if ready:
-                im.crop(DIALOG_BOX).save(dialog)
-                crop = out / f"metadata-{field}-{phase}-roi.png"
-                field_image = im.crop(region)
-                field_image.save(crop)
-                field_ocr = diagnostic_ocr(crop)
-                already_matches = field_matches(field_ocr, values[field])
-                matched = input_sent and (already_matches or
-                                           (phase == "before" and not field_ocr.strip() and blank_field(field_image)))
-            print("VRM_METADATA_FIELD", field, phase, "dimensions", int(flags[0]),
-                  "title", int(flags[1]), "anchors", "".join(str(int(v)) for v in flags[2]),
-                  "input", int(input_sent), "match", int(matched), flush=True)
-            if not matched:
-                if dialog.is_file():
-                    write_diagnostic(private_dir, field, phase, flags, dialog,
-                                     diagnostic_ocr(dialog), crop, field_ocr)
-                raise SystemExit(f"VRM_METADATA_FIELD_{field.upper()}_{phase.upper()}_BLOCKED")
+    with tempfile.TemporaryDirectory(prefix="metadata-input-", dir=private_dir) as helper_dir:
+        metadata_input = MetadataInput(helper_dir)
+        for field, y, region in METADATA_FIELDS:
+            for phase in ("before", "after"):
+                input_sent = True
+                if phase == "after" and not already_matches:
+                    input_sent = metadata_input.enter(y, values[field])
+                    if input_sent:
+                        # Blur on the non-interactive Avatar Information heading.
+                        click(320, 273)
+                        time.sleep(0.7)
+                _, text, im = observe(f"metadata-{field}-{phase}", diagnostic_ocr)
+                flags = dialog_flags(im, text)
+                ready = flags[0] and flags[1] and all(flags[2]) and blue(im, 286, 189)
+                crop = None
+                field_ocr = ""
+                matched = False
+                if ready:
+                    im.crop(DIALOG_BOX).save(dialog)
+                    crop = out / f"metadata-{field}-{phase}-roi.png"
+                    field_image = im.crop(region)
+                    field_image.save(crop)
+                    field_ocr = diagnostic_ocr(crop)
+                    already_matches = field_matches(field_ocr, values[field])
+                    matched = input_sent and (already_matches or
+                                               (phase == "before" and not field_ocr.strip() and blank_field(field_image)))
+                print("VRM_METADATA_FIELD", field, phase, "dimensions", int(flags[0]),
+                      "title", int(flags[1]), "anchors", "".join(str(int(v)) for v in flags[2]),
+                      "input", int(input_sent), "match", int(matched), flush=True)
+                if not matched:
+                    if dialog.is_file():
+                        write_diagnostic(private_dir, field, phase, flags, dialog,
+                                         diagnostic_ocr(dialog), crop, field_ocr)
+                    raise SystemExit(f"VRM_METADATA_FIELD_{field.upper()}_{phase.upper()}_BLOCKED")
     for _ in range(12):
         send("scroll", 650 / 1024, 650 / 768, -12, 0)
         time.sleep(0.15)

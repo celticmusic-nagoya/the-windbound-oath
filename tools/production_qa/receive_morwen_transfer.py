@@ -1,11 +1,9 @@
 """Read a completed Morwen transfer from the existing private Release transport."""
-import io
 import json
 import os
 from pathlib import Path
 import re
 import sys
-import zipfile
 
 from transfer_private_release import BASE, DEST, CAP, SOURCE, package, require, sha
 
@@ -29,9 +27,7 @@ def receive(api, token, run, request_id, revision, digest, *, expected_source=SO
             asset.get('digest') == 'sha256:' + digest, 'asset binding')
     raw = api(token, 'GET', BASE + f'/releases/assets/{aid}', binary=True, limit=size)
     require(len(raw) == size and sha(raw) == digest, 'archive digest')
-    receipt = package(raw, expected_source)
-    with zipfile.ZipFile(io.BytesIO(raw)) as z:
-        vrm = z.read('Morwen-transfer.vrm')
+    receipt, vrm = package(raw, expected_source, return_vrm=True)
     return vrm, dict(scope='PRIVATE_VRM_INPUT_VERIFIED_NOT_IMPORTED', run_id=run, request_id=request_id,
                      revision=revision, release_id=rel['id'], asset_id=aid, archive_sha256=digest,
                      native_sha256=expected_source, vrm_sha256=receipt['vrm_sha256'])

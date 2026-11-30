@@ -29,21 +29,35 @@ def sha(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def package(raw, expected_source=SOURCE):
+def package(raw, expected_source=SOURCE, *, return_vrm=False):
     require(0 < len(raw) <= CAP, 'package size')
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         infos = z.infolist()
         require(len(infos) == len(NAMES) and set(z.namelist()) == NAMES, 'package inventory')
         require(sum(i.file_size for i in infos) <= CAP and all(i.external_attr >> 16 == 0o100600 and not i.flag_bits & 1 for i in infos), 'package member safety')
-        require(z.testzip() is None, 'package CRC')
         manifest = json.loads(z.read('SHA256SUMS.json'))
         require(set(manifest) == NAMES - {'SHA256SUMS.json'}, 'manifest inventory')
-        require(all(sha(z.read(n)) == v for n,v in manifest.items()), 'member digest mismatch')
-        receipt = json.loads(z.read('transfer-receipt.json'))
+        # Every member is read to EOF: zipfile verifies CRC while SHA is computed.
+        receipt = None
+        vrm = None
+        for n, v in manifest.items():
+            if n == 'transfer-receipt.json' or (return_vrm and n == 'Morwen-transfer.vrm'):
+                data = z.read(n)
+                require(sha(data) == v, 'member digest mismatch')
+                if n == 'transfer-receipt.json':
+                    receipt = json.loads(data)
+                else:
+                    vrm = data
+            else:
+                digest = hashlib.sha256()
+                with z.open(n) as f:
+                    while chunk := f.read(1024 * 1024):
+                        digest.update(chunk)
+                require(digest.hexdigest() == v, 'member digest mismatch')
         require(receipt.get('scope') == 'PRIVATE_TRANSFER_CANDIDATE_REVIEW_REQUIRED' and receipt.get('native_sha256') == expected_source, 'source binding')
         require(receipt.get('vrm_structure', {}).get('version') == '1.0' and receipt.get('vrm_sha256') == manifest['Morwen-transfer.vrm'], 'VRM binding')
         require(receipt.get('capture_sha256') == {v:manifest['views/'+v+'.png'] for v in ('front','left4','left8','right4')}, 'capture binding')
-    return receipt
+    return (receipt, vrm) if return_vrm else receipt
 
 
 def transfer(raw, token, run_id, revision, request_id, api, *, expected_source=SOURCE):
