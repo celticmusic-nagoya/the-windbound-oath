@@ -3,6 +3,7 @@ Local private use: python mix_airwindows_stems.py mix manifest.json official.zip
 Public CI: python mix_airwindows_stems.py selftest new-output-dir (synthetic only).
 Manifest: {"sample_rate":48000,"loop":true,"stems":{"lead":{"file":"lead.wav","sha256":"..."},
 "short_bows":{...},"cello":{...},"bodhran":{...}}}. Stereo PCM WAVs, same aligned length.
+Optional manifest "profile":"c43-color"; omitted profile retains C40.
 Preserve source mix weights in the stems. No external upload. Output is an unadopted candidate.
 """
 import argparse
@@ -26,6 +27,13 @@ PRESETS = {
     "short_bows": (.65, (.50,.16), .22),
     "cello": (.80, (.52,.30), .28),
     "bodhran": (.85, (.53,.33), .30),
+}
+# C42 proven native color candidates; single stage, not serial overprocessing.
+PROFILES = ("c40", "c43-color")
+COLOR_PRESETS = {
+    "lead": ("Tube2", (.50,.35), .35),
+    "short_bows": ("TransDesk", (), .22),
+    "cello": ("Mojo", (.50,), .28),
 }
 MAX_FRAMES = FS * 180
 
@@ -74,8 +82,24 @@ def match(x, target):
     require(.25 <= g <= 4, "gain compensation outside bound")
     return np.asarray(x*g, dtype=np.float32), db(g)
 
-def process_stem(bundle, role, x, loop):
+def process_stem(bundle, role, x, loop, profile="c40"):
     verify(x)
+    require(profile in PROFILES,"unknown mix profile")
+    if profile=="c43-color" and role in COLOR_PRESETS:
+        from probe_preamp_colors import COLORS
+        aw.EFFECTS.update({name:labels for name,(labels,_,_) in COLORS.items()})
+        name,values,wet=COLOR_PRESETS[role]
+        scale=.42/peak(x)
+        z=np.asarray(x*scale,dtype=np.float32)
+        b,p1=fx(bundle,name,values,z,loop)
+        b,wet_gain=match(b,z)
+        y=np.asarray(((1-wet)*z+wet*b)/scale,dtype=np.float32)
+        y,final_gain=match(y,x)
+        verify(y,x.shape[1])
+        return y,{"role":role,"profile":"c43-color","wet":wet,"effects":[p1],
+                  "wet_gain_db":wet_gain,"final_gain_db":final_gain,
+                  "input_rms":rms(x),"output_rms":rms(y),
+                  "delta_relative_db":db(rms(y-x)/rms(x)),"peak":peak(y)}
     drive,tape,wet = PRESETS[role]
     scale = .60/peak(x)
     z = np.asarray(x*scale, dtype=np.float32)
@@ -85,7 +109,7 @@ def process_stem(bundle, role, x, loop):
     y = np.asarray(((1-wet)*z+wet*b)/scale,dtype=np.float32)
     y, final_gain = match(y,x)
     verify(y,x.shape[1])
-    return y, {"role":role,"wet":wet,"effects":[p1,p2],"wet_gain_db":wet_gain,
+    return y, {"role":role,"profile":"c40","wet":wet,"effects":[p1,p2],"wet_gain_db":wet_gain,
                "final_gain_db":final_gain,"input_rms":rms(x),"output_rms":rms(y),
                "delta_relative_db":db(rms(y-x)/rms(x)), "peak":peak(y)}
 
@@ -134,7 +158,8 @@ def seam(x):
     w=min(2400,x.shape[1]//2)
     return {"jump":peak(x[:,0]-x[:,-1]),"side_rms_delta_db":abs(db(rms(x[:,:w]))-db(rms(x[:,-w:])))}
 
-def mix(bundle,stems,loop,out,synthetic):
+def mix(bundle,stems,loop,out,synthetic,profile="c40",input_kind=None):
+    require(profile in PROFILES,"unknown mix profile")
     require(set(stems)==set(PRESETS),"four expected roles required")
     n=next(iter(stems.values())).shape[1]
     require(n>=FS*4,"at least 4 seconds for loudness comparison")
@@ -143,7 +168,7 @@ def mix(bundle,stems,loop,out,synthetic):
     verify(dry)
     records=[]; wet=[]
     for role in PRESETS:
-        y,r=process_stem(bundle,role,stems[role],loop)
+        y,r=process_stem(bundle,role,stems[role],loop,profile)
         records.append(r); wet.append(y)
         require(abs(db(rms(y)/rms(stems[role])))<.01,"stem RMS mismatch")
     mixed=np.sum(wet,axis=0,dtype=np.float64).astype(np.float32)
@@ -167,7 +192,8 @@ def mix(bundle,stems,loop,out,synthetic):
     if loop:
         require(s1["jump"]<=max(.004,s0["jump"]+.002),"loop jump regression")
         require(s1["side_rms_delta_db"]<=s0["side_rms_delta_db"]+1,"loop boundary RMS regression")
-    result={"status":"PASS","synthetic_only":synthetic,"sample_rate":FS,"frames":n,"loop":loop,
+    result={"status":"PASS","synthetic_only":synthetic,"profile":profile,
+            "input_kind":input_kind or ("synthetic" if synthetic else "local_manifest"),"sample_rate":FS,"frames":n,"loop":loop,
             "stems":records,"reference":m0,"candidate":m2,"gain_db":correction,
             "reference_seam":s0,"candidate_seam":s1,"mix_delta_relative_db":db(rms(mixed-dry)/rms(dry)),
             "sha256":{p.name:sha(p.read_bytes()) for p in (out/"reference.wav",out/"candidate.wav")},
@@ -176,12 +202,12 @@ def mix(bundle,stems,loop,out,synthetic):
     print(json.dumps(result,indent=2),flush=True)
     return result
 
-def with_bundle(blob,stems,loop,out,synthetic):
+def with_bundle(blob,stems,loop,out,synthetic,profile="c40",input_kind=None):
     require(sha(blob)==aw.PINNED_SHA,"unqualified archive")
     with tempfile.TemporaryDirectory() as tmp:
         bundle,binary=aw.unpack_bundle(blob,pathlib.Path(tmp))
         require(sha(binary.read_bytes())==aw.PINNED_BINARY,"unqualified binary")
-        return mix(bundle,stems,loop,out,synthetic)
+        return mix(bundle,stems,loop,out,synthetic,profile,input_kind)
 
 def selftest(out):
     # Four different deterministic non-musical periodic waveforms, no project audio.
@@ -219,7 +245,9 @@ def local(manifest,archive,out):
         require(p.is_relative_to(root),"source outside manifest folder")
         stems[role]=load_wav(p,s["sha256"])
     require(archive.stat().st_size<=aw.MAX_ARCHIVE,"archive too large")
-    with_bundle(archive.read_bytes(),stems,j["loop"],out,False)
+    profile=j.get("profile","c40")
+    require(profile in PROFILES,"unknown mix profile")
+    with_bundle(archive.read_bytes(),stems,j["loop"],out,False,profile)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
