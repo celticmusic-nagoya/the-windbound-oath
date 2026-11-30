@@ -44,6 +44,8 @@ jobs:
               f.write('vsco_orchestra_transport='+str(bool(paths & {root+'stage_public_vsco_orchestra.py',root+'vsco_orchestra_manifest.txt'})).lower()+'\n')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('celtic_harp_transport='+str(root+'stage_public_celtic_harp.py' in paths).lower()+'\n')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('vsco_solo_violin_transport='+str(root+'stage_public_vsco_solo_violin.py' in paths).lower()+'\n')
           print('Music delta: A01',a01,'A02',a02)
           PY
       - name: Verify or install distribution FFmpeg
@@ -118,6 +120,18 @@ jobs:
         with:
           name: upstream-public-ccby-celtic-harp-subset
           path: ${{ runner.temp }}/celtic-harp-subset/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Stage pinned public CC0 VSCO solo violin recordings
+        if: steps.scope.outputs.vsco_solo_violin_transport == 'true'
+        run: |
+          python -m py_compile tools/audio-production/stage_public_vsco_solo_violin.py
+          python tools/audio-production/stage_public_vsco_solo_violin.py "$RUNNER_TEMP/vsco-solo-violin-subset"
+      - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.vsco_solo_violin_transport == 'true'
+        with:
+          name: upstream-public-cc0-vsco-solo-violin-subset
+          path: ${{ runner.temp }}/vsco-solo-violin-subset/
           retention-days: 1
           if-no-files-found: error
       - name: Actual offline audio processing and QA
