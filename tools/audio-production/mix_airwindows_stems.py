@@ -211,6 +211,14 @@ def with_bundle(blob,stems,loop,out,synthetic,profile="c40",input_kind=None):
         require(sha(binary.read_bytes())==aw.PINNED_BINARY,"unqualified binary")
         return mix(bundle,stems,loop,out,synthetic,profile,input_kind)
 
+def acquire_pinned_archive():
+    # Publisher asset 802650864, independently qualified in C38-C44.
+    # No mutable release discovery or unauthenticated REST quota dependency.
+    url="https://github.com/baconpaul/airwin2rack/releases/download/DAWPlugin/AirwindowsConsolidated-2026-11-28-317df39-Linux.zip"
+    data=aw.fetch(url,aw.MAX_ARCHIVE)
+    require(len(data)==33143401 and sha(data)==aw.PINNED_SHA,"pinned archive size or SHA mismatch")
+    return data
+
 def selftest(out):
     # Four different deterministic non-musical periodic waveforms, no project audio.
     t=np.arange(FS*6,dtype=np.float64)/FS
@@ -219,11 +227,7 @@ def selftest(out):
     for role,freq,amp in (("lead",439,.11),("short_bows",331,.075),("cello",111,.10),("bodhran",67,.085)):
         s=amp*env*(.75*np.sin(2*np.pi*freq*t)+.25*np.sin(2*np.pi*freq*3*t))
         stems[role]=np.asarray([s,s*.85],dtype=np.float32)
-    release=json.loads(aw.fetch(aw.API,2*1024*1024))
-    asset=aw.resolve(release)
-    require(asset["id"]==aw.PINNED_ASSET and asset["digest"]=="sha256:"+aw.PINNED_SHA,"release changed")
-    blob=aw.fetch(asset["browser_download_url"],aw.MAX_ARCHIVE)
-    require(len(blob)==asset["size"],"archive size")
+    blob=acquire_pinned_archive()
     result=with_bundle(blob,stems,True,out,True)
     require(all(r["delta_relative_db"]>-100 for r in result["stems"]),"no processing effect")
     # Roundtrip 24-bit PCM; demonstrate exact SHA required on real input.
