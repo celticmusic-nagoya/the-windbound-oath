@@ -283,3 +283,76 @@ jobs:
           print('SYNTHETIC_ONLY_NOT_PRIVATE_SOURCE_NOT_D4')
           PY
           "$work/blender/blender" -b --factory-startup --python-exit-code 1 --python "$work/probe.py"
+          # Exercise the existing public Blueprint Engine itself, not a copied algorithm.
+          cat > "$work/face-fixture.py" <<'PY'
+          import bpy
+          import sys
+          from pathlib import Path
+          root=Path(sys.argv[sys.argv.index('--')+1])
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          verts=[]; faces=[]; material_indices=[]
+          names=['Face_00_SKIN','EyeWhite','EyeIris','FaceEyeline','FaceMouth']
+          def tri(mat,points):
+              start=len(verts)
+              verts.extend(points)
+              faces.append(tuple(range(start,start+3)))
+              material_indices.append(names.index(mat))
+          # Binary fractions give exact known world-space dimensions.
+          tri('Face_00_SKIN',[(0,0,1),(0,-.125,1.125),(.125,0,1.25)])
+          tri('Face_00_SKIN',[(0,0,1.5),(-.125,0,1.25),(0,0,1.375)])
+          for sign in (-1,1):
+              tri('EyeWhite',[(sign*.0625,-.125,1.3125),(sign*.1875,-.125,1.3125),(sign*.125,-.125,1.375)])
+              tri('EyeIris',[(sign*.09375,-.1875,1.3125),(sign*.15625,-.1875,1.3125),(sign*.125,-.1875,1.375)])
+              tri('FaceEyeline',[(sign*.0625,-.125,1.375),(sign*.1875,-.125,1.375),(sign*.125,-.125,1.34375)])
+          tri('FaceMouth',[(-.0625,-.0625,1.0625),(.0625,-.0625,1.0625),(0,-.0625,1.09375)])
+          mesh=bpy.data.meshes.new('SyntheticFace')
+          mesh.from_pydata(verts,[],faces)
+          mesh.update()
+          obj=bpy.data.objects.new('SyntheticFace',mesh)
+          bpy.context.scene.collection.objects.link(obj)
+          for name in names:
+              mesh.materials.append(bpy.data.materials.new(name))
+          for poly,i in zip(mesh.polygons,material_indices):
+              poly.material_index=i
+          obj.shape_key_add(name='Basis')
+          obj.shape_key_add(name='SyntheticMorph').value=0
+          bpy.context.view_layer.update()
+          assert bpy.ops.wm.save_as_mainfile(filepath=str(root/'face.blend'))=={'FINISHED'}
+          obj.data.shape_keys.key_blocks['SyntheticMorph'].value=.5
+          assert bpy.ops.wm.save_as_mainfile(filepath=str(root/'nonneutral.blend'))=={'FINISHED'}
+          PY
+          "$work/blender/blender" -b --factory-startup --python-exit-code 1 --python "$work/face-fixture.py" -- "$work"
+          printf '{}\n' > "$work/face-spec.json"
+          sha256sum "$work/face.blend" "$work/nonneutral.blend" > "$work/face-source.sha256"
+          for output in first second; do
+            "$work/blender/blender" -b --factory-startup --python-exit-code 1 --python tools/blueprint_engine/measure_vrm_face.py -- "$work/face.blend" "$work/face-spec.json" "$work/$output.json"
+          done
+          "$work/blender/blender" -b --factory-startup --python-exit-code 1 --python tools/blueprint_engine/measure_vrm_face.py -- "$work/nonneutral.blend" "$work/face-spec.json" "$work/nonneutral.json"
+          sha256sum -c "$work/face-source.sha256"
+          cmp "$work/first.json" "$work/second.json"
+          python3 - "$work" <<'PY'
+          import json,sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          r=json.loads((root/'first.json').read_text())
+          m=r['metrics_m']
+          assert r['bpy_version']=='5.3.0'
+          assert r['forward_axis']=='-Y'
+          assert r['head_height_m']==.5
+          assert r['nose_tip']==[0,-.125,1.125]
+          assert m['eye_width_left']==m['eye_width_right']==.125
+          assert m['iris_center_distance']==.25
+          assert m['inner_eye_gap']==.125
+          assert m['eyeline_inner_gap']==.125
+          assert m['mouth_mesh_width']==.125
+          assert m['nose_to_chin_vertical']==.125
+          assert r['ratios']['iris_center_distance']==.5
+          assert r['ratios']['eye_width_left']==.25
+          assert not r['is_dirty'] and not r['nonzero_shape_keys']
+          bad=json.loads((root/'nonneutral.json').read_text())
+          # The existing higher-level VrmFaceAdapter rejects this nonzero flag.
+          assert bad['nonzero_shape_keys']==['SyntheticMorph']
+          print('EXISTING_BLUEPRINT_FACE_METRICS_PASS')
+          print('EXISTING_BLUEPRINT_FACE_REPEAT_BYTE_MATCH')
+          print('EXISTING_BLUEPRINT_FACE_NONNEUTRAL_FLAG_PASS')
+          PY
