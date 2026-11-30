@@ -430,7 +430,7 @@ Actions Artifactsの期限切れを前提に、重要なcheckpointは既存の�
 
 W90までは復元・比較・技術実証用として保護する。旧プリセット由来の髪型を完成品としない。
 
-[W133b evidence](https://github.com/celticmusic-nagoya/the-windbound-oath/pull/427#issuecomment-7247498587) / [independent audit](https://github.com/celticmusic-nagoya/the-windbound-oath/pull/427#issuecomment-7248021380): W133b saved/reopened, not adopted; W92 is provisional 2D, D4 incomplete, crown depth and material/face work remain. Recipient byte restore/reopen and writer transfer not established; resolve newer owner receipts before editing. W96 wardrobe save/reopen/actual UV and 6.25-head anatomical measurement remain open; W127 editable layers are not model QA. W99/W108 are historical recovery evidence; do not recreate completed F01/F06 or silently roll back.
+Current hair design baseline: HAIR RESET 01 and detailed lock design, director-adopted 2026-11-30. D3/D4 and native precision authoring remain pending. Earlier hair operations and checkpoints are historical technical evidence only; no reuse of failed hair geometry in new authoring. Resolve live owner and verified non-hair baseline; W96 wardrobe save/reopen/actual UV and 6.25-head anatomical measurement remain open; W127 editable layers are not model QA.
 
 正式目標：
 
