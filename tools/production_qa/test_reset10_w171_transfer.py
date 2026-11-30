@@ -135,6 +135,7 @@ class TestReset10(unittest.TestCase):
         worker=(ROOT/'.github/workflows/morwen-vroid-macos-probe.yml').read_text()
         for name in ('MORWEN_VRM_LAUNCH_REVIEWED','MORWEN_PRIVATE_TRANSFER_APPROVED','MORWEN_TRANSFER_ASSET_KEY'):
             self.assertNotIn('vars.'+name,launcher+worker)
+        launcher=launcher.split('\n  accept-vrm-transfer:\n',1)[1]
         self.assertIn('TRANSFER_ASSET: MORWEN',launcher)
         self.assertLess(launcher.index('const request=validate('),launcher.index('verifyContract(contract,blob,profile,'))
         self.assertLess(launcher.index('verifyContract(contract,blob,profile,'),launcher.index('const reservation=cas("reserve"'))

@@ -1,5 +1,5 @@
 {
-  "review_state": "CANDIDATE_REVIEW_REQUIRED",
+  "review_state": "OWNER_ONLY_INTEGRATION_PROFILE",
   "app_version": "2.16.0",
   "sequence": "W171-RESET10-v1",
   "source_sha256": "9d81aea4cf2c085027e76fcf4d2f33fdc2a1c5a76acdd46fc5e497fad89d083a",
@@ -24,9 +24,9 @@
     "allowAntisocialOrHateUsage": false
   },
   "notes": [
-    "W171 source-bound candidate. Not executable until independently reviewed.",
+    "W171 exact-source owner-only technical measurement. Launch requires the reviewed contract and a revision-bound owner request.",
     "Only same-owner private noncommercial technical measurement; no adoption, public distribution, or rights expansion."
   ],
   "source_evidence_pin_blob": "d9bc3638a8b5b1b74f6312f97f6570ded73292e5",
-  "execution_authorized": false
+  "execution_authorized": true
 }
