@@ -29,6 +29,7 @@ on:
       - 'tools/production_qa/verify_transfer_output.py'
       - 'tools/production_qa/vrm_export_session.sh'
       - 'tools/production_qa/test_restore_morwen_artifact_preflight.py'
+      - 'tools/production_qa/test_reset10_w171_transfer.py'
       - 'tools/production_qa/shared_artifact_reuse.py'
       - 'tools/production_qa/test_shared_artifact_reuse.py'
 permissions:
