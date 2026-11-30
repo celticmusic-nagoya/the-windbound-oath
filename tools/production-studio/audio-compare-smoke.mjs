@@ -124,6 +124,27 @@ try{
  await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent==='端末保存なし');assert.equal(await page.locator('#music-pack-results').isVisible(),false);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  console.log('PASS: opt-in IndexedDB cache, reload native SHA recheck 10/10, no autoplay, tampered cache rejected, deletion persists, mobile. Synthetic ZIP only; no project audio in CI.');
+ // Test two distinct pinned packs and the legacy IndexedDB key without exposing protected audio.
+ const historyFixture=execFileSync('python3',['-c', "import io,zipfile,json,hashlib,sys; b=io.BytesIO(); z=zipfile.ZipFile(b,'w',zipfile.ZIP_STORED); rows=[]\nfor i in range(12):\n n='history-%d.ogg'%i; d=b'OggS'+bytes([i])*64; z.writestr(n,d); rows.append(dict(file=n,bytes=len(d),sha=hashlib.sha256(d).hexdigest(),title='history %d'%i,seconds=1,group='戦闘曲',loop=True))\nz.writestr('catalog.json',json.dumps(rows)); z.writestr('README.txt','Synthetic fixture'); z.close(); sys.stdout.buffer.write(b.getvalue())"]);
+ const historyPin='const history={bytes:12273815,sha:"3fde66f823cdeef09237d4ff6969e1d27eb49517355baccf6438a234c72f5d83"};';
+ assert.ok(realScript.includes(historyPin));
+ await page.unroute('**/audio-compare.js');
+ await page.route('**/audio-compare.js',r=>r.fulfill({contentType:'application/javascript',body:realScript.replace(pinned,'const pack={bytes:'+fixturePack.length+',sha:"'+fixtureSha+'"};').replace(historyPin,'const history={bytes:'+historyFixture.length+',sha:"'+createHash('sha256').update(historyFixture).digest('hex')+'"};')}));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent==='端末保存なし');
+ await put('music-pack','fixture.zip',fixturePack,'application/zip');await page.locator('#music-pack-load').click();await page.waitForFunction(()=>document.querySelector('#music-pack-status').textContent.includes('10/10'));
+ await page.locator('#music-cache-save').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('次回は自動照合'));
+ await put('music-pack','history.zip',historyFixture,'application/zip');await page.locator('#music-pack-load').click();await page.waitForFunction(()=>document.querySelector('#music-pack-status').textContent.includes('12/12'));
+ await page.locator('#music-cache-save').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('History Edition')&&document.querySelector('#music-cache-status').textContent.includes('次回は自動照合'));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('History Edition')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
+ assert.equal(await page.locator('#music-track-a option').count(),12);
+ await page.locator('#music-cache-version').selectOption('windbound-c48');await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('標準版')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
+ assert.equal(await page.locator('#music-track-a option').count(),10);
+ await page.locator('#music-cache-version').selectOption('windbound-c48-history');await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('History Edition')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
+ await page.locator('#music-cache-delete').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('削除しました'));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('標準版')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
+ assert.equal(await page.locator('#music-track-a option').count(),10);
+ assert.equal(await page.locator('#music-player').getAttribute('src'),null);
+ console.log('PASS: independent 10/12-track version pins, both saved, latest restore, legacy selection, selective deletion, legacy recovery, no autoplay');
  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
  console.log('PASS: PCM and exact hashes, native playback, same-position A/B, mismatch rejection, clear, mobile, no network writes');
 }finally{await browser?.close();server.kill();}
