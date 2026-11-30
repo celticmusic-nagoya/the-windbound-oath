@@ -1,10 +1,17 @@
 # High-end 3D character hybrid custom production v7.0 — director-approved 2026-11-27
 
+## Director-approved precision blueprint and component trace-first (2026-11-30)
+
+All TWO AI agents and automations: research high-quality authoring techniques, establish approved source hashes and precise executable blueprints in the existing shared engine, independently pass D4 for the affected module, then create clean custom or modular geometry and verify each component against registered multiple views, sections and adjacent interfaces before advancing. This applies to characters, maps, environments, architecture and props. Use measured versus inferred labels, tolerances, checkpoints, independent G1–G4 and reusable measurement tests. Preserve accepted assets and independent qualified work. Failed hair candidates are evidence/recovery only, not the geometry for new precision production. VRoid remains primary: empty custom hair, independent guides, trace each major/transition/detail lock, verify root/tip, width, thickness, depth, overlap and silhouette in registered views, then materials, deformation and native save/reopen. No arbitrary strand counts or bulk generation as a substitute for validation. For maps use clean modular scenes, terrain sections, connections, collision and traversal verification. Improve the existing engine, not a duplicate. Preserve single-writer fencing, rights, canon and no-added-cost gates.
+
+Morwen HAIR RESET 01 and detailed lock design are director-adopted design baselines (2026-11-30), not finished 3D assets or D4 PASS. Private archive SHA256 be6923b903860587e1b9525ea816601321cdd253fcb6bcb067b99fc93a8e988a; design receipt #427 comment 7266023760. D3/D4 pending, 42 visible axes, 6 locks/48 width samples, 10 SVG sheets, 41/42 provisional mask screen, L10 HOLD. Resolve cross-view correspondence, scalp/hidden depth, registration and qualified native operation before precision trace. W171 and earlier hair are historical only. The supplied VRoid editing video demonstrates guide/strand controls and changing viewpoints; research technique only, no copied hairstyle or media redistribution.
+
+
 Scope: all TWO 3D characters and all AI agents/automations (Claude, ChatGPT, Codex and others). Registered from the director's explicit v7.0 instruction delivered in a Claude session on 2026-11-27 (16:50 JST). This registration changes production method priority; it does not certify any runtime capability, grant credentials, adopt assets or change canon.
 
 ## Director correction — 2026-11-27
 
-Director correction (2026-11-27): Morwen's production target is 6.25 heads nominal, range 6.2–6.3. This supersedes conflicting earlier 7.75 / 7.5–8 targets. W04 is a verified surface-proxy candidate, not an adopted or independently verified anatomical landmark ratio. Retain B01/B02 for comparison; remeasure the 6.25 work copy using neutral anatomical crown/chin/sole, excluding hair, hats and shoe heels. Preserve the latest verified native hair (W108 at W116 recovery) and independent modules; W99 is historical. Do not blindly reverse B02. Morwen only; all other requirements remain. [Decision](https://github.com/celticmusic-nagoya/the-windbound-oath/pull/427#issuecomment-7214642613). The originally registered v7 text is retained in merge commit 69411da7998260280561dff70b0c6c103490ba1f. Current text includes the director's 2026-11-28 VRoid-primary clarification.
+Director correction (2026-11-27): Morwen's production target is 6.25 heads nominal, range 6.2–6.3. This supersedes conflicting earlier 7.75 / 7.5–8 targets. W04 is a verified surface-proxy candidate, not an adopted or independently verified anatomical landmark ratio. Retain B01/B02 for comparison; remeasure the 6.25 work copy using neutral anatomical crown/chin/sole, excluding hair, hats and shoe heels. Preserve prior native hair as historical evidence and independent modules; W99 is historical. Do not blindly reverse B02. Morwen only; all other requirements remain. [Decision](https://github.com/celticmusic-nagoya/the-windbound-oath/pull/427#issuecomment-7214642613). The originally registered v7 text is retained in merge commit 69411da7998260280561dff70b0c6c103490ba1f. Current text includes the director's 2026-11-28 VRoid-primary clarification.
 
 ## ChatGPT-led precision blueprint and VRoid base production (director-approved 2026-11-29)
 
@@ -16,7 +23,7 @@ Handoff readiness is evidence-based: relevant D4 PASS, actual editable native ba
 
 Applies to all TWO 3D characters and NPCs, all agents and automations. VRoid Studio 2.16.0 is primary; maximize native quality, not preset combinations or early Blender migration. [W143 research receipt](https://github.com/celticmusic-nagoya/the-windbound-oath/pull/427#issuecomment-7254583082). This approval establishes technique priority, not runtime qualification or asset adoption.
 
-- Hair: separate deformable guides and independent strands for lower coverage, primary locks, transition locks and fine surface detail; procedural hair for appropriate less-visible regions, freehand for key locks. Fit roots, tips, curvature, width, thickness, taper, twist, cross-section and overlap in registered views. Local repair instead of indiscriminate replacement; no arbitrary strand count or width-only retries. Dedicated group/strand base and highlight materials; protect unrelated shared slots. No baked directional lighting.
+- Hair: separate deformable guides and independent strands for lower coverage, primary locks, transition locks and fine surface detail; procedural hair for appropriate less-visible regions, freehand for key locks. Fit roots, tips, curvature, width, thickness, taper, twist, cross-section and overlap in registered views. Empty custom item from validated design; verify each lock in matched views before advancing. Dedicated group/strand base and highlight materials; protect unrelated shared slots. No baked directional lighting.
 - Face/body: measured shape first; independent iris, highlight, sclera, lid, lash/liner, brow, skin and lip layers as appropriate. Verify actual category, UV, alpha, scale, tint, neutral/blink/smile and accessory fit. Protect base rig and editable body parameters; character-specific proportions, not a universal Morwen ratio.
 - Wardrobe: independently deform and layer native templates, including different categories where qualified. Sequence: native silhouette -> actual UV guide -> verified 3D motif placement -> original independent fabric/pattern/embroidery/trim layers -> import -> matched views, poses, lighting, clipping and local skin mask -> native save/reopen and supported custom-item export. Retain seam, thickness, drape and attachment targets. Reuse qualified existing parts after fit review; never blindly transfer an old UV layout.
 - Accessories: prioritize native glasses and witch hat when design-appropriate, independently adjust shape, scale, placement, colour and texture; verify pupil/bridge/ear, hair clearance, brim/tip and intersections. Qualify accessory .vroidcustomitem import/export/reopen and category-specific XWear exchange; preserve editable originals. Use qualified VRoid sticker tool (stamp, v2.11) for original motifs, one independent raster layer per motif; verify 3D placement before committing. Decals are not substitutes for required protruding geometry.
@@ -37,7 +44,7 @@ Retain D0–D4, independent G1–G4, rights, protected originals, private/public
 1. Start each task from latest main AGENTS.md, SESSION_CONTINUITY_INDEX, POLICY_REGISTRY, PRODUCTION_RULES, relevant canon/blueprints, owning PR/HEAD/Actions/artifacts/originals/handoff.
 2. Build face, hair, body, clothing, equipment, accessories and textures from new empty custom items / layers / meshes where practical. A colour change or minor preset tweak is never a finished part. VRoid base body mesh, skeleton, expressions, garment templates and UVs remain usable as a foundation.
 3. Evaluate existing parts (design match, quality, editability, UV/rig compatibility, rights, rework vs new effort, connection quality) and decide reuse / partial rework / new / external-tool migration. Do not discard qualified parts or verified technical originals.
-4. Morwen hair: legacy preset-derived hair (W42/W89/W90) is technical proof, comparison and restore only; never inherited into the finished hairstyle. Structure fringe/side/back/crown/nape/flyaways; fix length, root, curvature and guide envelope causally instead of repeating width-only edits.
+4. Morwen hair: HAIR RESET 01 is the adopted design baseline. Prior hair candidates are comparison and recovery evidence only; author from empty custom and validated individual-lock targets.
 5. Body shape is managed as a protected-rig .vroid plus measured parameter ledger; `.vroidcustomitem` body type carries skin texture only.
 6. Unverified tool functions (HairHarpy, XWear Packager, etc.) are not assumed available; qualify with defined goal and exit condition. XWear use is not reversible to fully editable .vroid; integrate in Blender when XWear is disadvantageous.
 7. Preserve editable originals (.vroid, .vroidcustomitem, .blend, .xwear, .vrm, .glb, layered textures, blueprints, scripts, QA, SHA-256 manifests) in existing private preservation routes; Actions artifacts expire. Record format-conversion losses.
@@ -225,7 +232,7 @@ VRoidのパラメーター限界を超える形状はBlenderで補正する。
 
 原則として空のカスタム髪型から個別の毛束を制作する。
 
-モルウェンについて、旧プリセット由来の髪型は技術実証・比較・復元用途に限定し、完成髪型へ安易に継承しない。
+HAIR RESET 01と毛束詳細設計を正式設計基準とする。旧髪候補は比較・復元・失敗証跡に限定し、新制作へ継承しない。
 
 前髪、側頭部、後頭部、頭頂部、襟足、浮き毛を構造的に分離する。
 
@@ -237,7 +244,7 @@ VRoid自由描画・個別毛束編集を第一選択とする。実証済み限
 
 毛束数を先に固定せず、四方向のシルエットと美術品質から必要な構造を判断する。
 
-毛束幅だけの微修正を繰り返さず、長さ、根元、曲率、ガイド包絡を含めて原因を修正する。
+空カスタムで一束ずつ精密設計をトレースし、多方向で照合してから次へ進む。
 
 #### 10. 身体・体型制作
 
