@@ -1,4 +1,4 @@
-name: Morwen public runner private W168 new-custom hair work-copy reopen (W168)
+name: Morwen public runner private W169 corrected new-custom hair work-copy reopen (W169)
 on:
   pull_request:
     paths:
@@ -14,6 +14,7 @@ on:
       - 'tools/production_qa/morwen_w133*'
       - 'tools/production_qa/morwen_w167*'
       - 'tools/production_qa/morwen_w168*'
+      - 'tools/production_qa/morwen_w169*'
       - 'tools/production_qa/test_morwen_w128_guide.py'
       - 'tools/production_qa/morwen_label_boxes.swift'
       - 'tools/production_qa/morwen_w125_save_return.py'
@@ -68,6 +69,9 @@ jobs:
           python3 -m py_compile tools/production_qa/morwen_w168_workcopy.py
           python3 tools/production_qa/morwen_w168_workcopy.py --selftest
           bash -n tools/production_qa/morwen_w168_views.sh
+          python3 -m py_compile tools/production_qa/morwen_w169_workcopy.py
+          python3 tools/production_qa/morwen_w169_workcopy.py --selftest
+          bash -n tools/production_qa/morwen_w169_views.sh
   recover:
     if: github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor_id == '315379131' && github.run_attempt == 1 && vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true'
     runs-on: macos-15
@@ -95,12 +99,12 @@ jobs:
           bash -n tools/production_qa/morwen_public_recovery_startup.sh
           python3 tools/production_qa/test_morwen_public_recovery.py
           swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"
-      - name: Verify active-job exclusion and restore the exact private W168 work copy
+      - name: Verify active-job exclusion and restore the exact private W169 work copy
         env:
           GH_TOKEN: ${{ github.token }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: python3 tools/production_qa/morwen_w168_workcopy.py prepare
+        run: python3 tools/production_qa/morwen_w169_workcopy.py prepare
       - name: Install the previously qualified signed VRoid build
         shell: bash
         run: |
@@ -121,7 +125,7 @@ jobs:
             hdiutil detach "$RUNNER_TEMP/vroid-mount"
           ) > evidence/install.log 2>&1 || { echo SIGNED_INSTALL_BLOCKED; exit 1; }
           echo SIGNED_INSTALL_PASS
-      - name: Read-only reopen of the W168 work copy and art views (no save)
+      - name: Read-only reopen of the W169 work copy and art views (no save)
         id: reopen
         continue-on-error: true
         shell: bash
@@ -129,15 +133,15 @@ jobs:
           set -euo pipefail
           umask 077
           cd "$RUNNER_TEMP/morwen-private-recovery"
-          bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_w168_views.sh" > evidence/gui.log 2>&1 || { echo W168_REOPEN_BLOCKED; exit 1; }
-          echo W168_VIEWS_CAPTURED_REVIEW_REQUIRED
+          bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_w169_views.sh" > evidence/gui.log 2>&1 || { echo W169_REOPEN_BLOCKED; exit 1; }
+          echo W169_VIEWS_CAPTURED_REVIEW_REQUIRED
       - name: Preserve private evidence (review required, not adopted)
         if: steps.reopen.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: python3 tools/production_qa/morwen_w168_workcopy.py publish-ok
+        run: python3 tools/production_qa/morwen_w169_workcopy.py publish-ok
       - name: Quarantine private failure evidence
         if: steps.reopen.outcome == 'failure'
         env:
@@ -145,5 +149,5 @@ jobs:
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
         run: |
-          python3 tools/production_qa/morwen_w168_workcopy.py publish-failed
+          python3 tools/production_qa/morwen_w169_workcopy.py publish-failed
           exit 1
