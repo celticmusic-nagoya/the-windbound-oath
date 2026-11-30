@@ -686,5 +686,48 @@
     "no_new_global_gate_or_controller": true,
     "existing_D4_G1_G4_rights_owner_privacy_cost_gates_retained": true,
     "runtime_enforcement": "POLICY_ONLY_NOT_VERIFIED"
+  },
+  "character_production_assignment": {
+    "approved": "2026-11-30",
+    "scope": "TWO_character_3D_production_assignments",
+    "policy": "docs/policy/AUTONOMOUS_AUTHORITY_AND_SAFE_HANDOFF_V5_20261124.md#director-approved-character-production-assignment-and-morwen-reclaim-2026-11-30",
+    "coordinator": "ChatGPT",
+    "specialist_assignment_only": [
+      "Claude",
+      "Codex"
+    ],
+    "assignment_fields": [
+      "agent",
+      "asset_or_module",
+      "writable_files_or_isolated_copy",
+      "operation",
+      "source_checkpoint",
+      "duration_or_end_condition",
+      "required_QA"
+    ],
+    "global_exclusive_ai_authority": false,
+    "automatic_reacquisition": false,
+    "release_on_verified_cessation_and_durable_checkpoint": true,
+    "morwen": {
+      "owner_pr": 427,
+      "designated_successor": "ChatGPT",
+      "codex_independent_new_write_or_dispatch_authorized": false,
+      "codex_readonly_qa_and_handoff_allowed": true,
+      "explicit_redelegation_allowed": true,
+      "scoped_safe_reclaim_director_approved": true,
+      "physical_transfer": "HANDOFF_PENDING",
+      "last_verified_run": 46397566610,
+      "prior_run_terminal": true,
+      "live_lease_verified": false,
+      "all_writer_paths_stopped_verified": false,
+      "checkpoint_restore_by_successor_verified": false,
+      "existing_cas_release_acquire_required": true,
+      "independent_recovery_qa_required": true,
+      "decision": "https://github.com/celticmusic-nagoya/the-windbound-oath/pull/427#issuecomment-7280288784"
+    },
+    "shared_account_permissions_changed": false,
+    "server_side_ai_identity_enforcement": "NOT_VERIFIED",
+    "no_new_controller": true,
+    "existing_quality_rights_privacy_cost_gates_retained": true
   }
 }
