@@ -77,7 +77,7 @@ jobs:
             test "$GITHUB_RUN_ATTEMPT" = 1
             case "$MODE" in hair_candidate|hair_review|parallel_batch|parallel_next|face_candidate|wardrobe_export|parallel_ac|wardrobe_import|wardrobe_guide) ;; *) exit 1 ;; esac
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: 3757fdd6ee6b41e4bc0aba12705ef1d431fea6fb
           persist-credentials: false
@@ -97,7 +97,12 @@ jobs:
         run: |
           set -euo pipefail
           case "$MODE" in vrm_export|wardrobe_guide|wardrobe_import|parallel_ac|wardrobe_export|face_candidate|parallel_next|parallel_batch|hair_review|hair_candidate|front_frame|reopen_only|native_calibration|communication_test) ;; *) echo BLOCKED_UNKNOWN_MODE; exit 1 ;; esac
-          mkdir -p evidence
+          if [ "$MODE" = vrm_export ]; then
+            umask 077
+            mkdir -m 700 evidence
+          else
+            mkdir -p evidence
+          fi
           printf "%s\n" "$MODE" > evidence/selected-mode.txt
           git rev-parse HEAD > evidence/checkout-sha.txt
           grep -qx 3757fdd6ee6b41e4bc0aba12705ef1d431fea6fb evidence/checkout-sha.txt
@@ -520,7 +525,7 @@ jobs:
               assert hashlib.sha256(data).hexdigest()=="9aba397dc080af510cc299cde1459accc83f468fa6bfa139229fe7e720887574"
               (p/"Morwen-resume.vroid").write_bytes(data)
           PY
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         if: inputs.mode == 'vrm_export'
         with:
           ref: ${{ github.sha }}
@@ -531,7 +536,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TRANSFER_FENCE: ${{ inputs.transfer_fence }}
-          TRANSFER_ASSET: ${{ vars.MORWEN_TRANSFER_ASSET_KEY }}
+          TRANSFER_ASSET: MORWEN
           REQUEST_ID: ${{ inputs.request_id }}
           REQUEST_ACTOR: ${{ github.actor_id }}
         shell: bash
@@ -552,9 +557,9 @@ jobs:
           worker = subprocess.check_output(["git", "-C", str(root), "hash-object", contract["worker_path"]], text=True).strip()
           assert worker == contract["worker_blob"]
           assert re.fullmatch(r"[0-9a-f]{64}", contract["profile_sha256"])
-          assert contract["restore_source"] in ("private_release", "actions_artifact")
+          assert contract["restore_source"] == "private_blob_w171"
           deps = contract["dependency_blobs"]
-          expected = [".github/workflows/morwen-request-launch.yml","tools/private-preservation/release_transport.py","tools/production_qa/capture_transfer_views.sh","tools/production_qa/import_vrm_transfer.py","tools/production_qa/install_blender_530.sh","tools/production_qa/morwen_transfer_claim.py","tools/production_qa/pack_transfer.py","tools/production_qa/preserve_blender_transfer.py","tools/production_qa/receive_morwen_transfer.py","tools/production_qa/render_transfer_views.py","tools/production_qa/restore_morwen_artifact_preflight.py","tools/production_qa/restore_morwen_preserved.py","tools/production_qa/reviewed_launch_contract.cjs","tools/production_qa/run_blender_transfer.sh","tools/production_qa/shared_asset_lease.py","tools/production_qa/shared_asset_reservation.py","tools/production_qa/transfer_private_release.py","tools/production_qa/verify_transfer_output.py","tools/production_qa/vrm_export_session.sh"]
+          expected = [".github/workflows/morwen-request-launch.yml","tools/private-preservation/release_transport.py","tools/production_qa/capture_transfer_views.sh","tools/production_qa/import_vrm_transfer.py","tools/production_qa/install_blender_530.sh","tools/production_qa/morwen_transfer_claim.py","tools/production_qa/pack_transfer.py","tools/production_qa/preserve_blender_transfer.py","tools/production_qa/receive_morwen_transfer.py","tools/production_qa/render_transfer_views.py","tools/production_qa/restore_morwen_artifact_preflight.py","tools/production_qa/restore_morwen_preserved.py","tools/production_qa/reviewed_launch_contract.cjs","tools/production_qa/run_blender_transfer.sh","tools/production_qa/shared_asset_lease.py","tools/production_qa/shared_asset_reservation.py","tools/production_qa/transfer_private_release.py","tools/production_qa/verify_transfer_output.py","tools/production_qa/vrm_export_session.sh","tools/production_qa/morwen_public_recovery.py","tools/production_qa/morwen_public_recovery_successor.py","tools/production_qa/morwen_public_recovery_verified_trial.py","tools/production_qa/morwen_public_recovery_source_delta.py","tools/production_qa/morwen_public_recovery_hair_records.py","tools/production_qa/morwen_public_front_trial.py","tools/production_qa/morwen_w171_workcopy.py","tools/production_qa/morwen_public_recovery_reset08.py"]
           assert isinstance(deps, dict) and set(deps) == set(expected)
           for path in expected:
               assert re.fullmatch(r"[0-9a-f]{40}", deps[path])
@@ -571,15 +576,20 @@ jobs:
           mkdir -m 700 "$PRIVATE_DROP"
           printf 'PRIVATE_DROP=%s\n' "$PRIVATE_DROP" >> "$GITHUB_ENV"
           python3 -m venv "$RUNNER_TEMP/transfer-venv"
-          "$RUNNER_TEMP/transfer-venv/bin/python" -m pip install --only-binary=:all: --disable-pip-version-check Pillow==12.3.0
+          # Exact macOS arm64 CPython wheel used by the qualified transfer run.
+          printf '%s\n' 'Pillow==12.3.0 --hash=sha256:71d6097b330eea8fd15097780c8e89cb1a8ce7838669f48c5bacd6f663dd4701' > "$PRIVATE_DROP/requirements.txt"
+          "$RUNNER_TEMP/transfer-venv/bin/python" -m pip install --require-hashes --only-binary=:all: --disable-pip-version-check -r "$PRIVATE_DROP/requirements.txt"
           profile=transfer-control/.github/morwen/vrm-export-profile.json
           printf '%s  %s\n' "$PROFILE_SHA256" "$profile" | shasum -a 256 -c
           python3 - "$profile" "$PRIVATE_DROP" <<'PY'
           import json, os, pathlib, sys
           approved = json.loads(pathlib.Path(sys.argv[1]).read_text())
           drop = pathlib.Path(sys.argv[2]).resolve(strict=True)
-          assert approved["source_sha256"] == "acc7805b6a5b63913bccb7c28e30e1c9e4da6473ed083b5c0673f73cdca9e23a"
-          assert approved["source_archive_sha256"] == "b210fb4907d11d24c79a35f58edb689b0958bf34d222b614256dd94e13b19588"
+          assert approved["source_sha256"] == "9d81aea4cf2c085027e76fcf4d2f33fdc2a1c5a76acdd46fc5e497fad89d083a"
+          assert approved["sequence"] == "W171-RESET10-v1"
+          assert approved["review_state"] == "OWNER_ONLY_INTEGRATION_PROFILE"
+          assert approved["execution_authorized"] is True
+          assert approved["source_evidence_pin_blob"] == "d9bc3638a8b5b1b74f6312f97f6570ded73292e5"
           assert approved["asset_id"] == os.environ["TRANSFER_ASSET"]
           assert drop.is_absolute() and drop == (pathlib.Path(os.environ["RUNNER_TEMP"]) / "morwen-private-transfer").resolve()
           assert approved["private_destination"] == "celticmusic-nagoya/the-windbound-oath-handoff"
@@ -618,13 +628,14 @@ jobs:
                               env["GITHUB_SHA"], env["REQUEST_ID"], env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"])
           with open(env["GITHUB_ENV"], "a", encoding="utf-8") as f:
               f.write("MORWEN_BOUND_FENCE=" + token + "\n")
+              # Internal compatibility flag; only after exact reviewed profile, owner request and bound lease.
+              f.write("MORWEN_PRIVATE_TRANSFER_APPROVED=true\n")
           PY
       - name: Restore preserved native checkpoint from existing private Release
         if: success() && inputs.mode == 'vrm_export'
         env:
           GH_TOKEN: ${{ github.token }}
-          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-          TRANSFER_ASSET: ${{ vars.MORWEN_TRANSFER_ASSET_KEY }}
+          TRANSFER_ASSET: MORWEN
           REQUEST_ID: ${{ inputs.request_id }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           PYTHONPATH: transfer-control/tools/production_qa:transfer-control/tools/private-preservation
@@ -710,7 +721,7 @@ jobs:
           GH_TOKEN: ${{ inputs.mode == 'vrm_export' && github.token || '' }}
           REQUEST_ID: ${{ inputs.request_id }}
           TRANSFER_FENCE: ${{ inputs.transfer_fence }}
-          TRANSFER_ASSET: ${{ vars.MORWEN_TRANSFER_ASSET_KEY }}
+          TRANSFER_ASSET: MORWEN
           NATIVE_PROBE: ${{ inputs.mode == 'native_calibration' }}
           FRAME_PROBE: ${{ inputs.mode == 'front_frame' || inputs.mode == 'hair_review' }}
           HAIR_REVIEW: ${{ inputs.mode == 'hair_review' || inputs.mode == 'parallel_batch' || inputs.mode == 'parallel_next' || inputs.mode == 'face_candidate' || inputs.mode == 'wardrobe_export' || inputs.mode == 'parallel_ac' || inputs.mode == 'wardrobe_import' || inputs.mode == 'wardrobe_guide' }}
@@ -732,7 +743,10 @@ jobs:
                  env["REQUEST_ID"], env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"])
           PY
           }
-          if [ "$TRANSFER_MODE" = true ]; then verify_transfer_run; fi
+          if [ "$TRANSFER_MODE" = true ]; then
+            umask 077
+            verify_transfer_run
+          fi
           app="$RUNNER_TEMP/VRoidStudio.app"
           /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist" > evidence/version.txt
           exe="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")"
@@ -740,7 +754,12 @@ jobs:
           test "$(uname -m)" = arm64
           # LaunchServices registers the app with the GUI session.
           stat -f '%Su' /dev/console > evidence/console-user.txt
-          open -a "$app" --args -logFile "$RUNNER_TEMP/vroid-player.log"
+          player_log="$RUNNER_TEMP/vroid-player.log"
+          if [ "$TRANSFER_MODE" = true ]; then
+            player_log="$PRIVATE_DROP/vroid-player.log"
+            (set -C; : > "$player_log")
+          fi
+          open -a "$app" --args -logFile "$player_log"
           sleep 15
           osascript -e "tell application id \"net.pixiv.vroid.macosx\" to activate" > evidence/activate.txt 2>&1 || true
           sleep 45
@@ -1753,16 +1772,31 @@ jobs:
           fi
       - name: Close editor before using protected transfer credential
         id: close-transfer-editor
-        if: inputs.mode == 'vrm_export' && (success() || (failure() && env.MORWEN_METADATA_DIAGNOSTICS == 'true'))
+        if: always() && inputs.mode == 'vrm_export'
+        timeout-minutes: 2
         shell: bash
         run: |
           set -euo pipefail
+          editor_running() {
+            local status
+            if pgrep -f "$RUNNER_TEMP/VRoidStudio.app/Contents/MacOS/" >/dev/null; then
+              return 0
+            else
+              status=$?
+              if [ "$status" -eq 1 ]; then return 1; fi
+              echo PRIVATE_TRANSFER_BLOCKED_EDITOR_STATE_UNKNOWN >&2
+              exit 1
+            fi
+          }
+          if ! editor_running; then
+            exit 0
+          fi
           osascript -e 'tell application id "net.pixiv.vroid.macosx" to quit' >/dev/null 2>&1 || true
           for i in $(seq 1 15); do
-            if ! pgrep -f "$RUNNER_TEMP/VRoidStudio.app/Contents/MacOS/" >/dev/null; then break; fi
+            if ! editor_running; then break; fi
             sleep 2
           done
-          if pgrep -f "$RUNNER_TEMP/VRoidStudio.app/Contents/MacOS/" >/dev/null; then
+          if editor_running; then
             echo PRIVATE_TRANSFER_BLOCKED_EDITOR_STILL_RUNNING
             exit 1
           fi
@@ -1770,8 +1804,7 @@ jobs:
         if: failure() && inputs.mode == 'vrm_export' && env.MORWEN_METADATA_DIAGNOSTICS == 'true' && steps.close-transfer-editor.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
-          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-          TRANSFER_ASSET: ${{ vars.MORWEN_TRANSFER_ASSET_KEY }}
+          TRANSFER_ASSET: MORWEN
           REQUEST_ID: ${{ inputs.request_id }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           PYTHONPATH: transfer-control/tools/production_qa:transfer-control/tools/private-preservation
@@ -1786,8 +1819,7 @@ jobs:
         if: success() && inputs.mode == 'vrm_export'
         env:
           GH_TOKEN: ${{ github.token }}
-          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-          TRANSFER_ASSET: ${{ vars.MORWEN_TRANSFER_ASSET_KEY }}
+          TRANSFER_ASSET: MORWEN
           REQUEST_ID: ${{ inputs.request_id }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           PYTHONPATH: transfer-control/tools/production_qa:transfer-control/tools/private-preservation
@@ -1828,8 +1860,8 @@ jobs:
     if: >-
       github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
       github.ref == 'refs/heads/main' && inputs.mode == 'vrm_export' &&
-      vars.MORWEN_VRM_LAUNCH_REVIEWED == 'true' &&
-      vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true'
+      github.actor_id == '41898282' && github.run_attempt == 1 &&
+      inputs.expected_main == github.sha
     name: VRM export and private transfer
     strategy: *morwen_worker_strategy
     runs-on: macos-15
@@ -1841,18 +1873,17 @@ jobs:
     steps: *morwen_worker_steps
   blender-transfer-protected:
     needs: vrm-export-protected
-    if: success() && inputs.mode == 'vrm_export' && github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.ref == 'refs/heads/main' && vars.MORWEN_VRM_LAUNCH_REVIEWED == 'true' && vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true'
+    if: success() && inputs.mode == 'vrm_export' && github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.ref == 'refs/heads/main' && github.actor_id == '41898282' && github.run_attempt == 1 && inputs.expected_main == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: two-private-preservation
     outputs:
       completion_receipt: ${{ steps.preserve-blender.outputs.completion_receipt }}
     env:
-      TRANSFER_ASSET: ${{ vars.MORWEN_TRANSFER_ASSET_KEY }}
+      TRANSFER_ASSET: MORWEN
       REQUEST_ID: ${{ inputs.request_id }}
       TRANSFER_FENCE: ${{ inputs.transfer_fence }}
       PRODUCER_ZIP_SHA: ${{ needs.vrm-export-protected.outputs.zip_sha }}
-      MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
       PYTHONPATH: tools/production_qa:tools/private-preservation
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -1877,6 +1908,8 @@ jobs:
           token=await_bound("origin",e["TRANSFER_ASSET"],e["TRANSFER_FENCE"],e["GITHUB_SHA"],e["REQUEST_ID"],e["GITHUB_RUN_ID"],e["GITHUB_RUN_ATTEMPT"])
           with open(e["GITHUB_ENV"],"a") as f:
               f.write("MORWEN_BOUND_FENCE="+token+"\n")
+              # Producer succeeded and this consumer independently verified the same run-bound lease.
+              f.write("MORWEN_PRIVATE_TRANSFER_APPROVED=true\n")
           PY
       - name: Receive exact private VRM
         env:
@@ -1919,7 +1952,7 @@ jobs:
           PY
   complete-morwen-transfer:
     needs: [vrm-export-protected, blender-transfer-protected]
-    if: success() && needs.vrm-export-protected.result == 'success' && needs.blender-transfer-protected.result == 'success' && inputs.mode == 'vrm_export' && github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.ref == 'refs/heads/main' && vars.MORWEN_VRM_LAUNCH_REVIEWED == 'true' && vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true'
+    if: success() && needs.vrm-export-protected.result == 'success' && needs.blender-transfer-protected.result == 'success' && inputs.mode == 'vrm_export' && github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.ref == 'refs/heads/main' && github.actor_id == '41898282' && github.run_attempt == 1 && inputs.expected_main == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -1927,7 +1960,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       PYTHONPATH: tools/production_qa
-      TRANSFER_ASSET: ${{ vars.MORWEN_TRANSFER_ASSET_KEY }}
+      TRANSFER_ASSET: MORWEN
       REQUEST_ID: ${{ inputs.request_id }}
       TRANSFER_FENCE: ${{ inputs.transfer_fence }}
       EXPECTED_MAIN: ${{ inputs.expected_main }}

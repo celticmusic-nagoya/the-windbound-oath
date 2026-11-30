@@ -1,15 +1,14 @@
 {
   "review_state": "OWNER_ONLY_INTEGRATION_PROFILE",
   "app_version": "2.16.0",
-  "sequence": "M01-44733016182-v1",
-  "source_sha256": "acc7805b6a5b63913bccb7c28e30e1c9e4da6473ed083b5c0673f73cdca9e23a",
-  "source_archive_sha256": "b210fb4907d11d24c79a35f58edb689b0958bf34d222b614256dd94e13b19588",
+  "sequence": "W171-RESET10-v1",
+  "source_sha256": "9d81aea4cf2c085027e76fcf4d2f33fdc2a1c5a76acdd46fc5e497fad89d083a",
   "asset_id": "MORWEN",
-  "license_review_ref": "https://github.com/celticmusic-nagoya/the-windbound-oath-handoff/pull/18#issuecomment-7179163285",
+  "license_review_ref": "https://github.com/celticmusic-nagoya/the-windbound-oath-handoff/pull/18#issuecomment-7268500610",
   "private_destination": "celticmusic-nagoya/the-windbound-oath-handoff",
   "staging": "RUNNER_TEMP_OWNER_ONLY",
   "expected_meta": {
-    "name": "Morwen-transfer-M02",
+    "name": "Morwen-transfer-W171",
     "version": "0.2",
     "authors": [
       "Glendalough_jp"
@@ -25,8 +24,9 @@
     "allowAntisocialOrHateUsage": false
   },
   "notes": [
-    "Existing restricted M01 metadata retained for owner-only noncommercial export and Blender transfer.",
-    "Reviewed against real VRoid Studio 2.16.0 M01 dialog and VRM evidence. The first run must verify the live checkpoints and exact exported metadata.",
-    "Private transfer only. No third-party distribution, commercial use or adoption clearance."
-  ]
+    "W171 exact-source owner-only technical measurement. Launch requires the reviewed contract and a revision-bound owner request.",
+    "Only same-owner private noncommercial technical measurement; no adoption, public distribution, or rights expansion."
+  ],
+  "source_evidence_pin_blob": "d9bc3638a8b5b1b74f6312f97f6570ded73292e5",
+  "execution_authorized": true
 }

@@ -8,13 +8,12 @@ native=$2
 out=$3
 private_dir=$4
 profile=$5
-expected=acc7805b6a5b63913bccb7c28e30e1c9e4da6473ed083b5c0673f73cdca9e23a
+expected=9d81aea4cf2c085027e76fcf4d2f33fdc2a1c5a76acdd46fc5e497fad89d083a
 scripts=$(cd -- "$(dirname -- "$0")" && pwd)
 test -d "$private_dir" && test ! -L "$private_dir"
 test ! -e "$private_dir/Morwen-transfer.vrm"
 test ! -e "$private_dir/transfer-receipt.json"
 test -f "$profile"
-bash "$scripts/capture_transfer_views.sh" "$gui" "$native" "$out"
 "${MORWEN_TRANSFER_PYTHON:-python3}" - "$gui" "$native" "$out" "$profile" "$private_dir" "$scripts" <<'PY'
 import hashlib
 import json
@@ -27,7 +26,7 @@ import time
 import zipfile
 from PIL import Image
 
-SOURCE = "acc7805b6a5b63913bccb7c28e30e1c9e4da6473ed083b5c0673f73cdca9e23a"
+SOURCE = "9d81aea4cf2c085027e76fcf4d2f33fdc2a1c5a76acdd46fc5e497fad89d083a"
 REQUIRED_PRIVATE = {"avatarPermission": "onlyAuthor", "commercialUsage": "personalNonProfit",
                     "allowRedistribution": False, "modification": "allowModification",
                     "creditNotation": "required", "allowExcessivelyViolentUsage": False,
@@ -42,7 +41,10 @@ def require(ok, why):
 
 def profile_metadata(profile):
     require(profile.get("app_version") == "2.16.0" and profile.get("source_sha256") == SOURCE
-            and profile.get("license_review_ref") and profile.get("sequence") == "M01-44733016182-v1",
+            and profile.get("license_review_ref") and profile.get("sequence") == "W171-RESET10-v1"
+            and profile.get("source_evidence_pin_blob") == "d9bc3638a8b5b1b74f6312f97f6570ded73292e5"
+            and profile.get("review_state") == "OWNER_ONLY_INTEGRATION_PROFILE"
+            and profile.get("execution_authorized") is True,
             "reviewed source-bound export profile required")
     meta = profile.get("expected_meta", {})
     for key, value in REQUIRED_PRIVATE.items():
@@ -223,6 +225,7 @@ def main():
                 break
         raise SystemExit("VRM_METADATA_NOT_VERIFIED_NO_FURTHER_INPUT")
     source_ok()
+    subprocess.run(["bash", str(Path(scripts)/"capture_transfer_views.sh"), gui, str(native), str(out)], check=True)
     _, _, im = shot("export-editor", "Face", "Hairstyle", "Body", "Outfit")
     click(927, 77)
     time.sleep(5)
