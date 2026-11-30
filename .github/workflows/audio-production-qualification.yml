@@ -50,6 +50,8 @@ jobs:
               f.write('vsco_solo_spic_transport='+str(root+'stage_public_vsco_solo_spic.py' in paths).lower()+'\n')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('vsco_solo_rr2_transport='+str(root+'stage_public_vsco_solo_rr2.py' in paths).lower()+'\n')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('airwindows_vst3='+str(root+'probe_airwindows_vst3.py' in paths).lower()+'\n')
           print('Music delta: A01',a01,'A02',a02)
           PY
       - name: Verify or install distribution FFmpeg
@@ -161,6 +163,20 @@ jobs:
           name: upstream-public-cc0-vsco-solo-rr2-subset
           path: ${{ runner.temp }}/vsco-solo-rr2-subset/
           retention-days: 1
+          if-no-files-found: error
+      - name: Qualify official Linux VST3 on synthetic input only
+        if: steps.scope.outputs.airwindows_vst3 == 'true'
+        run: |
+          python -m py_compile tools/audio-production/probe_airwindows_vst3.py
+          python -m venv "$RUNNER_TEMP/airwindows-venv"
+          "$RUNNER_TEMP/airwindows-venv/bin/pip" install --only-binary=:all: pedalboard==0.9.23 numpy==2.2.6
+          "$RUNNER_TEMP/airwindows-venv/bin/python" tools/audio-production/probe_airwindows_vst3.py "$RUNNER_TEMP/airwindows-vst3-probe"
+      - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.airwindows_vst3 == 'true'
+        with:
+          name: airwindows-vst3-synthetic-qualification
+          path: ${{ runner.temp }}/airwindows-vst3-probe/qualification.json
+          retention-days: 7
           if-no-files-found: error
       - name: Actual offline audio processing and QA
         run: |
