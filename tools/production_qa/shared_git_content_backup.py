@@ -3,15 +3,17 @@
 The caller must qualify the private destination and own the supplied backup
 authorization. A production session token is never accepted for this namespace.
 """
+import base64
 import json
 import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
 from tempfile import TemporaryDirectory, TemporaryFile
+import time
 import zipfile
 
-from shared_asset_lease import acquire, assert_owned, git, lease_object
+from shared_asset_lease import release, assert_owned, git, lease_object
 from shared_asset_reservation import ref_for
 from shared_git_checkpoint_store import GIT_SHA, read_blob, sha_stream
 from shared_session_contract import asset_key
@@ -28,7 +30,7 @@ def verify_destination(remote, deadline):
                             capture_output=True, text=True, timeout=max(.001, deadline - time.monotonic()))
     if config.returncode != 1:
         raise ValueError("backup push URL could be rewritten")
-    metadata = json.loads(subprocess.check_output(["gh", "api", f"repos/{REPOSITORY}"],
+    metadata = json.loads(subprocess.check_output(["gh", "api", "--hostname", "github.com", f"repos/{REPOSITORY}"],
                           text=True, timeout=max(.001, deadline - time.monotonic())))
     if metadata.get("id") != REPOSITORY_ID or metadata.get("private") is not True:
         raise ValueError("unverified private backup destination")
@@ -68,26 +70,50 @@ def verify_archive(path, digest, deadline):
                 raise ValueError("ZIP CRC mismatch")
 
 
-def require_approval(owner_asset, digest, approval):
+def require_approval(owner_asset, digest, deadline):
     asset_key(owner_asset)
-    if approval != {"asset": owner_asset, "sha256": digest, "repository_id": REPOSITORY_ID,
-                     "rights": "PRIVATE_REVIEW_BACKUP"}:
+    backup_refs(digest)
+    # Maintainer-reviewed private main is the trust root. Absent records fail closed.
+    # A caller cannot substitute a receipt, ref, repository, or path.
+    endpoint = f"repos/{REPOSITORY}/contents/manifests/content-backup-approvals/{digest}.json?ref=main"
+    result = json.loads(subprocess.check_output(
+        ["gh", "api", "--hostname", "github.com", endpoint], text=True,
+        timeout=max(.001, deadline - time.monotonic())))
+    if result.get("type") != "file" or result.get("encoding") != "base64" or result.get("size", 65536) > 4096:
+        raise ValueError("invalid trusted backup receipt")
+    receipt = json.loads(base64.b64decode(result["content"]))
+    expected = {"asset": owner_asset, "sha256": digest, "repository_id": REPOSITORY_ID,
+                "rights": "PRIVATE_REVIEW_BACKUP", "schema": 1}
+    if receipt != expected:
         raise ValueError("backup scope and rights receipt mismatch")
 
 
-def acquire_backup(remote, owner_asset, digest, anchor, deadline, *, approval):
-    # Authorization must be checked before the first remote mutation (the lease).
-    require_approval(owner_asset, digest, approval)
+def acquire_backup(remote, owner_asset, path, digest, anchor, deadline):
     verify_destination(remote, deadline)
+    require_approval(owner_asset, digest, deadline)
+    verify_archive(Path(path), digest, deadline)
     key, lock, output = backup_refs(digest)
     if git("ls-remote", "--refs", remote, lock, output, deadline=deadline):
-        raise RuntimeError("backup already exists or a writer is active")
-    return acquire(remote, key, anchor)
+        raise RuntimeError("backup already exists or a writer is active; verify readback")
+    token = lease_object(anchor, deadline=deadline)
+    try:
+        git("push", "--porcelain", f"--force-with-lease={lock}:", remote,
+            f"{token}:{lock}", deadline=deadline)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        try:
+            assert_owned(remote, key, token, deadline=deadline)
+        except (RuntimeError, subprocess.SubprocessError):
+            raise RuntimeError("backup lease acquisition uncertain; reconcile refs before retry") from None
+    assert_owned(remote, key, token, deadline=deadline)
+    if git("ls-remote", "--refs", remote, output, deadline=deadline):
+        release(remote, key, token)
+        raise RuntimeError("backup appeared during acquisition; verify readback")
+    return token
 
 
-def publish_backup(remote, owner_asset, path, digest, token, deadline, *, approval):
-    require_approval(owner_asset, digest, approval)
+def publish_backup(remote, owner_asset, path, digest, token, deadline):
     verify_destination(remote, deadline)
+    require_approval(owner_asset, digest, deadline)
     key, lock, output = backup_refs(digest)
     path = Path(path)
     assert_owned(remote, key, token, deadline=deadline)
@@ -127,7 +153,7 @@ def restore_backup(remote, owner_asset, digest, revision, destination, deadline)
     owner_asset = asset_key(owner_asset)
     verify_destination(remote, deadline)
     _, _, output = backup_refs(digest)
-    if not GIT_SHA.fullmatch(revision):
+    if not isinstance(revision, str) or not GIT_SHA.fullmatch(revision):
         raise ValueError("pinned backup commit required")
     git("fetch", "--no-tags", remote, output, deadline=deadline)
     if git("rev-parse", "FETCH_HEAD", deadline=deadline) != revision:
