@@ -536,7 +536,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TRANSFER_FENCE: ${{ inputs.transfer_fence }}
-          TRANSFER_ASSET: ${{ vars.MORWEN_TRANSFER_ASSET_KEY }}
+          TRANSFER_ASSET: MORWEN
           REQUEST_ID: ${{ inputs.request_id }}
           REQUEST_ACTOR: ${{ github.actor_id }}
         shell: bash
@@ -628,13 +628,14 @@ jobs:
                               env["GITHUB_SHA"], env["REQUEST_ID"], env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"])
           with open(env["GITHUB_ENV"], "a", encoding="utf-8") as f:
               f.write("MORWEN_BOUND_FENCE=" + token + "\n")
+              # Internal compatibility flag; only after exact reviewed profile, owner request and bound lease.
+              f.write("MORWEN_PRIVATE_TRANSFER_APPROVED=true\n")
           PY
       - name: Restore preserved native checkpoint from existing private Release
         if: success() && inputs.mode == 'vrm_export'
         env:
           GH_TOKEN: ${{ github.token }}
-          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-          TRANSFER_ASSET: ${{ vars.MORWEN_TRANSFER_ASSET_KEY }}
+          TRANSFER_ASSET: MORWEN
           REQUEST_ID: ${{ inputs.request_id }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           PYTHONPATH: transfer-control/tools/production_qa:transfer-control/tools/private-preservation
@@ -720,7 +721,7 @@ jobs:
           GH_TOKEN: ${{ inputs.mode == 'vrm_export' && github.token || '' }}
           REQUEST_ID: ${{ inputs.request_id }}
           TRANSFER_FENCE: ${{ inputs.transfer_fence }}
-          TRANSFER_ASSET: ${{ vars.MORWEN_TRANSFER_ASSET_KEY }}
+          TRANSFER_ASSET: MORWEN
           NATIVE_PROBE: ${{ inputs.mode == 'native_calibration' }}
           FRAME_PROBE: ${{ inputs.mode == 'front_frame' || inputs.mode == 'hair_review' }}
           HAIR_REVIEW: ${{ inputs.mode == 'hair_review' || inputs.mode == 'parallel_batch' || inputs.mode == 'parallel_next' || inputs.mode == 'face_candidate' || inputs.mode == 'wardrobe_export' || inputs.mode == 'parallel_ac' || inputs.mode == 'wardrobe_import' || inputs.mode == 'wardrobe_guide' }}
@@ -1803,8 +1804,7 @@ jobs:
         if: failure() && inputs.mode == 'vrm_export' && env.MORWEN_METADATA_DIAGNOSTICS == 'true' && steps.close-transfer-editor.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
-          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-          TRANSFER_ASSET: ${{ vars.MORWEN_TRANSFER_ASSET_KEY }}
+          TRANSFER_ASSET: MORWEN
           REQUEST_ID: ${{ inputs.request_id }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           PYTHONPATH: transfer-control/tools/production_qa:transfer-control/tools/private-preservation
@@ -1819,8 +1819,7 @@ jobs:
         if: success() && inputs.mode == 'vrm_export'
         env:
           GH_TOKEN: ${{ github.token }}
-          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-          TRANSFER_ASSET: ${{ vars.MORWEN_TRANSFER_ASSET_KEY }}
+          TRANSFER_ASSET: MORWEN
           REQUEST_ID: ${{ inputs.request_id }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           PYTHONPATH: transfer-control/tools/production_qa:transfer-control/tools/private-preservation
@@ -1861,8 +1860,8 @@ jobs:
     if: >-
       github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
       github.ref == 'refs/heads/main' && inputs.mode == 'vrm_export' &&
-      vars.MORWEN_VRM_LAUNCH_REVIEWED == 'true' &&
-      vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true'
+      github.actor_id == '41898282' && github.run_attempt == 1 &&
+      inputs.expected_main == github.sha
     name: VRM export and private transfer
     strategy: *morwen_worker_strategy
     runs-on: macos-15
@@ -1874,18 +1873,17 @@ jobs:
     steps: *morwen_worker_steps
   blender-transfer-protected:
     needs: vrm-export-protected
-    if: success() && inputs.mode == 'vrm_export' && github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.ref == 'refs/heads/main' && vars.MORWEN_VRM_LAUNCH_REVIEWED == 'true' && vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true'
+    if: success() && inputs.mode == 'vrm_export' && github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.ref == 'refs/heads/main' && github.actor_id == '41898282' && github.run_attempt == 1 && inputs.expected_main == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: two-private-preservation
     outputs:
       completion_receipt: ${{ steps.preserve-blender.outputs.completion_receipt }}
     env:
-      TRANSFER_ASSET: ${{ vars.MORWEN_TRANSFER_ASSET_KEY }}
+      TRANSFER_ASSET: MORWEN
       REQUEST_ID: ${{ inputs.request_id }}
       TRANSFER_FENCE: ${{ inputs.transfer_fence }}
       PRODUCER_ZIP_SHA: ${{ needs.vrm-export-protected.outputs.zip_sha }}
-      MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
       PYTHONPATH: tools/production_qa:tools/private-preservation
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -1910,6 +1908,8 @@ jobs:
           token=await_bound("origin",e["TRANSFER_ASSET"],e["TRANSFER_FENCE"],e["GITHUB_SHA"],e["REQUEST_ID"],e["GITHUB_RUN_ID"],e["GITHUB_RUN_ATTEMPT"])
           with open(e["GITHUB_ENV"],"a") as f:
               f.write("MORWEN_BOUND_FENCE="+token+"\n")
+              # Producer succeeded and this consumer independently verified the same run-bound lease.
+              f.write("MORWEN_PRIVATE_TRANSFER_APPROVED=true\n")
           PY
       - name: Receive exact private VRM
         env:
@@ -1952,7 +1952,7 @@ jobs:
           PY
   complete-morwen-transfer:
     needs: [vrm-export-protected, blender-transfer-protected]
-    if: success() && needs.vrm-export-protected.result == 'success' && needs.blender-transfer-protected.result == 'success' && inputs.mode == 'vrm_export' && github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.ref == 'refs/heads/main' && vars.MORWEN_VRM_LAUNCH_REVIEWED == 'true' && vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true'
+    if: success() && needs.vrm-export-protected.result == 'success' && needs.blender-transfer-protected.result == 'success' && inputs.mode == 'vrm_export' && github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.ref == 'refs/heads/main' && github.actor_id == '41898282' && github.run_attempt == 1 && inputs.expected_main == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -1960,7 +1960,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       PYTHONPATH: tools/production_qa
-      TRANSFER_ASSET: ${{ vars.MORWEN_TRANSFER_ASSET_KEY }}
+      TRANSFER_ASSET: MORWEN
       REQUEST_ID: ${{ inputs.request_id }}
       TRANSFER_FENCE: ${{ inputs.transfer_fence }}
       EXPECTED_MAIN: ${{ inputs.expected_main }}

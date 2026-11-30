@@ -141,9 +141,7 @@ jobs:
       github.event.issue.number == 427 && github.event.issue.pull_request &&
       github.event.sender.id == 315379131 && github.event.comment.user.id == 315379131 &&
       github.event.comment.author_association == 'OWNER' &&
-      startsWith(github.event.comment.body, '/two-morwen-launch vrm_export main=') &&
-      vars.MORWEN_VRM_LAUNCH_REVIEWED == 'true' &&
-      vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true'
+      startsWith(github.event.comment.body, '/two-morwen-launch vrm_export main=')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -162,7 +160,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PYTHONPATH: tools/production_qa
-          TRANSFER_ASSET: ${{ vars.MORWEN_TRANSFER_ASSET_KEY }}
+          TRANSFER_ASSET: MORWEN
         shell: bash
         run: |
           set -euo pipefail

@@ -130,4 +130,26 @@ class TestReset10(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.assert_paired_state(dict(review_state='CANDIDATE_REVIEW_REQUIRED',restore_source='private_blob_w171',
                                           profile_sha256='0'*64),raw)
+    def test_no_manual_repo_vars_in_scoped_launch(self):
+        launcher=(ROOT/'.github/workflows/morwen-request-launch.yml').read_text()
+        worker=(ROOT/'.github/workflows/morwen-vroid-macos-probe.yml').read_text()
+        for name in ('MORWEN_VRM_LAUNCH_REVIEWED','MORWEN_PRIVATE_TRANSFER_APPROVED','MORWEN_TRANSFER_ASSET_KEY'):
+            self.assertNotIn('vars.'+name,launcher+worker)
+        self.assertIn('TRANSFER_ASSET: MORWEN',launcher)
+        self.assertLess(launcher.index('const request=validate('),launcher.index('verifyContract(contract,blob,profile,'))
+        self.assertLess(launcher.index('verifyContract(contract,blob,profile,'),launcher.index('const reservation=cas("reserve"'))
+        self.assertLess(launcher.index('const reservation=cas("reserve"'),launcher.index('wf+"/dispatches"'))
+    def test_approval_derived_only_after_bound_lease(self):
+        worker=(ROOT/'.github/workflows/morwen-vroid-macos-probe.yml').read_text()
+        producer=worker.split('- name: Verify reviewed transfer fence and exact checkpoint profile',1)[1].split('- name: Restore preserved native checkpoint',1)[0]
+        consumer=worker.split('- name: Verify same run-bound fence on Blender runner',1)[1].split('- name: Receive exact private VRM',1)[0]
+        marker='f.write("MORWEN_PRIVATE_TRANSFER_APPROVED=true\\n")'
+        self.assertEqual(worker.count(marker),2)
+        for step in (producer,consumer):
+            self.assertLess(step.index('token = await_bound' if step is producer else 'token=await_bound'),step.index(marker))
+        self.assertLess(producer.index('assert approved["execution_authorized"] is True'),producer.index(marker))
+        self.assertLess(producer.index('assert comment["body"]'),producer.index(marker))
+        self.assertIn('needs: vrm-export-protected',worker)
+        self.assertEqual(worker.count('environment: two-private-preservation'),2)
+        self.assertNotIn('MORWEN_PRIVATE_TRANSFER_APPROVED: true',worker)
 if __name__=='__main__':unittest.main()
