@@ -3,7 +3,7 @@ Local private use: python mix_airwindows_stems.py mix manifest.json official.zip
 Public CI: python mix_airwindows_stems.py selftest new-output-dir (synthetic only).
 Manifest: {"sample_rate":48000,"loop":true,"stems":{"lead":{"file":"lead.wav","sha256":"..."},
 "short_bows":{...},"cello":{...},"bodhran":{...}}}. Stereo PCM WAVs, same aligned length.
-Optional manifest "profile":"c43-color"; omitted profile retains C40.
+Optional manifest "profile":"c43-color" or "c45-frame"; omitted profile retains C40.
 Preserve source mix weights in the stems. No external upload. Output is an unadopted candidate.
 """
 import argparse
@@ -29,7 +29,7 @@ PRESETS = {
     "bodhran": (.85, (.53,.33), .30),
 }
 # C42 proven native color candidates; single stage, not serial overprocessing.
-PROFILES = ("c40", "c43-color")
+PROFILES = ("c40", "c43-color", "c45-frame")
 COLOR_PRESETS = {
     "lead": ("Tube2", (.50,.35), .35),
     "short_bows": ("TransDesk", (), .22),
@@ -85,10 +85,12 @@ def match(x, target):
 def process_stem(bundle, role, x, loop, profile="c40"):
     verify(x)
     require(profile in PROFILES,"unknown mix profile")
-    if profile=="c43-color" and role in COLOR_PRESETS:
+    presets = COLOR_PRESETS if profile=="c43-color" else (
+        {**COLOR_PRESETS,"bodhran":("TransDesk", (), .22)} if profile=="c45-frame" else {})
+    if role in presets:
         from probe_preamp_colors import COLORS
         aw.EFFECTS.update({name:labels for name,(labels,_,_) in COLORS.items()})
-        name,values,wet=COLOR_PRESETS[role]
+        name,values,wet=presets[role]
         scale=.42/peak(x)
         z=np.asarray(x*scale,dtype=np.float32)
         b,p1=fx(bundle,name,values,z,loop)
@@ -96,7 +98,7 @@ def process_stem(bundle, role, x, loop, profile="c40"):
         y=np.asarray(((1-wet)*z+wet*b)/scale,dtype=np.float32)
         y,final_gain=match(y,x)
         verify(y,x.shape[1])
-        return y,{"role":role,"profile":"c43-color","wet":wet,"effects":[p1],
+        return y,{"role":role,"profile":profile,"wet":wet,"effects":[p1],
                   "wet_gain_db":wet_gain,"final_gain_db":final_gain,
                   "input_rms":rms(x),"output_rms":rms(y),
                   "delta_relative_db":db(rms(y-x)/rms(x)),"peak":peak(y)}
