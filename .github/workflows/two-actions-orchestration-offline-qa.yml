@@ -163,3 +163,123 @@ jobs:
             console.log("LIVE_PRIOR_READ_ONLY_HOLD",e.message.split("\n")[0]);
           }
           JS
+
+  # Bounded synthetic-only runtime check for this transfer candidate. No private
+  # source, license metadata, credentials, owner lease, upload or production dispatch.
+  synthetic-mesh-runtime:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/morwen-reset10-w171-transfer-20261130'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install exact qualified Blender runtime and exercise synthetic mesh reopen
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          bash tools/production_qa/install_blender_530.sh "$work/blender"
+          cat > "$work/probe.py" <<'PY'
+          import bpy
+          import hashlib
+          import tempfile
+          from pathlib import Path
+
+          assert tuple(bpy.app.version) == (5,3,0)
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.context.scene.unit_settings.scale_length = 1.0
+
+          def make(name, verts, faces, mats, material_indices, location):
+              mesh=bpy.data.meshes.new(name)
+              mesh.from_pydata(verts,[],faces)
+              mesh.update()
+              obj=bpy.data.objects.new(name,mesh)
+              bpy.context.scene.collection.objects.link(obj)
+              for mat in mats:
+                  mesh.materials.append(bpy.data.materials.new(mat))
+              for poly,idx in zip(mesh.polygons,material_indices):
+                  poly.material_index=idx
+              obj.location=location
+              return obj
+
+          face=make('FixtureA',
+                    [(0,0,0),(.25,0,0),(.25,0,.25),(0,0,.25),
+                     (.03125,-.125,.125),(.0625,-.125,.125),(.03125,-.125,.15625),
+                     (.1875,-.125,.125),(.21875,-.125,.125),(.1875,-.125,.15625)],
+                    [(0,1,2,3),(4,5,6),(7,8,9)], ['FixtureSurface','FixtureLandmark'],
+                    [0,1,1], (1,2,1.5))
+          face.shape_key_add(name='Basis')
+          face.shape_key_add(name='NeutralProbe').value=0
+          make('FixtureB',[(0,0,0),(.25,0,0),(0,0,.25),(0,0,-1),
+                           (.25,0,-1),(0,0,-.75)],
+               [(0,1,2),(3,4,5)],['FixtureBody'],[0,0],(1,2,1.5))
+          make('FixtureExcluded',[(0,0,0),(.25,0,0),(0,0,.25)],
+               [(0,1,2)],['FixtureExcludedMaterial'],[0],(1,2,1.5))
+          bpy.context.view_layer.update()
+
+          def snapshot():
+              assert bpy.context.scene.unit_settings.scale_length == 1.0
+              result=[]
+              selected={'FixtureSurface','FixtureLandmark','FixtureBody'}
+              for obj in sorted(bpy.context.scene.objects,key=lambda o:o.name):
+                  if obj.type!='MESH':
+                      continue
+                  mats=[s.material.name if s.material else '' for s in obj.material_slots]
+                  if not selected.intersection(mats):
+                      continue
+                  mesh=obj.data
+                  assert not mesh.shape_keys or all(abs(k.value)<1e-7 for k in mesh.shape_keys.key_blocks[1:])
+                  mesh.calc_loop_triangles()
+                  for t in mesh.loop_triangles:
+                      mat=mats[t.material_index]
+                      if mat not in selected:
+                          continue
+                      pts=tuple(tuple(obj.matrix_world @ mesh.vertices[i].co) for i in t.vertices)
+                      if mat=='FixtureBody' and max(p[2] for p in pts)<1.25:
+                          continue
+                      result.append((obj.name,mat,tuple(t.vertices),pts))
+              return result
+
+          def check(rows):
+              assert len(rows)==5, len(rows)
+              assert sum(r[1]=='FixtureSurface' for r in rows)==2
+              assert sum(r[1]=='FixtureLandmark' for r in rows)==2
+              assert sum(r[1]=='FixtureBody' for r in rows)==1
+              assert all(r[0] in ('FixtureA','FixtureB') for r in rows)
+              surface=[p for r in rows if r[1]=='FixtureSurface' for p in r[3]]
+              assert (1.,2.,1.5) in surface and (1.25,2.,1.75) in surface
+              iris=[p for r in rows if r[1]=='FixtureLandmark' for p in r[3]]
+              assert all(p[1]==1.875 for p in iris)
+              assert min(p[0] for p in iris)<1.125<max(p[0] for p in iris)
+
+          before=snapshot()
+          check(before)
+          with tempfile.TemporaryDirectory() as td:
+              path=Path(td)/'synthetic.blend'
+              assert bpy.ops.wm.save_as_mainfile(filepath=str(path))=={'FINISHED'}
+              digest=hashlib.sha256(path.read_bytes()).hexdigest()
+              for _ in range(2):
+                  assert bpy.ops.wm.open_mainfile(filepath=str(path),load_ui=False)=={'FINISHED'}
+                  bpy.context.view_layer.update()
+                  observed=snapshot()
+                  check(observed)
+                  assert observed==before
+                  assert hashlib.sha256(path.read_bytes()).hexdigest()==digest
+              # Exercise rejection of a nonneutral shape key without saving.
+              bpy.data.objects['FixtureA'].data.shape_keys.key_blocks['NeutralProbe'].value=.5
+              try:
+                  snapshot()
+              except AssertionError:
+                  pass
+              else:
+                  raise AssertionError('nonneutral shape key not rejected')
+              assert hashlib.sha256(path.read_bytes()).hexdigest()==digest
+          print('SYNTHETIC_MESH_REOPEN_WORLD_TRIANGLES_PASS 5/5')
+          print('SYNTHETIC_MESH_NEUTRAL_REJECTION_PASS')
+          print('SYNTHETIC_ONLY_NOT_PRIVATE_SOURCE_NOT_D4')
+          PY
+          "$work/blender/blender" -b --factory-startup --python-exit-code 1 --python "$work/probe.py"
