@@ -1,5 +1,5 @@
-"""Compare C40 and C43 profiles on public CC0 recording excerpts.
-Percussion fixture is tambourine, not bodhran; no project score or audio.
+"""Compare C40, C43 and C45 on public CC0 recording excerpts.
+Percussion fixture is VCSL frame drum, not bodhran; no project score or audio.
 CI publishes metrics only.
 """
 import json
@@ -13,6 +13,7 @@ import probe_airwindows_vst3 as aw
 import stage_public_vsco_cello as cello
 import stage_public_vsco_solo_violin as violin
 import stage_public_vsco_solo_spic as spic
+import probe_frame_drum as frame
 FS=mixer.FS
 N=FS*6
 
@@ -41,8 +42,11 @@ def run(out):
     vname,vraw=violin.get(("A4_f",violin.PINS["A4_f"]))
     sname,sraw=spic.get(("C4_v1_rr1",spic.PINS["C4_v1_rr1"]))
     cname="susvib_D2_v1_1.wav";craw=cello.fetch(cello.BASE+cname,*cello.SAMPLES[cname])
-    pname="Percussion/Tamb1-Hit_v1_rr1_Sum.wav"
-    praw=cello.fetch(pname,"fbddb1e497d238e85b5c5646ed2c435767ae4385",338496)
+    flic=frame.fetch("LICENSE","0e259d42c996742e9e3cba14c677129b2c1b6311",7048)
+    fread=frame.fetch("README.md","655eaa2be2a415dfa526bf6e7729aa40590ac0e8",4365)
+    mixer.require(b"CC0" in flic and b"CC0" in fread,"frame license mismatch")
+    pname,h,n=frame.PINS["open"]
+    praw=frame.fetch(frame.BASE+pname,h,n)
     sources={"lead":(vname,vraw,.12,FS//4,False),"short_bows":(sname,sraw,.08,FS//2,True),
              "cello":(cname,craw,.10,FS//8,False),"bodhran":(pname,praw,.07,FS//3,True)}
     stems={k:make(raw,amp,offset,repeat) for k,(_,raw,amp,offset,repeat) in sources.items()}
@@ -64,10 +68,25 @@ def run(out):
         mixer.require(a["sha256"]["candidate.wav"]!=b["sha256"]["candidate.wav"],"no profile difference")
         old=mixer.load_wav(root/"legacy/candidate.wav",a["sha256"]["candidate.wav"])
         new=mixer.load_wav(root/"color/candidate.wav",b["sha256"]["candidate.wav"])
+        c=mixer.mix(bundle,stems,False,root/"frame",False,"c45-frame","public_cc0_fixture")
+        mixer.require(c["sha256"]["reference.wav"]==a["sha256"]["reference.wav"],"different frame comparison reference")
+        for oldrec,newrec in zip(b["stems"],c["stems"]):
+            mixer.require(oldrec["role"]==newrec["role"],"role order")
+            if newrec["role"]=="bodhran":
+                mixer.require([e["name"] for e in newrec["effects"]]==["TransDesk"] and newrec["wet"]==.22,"frame routing")
+                mixer.require(newrec["delta_relative_db"]<oldrec["delta_relative_db"],"frame waveform preservation regression")
+            else:
+                mixer.require([e["name"] for e in newrec["effects"]]==[e["name"] for e in oldrec["effects"]],"string routing changed")
+                mixer.require(abs(newrec["delta_relative_db"]-oldrec["delta_relative_db"])<.1,"string response changed")
+        mixer.require(abs(c["candidate"]["lufs"]-b["candidate"]["lufs"])<=.30,"frame LUFS mismatch")
+        latest=mixer.load_wav(root/"frame/candidate.wav",c["sha256"]["candidate.wav"])
+        mixer.require(c["sha256"]["candidate.wav"]!=b["sha256"]["candidate.wav"],"no frame difference")
         q={"status":"PASS","input_kind":"public_cc0_fixture","project_audio":"NOT_RUN","listening":"NOT_RUN",
            "source_revision":cello.REV,"attribution":cello.CREDIT,"license":"CC0-1.0",
            "sources":{k:{"file":v[0],"sha256":mixer.sha(v[1]),"git_blob":cello.blob(v[1])} for k,v in sources.items()},
-           "percussion_note":"tambourine proxy, not actual bodhran",
+           "percussion_note":"VCSL frame drum proxy, not actual bodhran",
+           "frame_source_revision":frame.REV,"frame_license_sha256":mixer.sha(flic),
+           "c45_frame":c,"frame_profile_delta_relative_db":mixer.db(mixer.rms(latest-new)/mixer.rms(new)),
            "c40":a,"c43_color":b,"profile_delta_relative_db":mixer.db(mixer.rms(new-old)/mixer.rms(old))}
     (out/"qualification.json").write_text(json.dumps(q,indent=2,allow_nan=False)+"\n")
     print(json.dumps(q,indent=2,allow_nan=False),flush=True)
