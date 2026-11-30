@@ -1,4 +1,4 @@
-name: Morwen public runner private W172 domed new-custom hair reopen and in-app save (W172)
+name: Morwen private native lineage comparison (RESET08)
 on:
   pull_request:
     paths:
@@ -84,82 +84,26 @@ jobs:
           python3 -m py_compile tools/production_qa/morwen_w172_workcopy.py
           python3 tools/production_qa/morwen_w172_workcopy.py --selftest
           bash -n tools/production_qa/morwen_w172_views.sh
+          python3 -m py_compile tools/production_qa/morwen_public_recovery_reset08.py
+          python3 tools/production_qa/morwen_public_recovery_reset08.py --selftest
   recover:
     if: github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor_id == '315379131' && github.run_attempt == 1 && vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true'
-    runs-on: macos-15
-    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
     environment: two-private-preservation
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: 3757fdd6ee6b41e4bc0aba12705ef1d431fea6fb
-          path: qualified-vroid
-          persist-credentials: false
-      - name: Verify qualified controls and prepare private workspace
-        shell: bash
+      - name: Read-only lineage preflight without credentials
         run: |
           set -euo pipefail
-          umask 077
-          mkdir -m 700 "$RUNNER_TEMP/morwen-private-recovery"
-          mkdir -m 700 "$RUNNER_TEMP/morwen-private-recovery/evidence"
-          test "$(git -C qualified-vroid rev-parse HEAD)" = 3757fdd6ee6b41e4bc0aba12705ef1d431fea6fb
-          test "$(git -C qualified-vroid hash-object tools/production_qa/macos_gui.swift)" = 025f55ba45c67369f52d99f32be5b7b679b29f7c
           test "$(git hash-object tools/private-preservation/release_transport.py)" = a9c2d1a28e649b76608129636b294f6e2b45c97a
-          bash -n tools/production_qa/morwen_public_recovery_startup.sh
-          python3 tools/production_qa/test_morwen_public_recovery.py
-          swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"
-      - name: Verify active-job exclusion and restore the exact private W172 work copy
+          python3 -m py_compile tools/production_qa/morwen_public_recovery_reset08.py
+          python3 tools/production_qa/morwen_public_recovery_reset08.py --selftest
+      - name: Compare exact protected native records and preserve private result
         env:
           GH_TOKEN: ${{ github.token }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: python3 tools/production_qa/morwen_w172_workcopy.py prepare
-      - name: Install the previously qualified signed VRoid build
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          cd "$RUNNER_TEMP/morwen-private-recovery"
-          (
-            curl --fail --location --proto '=https' --max-time 420 --output "$RUNNER_TEMP/vroid.dmg" 'https://download.vroid.com/dist/2cbXSb76Bf/VRoidStudio-v2.16.0-mac.dmg'
-            echo "d3d8900b6397e9ed7cea640c679b07dfff011eb9fc393533e26419f5fcf546f6  $RUNNER_TEMP/vroid.dmg" | shasum -a 256 -c
-            hdiutil verify "$RUNNER_TEMP/vroid.dmg"
-            mkdir -p "$RUNNER_TEMP/vroid-mount"
-            hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/vroid-mount" "$RUNNER_TEMP/vroid.dmg"
-            app="$(find "$RUNNER_TEMP/vroid-mount" -maxdepth 2 -name '*.app' -print -quit)"
-            test -n "$app"
-            codesign --verify --deep --strict "$app"
-            spctl --assess --type execute -vv "$app"
-            ditto "$app" "$RUNNER_TEMP/VRoidStudio.app"
-            hdiutil detach "$RUNNER_TEMP/vroid-mount"
-          ) > evidence/install.log 2>&1 || { echo SIGNED_INSTALL_BLOCKED; exit 1; }
-          echo SIGNED_INSTALL_PASS
-      - name: Reopen the W172 work copy, art views and in-app save
-        id: reopen
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          cd "$RUNNER_TEMP/morwen-private-recovery"
-          bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_w172_views.sh" > evidence/gui.log 2>&1 || { echo W172_REOPEN_BLOCKED; exit 1; }
-          echo W172_VIEWS_CAPTURED_REVIEW_REQUIRED
-      - name: Preserve private evidence (review required, not adopted)
-        if: steps.reopen.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
-          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: python3 tools/production_qa/morwen_w172_workcopy.py publish-ok
-      - name: Quarantine private failure evidence
-        if: steps.reopen.outcome == 'failure'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
-          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: |
-          python3 tools/production_qa/morwen_w172_workcopy.py publish-failed
-          exit 1
+        run: python3 tools/production_qa/morwen_public_recovery_reset08.py compare
