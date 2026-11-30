@@ -13,7 +13,7 @@ import sys
 
 DEST = 'celticmusic-nagoya/the-windbound-oath-handoff'
 BASE = 'https://api.github.com/repos/' + DEST
-SOURCE = 'acc7805b6a5b63913bccb7c28e30e1c9e4da6473ed083b5c0673f73cdca9e23a'
+SOURCE = '9d81aea4cf2c085027e76fcf4d2f33fdc2a1c5a76acdd46fc5e497fad89d083a'
 CAP = 128 * 1024 * 1024
 DIAGNOSTIC_CAP = 2 * 1024 * 1024
 NAMES = {'Morwen-transfer.vrm', 'transfer-receipt.json', 'SHA256SUMS.json',

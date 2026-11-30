@@ -552,9 +552,9 @@ jobs:
           worker = subprocess.check_output(["git", "-C", str(root), "hash-object", contract["worker_path"]], text=True).strip()
           assert worker == contract["worker_blob"]
           assert re.fullmatch(r"[0-9a-f]{64}", contract["profile_sha256"])
-          assert contract["restore_source"] in ("private_release", "actions_artifact")
+          assert contract["restore_source"] == "private_blob_w171"
           deps = contract["dependency_blobs"]
-          expected = [".github/workflows/morwen-request-launch.yml","tools/private-preservation/release_transport.py","tools/production_qa/capture_transfer_views.sh","tools/production_qa/import_vrm_transfer.py","tools/production_qa/install_blender_530.sh","tools/production_qa/morwen_transfer_claim.py","tools/production_qa/pack_transfer.py","tools/production_qa/preserve_blender_transfer.py","tools/production_qa/receive_morwen_transfer.py","tools/production_qa/render_transfer_views.py","tools/production_qa/restore_morwen_artifact_preflight.py","tools/production_qa/restore_morwen_preserved.py","tools/production_qa/reviewed_launch_contract.cjs","tools/production_qa/run_blender_transfer.sh","tools/production_qa/shared_asset_lease.py","tools/production_qa/shared_asset_reservation.py","tools/production_qa/transfer_private_release.py","tools/production_qa/verify_transfer_output.py","tools/production_qa/vrm_export_session.sh"]
+          expected = [".github/workflows/morwen-request-launch.yml","tools/private-preservation/release_transport.py","tools/production_qa/capture_transfer_views.sh","tools/production_qa/import_vrm_transfer.py","tools/production_qa/install_blender_530.sh","tools/production_qa/morwen_transfer_claim.py","tools/production_qa/pack_transfer.py","tools/production_qa/preserve_blender_transfer.py","tools/production_qa/receive_morwen_transfer.py","tools/production_qa/render_transfer_views.py","tools/production_qa/restore_morwen_artifact_preflight.py","tools/production_qa/restore_morwen_preserved.py","tools/production_qa/reviewed_launch_contract.cjs","tools/production_qa/run_blender_transfer.sh","tools/production_qa/shared_asset_lease.py","tools/production_qa/shared_asset_reservation.py","tools/production_qa/transfer_private_release.py","tools/production_qa/verify_transfer_output.py","tools/production_qa/vrm_export_session.sh","tools/production_qa/morwen_public_recovery.py","tools/production_qa/morwen_public_recovery_successor.py","tools/production_qa/morwen_public_recovery_verified_trial.py","tools/production_qa/morwen_public_recovery_source_delta.py","tools/production_qa/morwen_public_recovery_hair_records.py","tools/production_qa/morwen_public_front_trial.py","tools/production_qa/morwen_w171_workcopy.py","tools/production_qa/morwen_public_recovery_reset08.py"]
           assert isinstance(deps, dict) and set(deps) == set(expected)
           for path in expected:
               assert re.fullmatch(r"[0-9a-f]{40}", deps[path])
@@ -578,8 +578,11 @@ jobs:
           import json, os, pathlib, sys
           approved = json.loads(pathlib.Path(sys.argv[1]).read_text())
           drop = pathlib.Path(sys.argv[2]).resolve(strict=True)
-          assert approved["source_sha256"] == "acc7805b6a5b63913bccb7c28e30e1c9e4da6473ed083b5c0673f73cdca9e23a"
-          assert approved["source_archive_sha256"] == "b210fb4907d11d24c79a35f58edb689b0958bf34d222b614256dd94e13b19588"
+          assert approved["source_sha256"] == "9d81aea4cf2c085027e76fcf4d2f33fdc2a1c5a76acdd46fc5e497fad89d083a"
+          assert approved["sequence"] == "W171-RESET10-v1"
+          assert approved["review_state"] == "OWNER_ONLY_INTEGRATION_PROFILE"
+          assert approved["execution_authorized"] is True
+          assert approved["source_evidence_pin_blob"] == "d9bc3638a8b5b1b74f6312f97f6570ded73292e5"
           assert approved["asset_id"] == os.environ["TRANSFER_ASSET"]
           assert drop.is_absolute() and drop == (pathlib.Path(os.environ["RUNNER_TEMP"]) / "morwen-private-transfer").resolve()
           assert approved["private_destination"] == "celticmusic-nagoya/the-windbound-oath-handoff"

@@ -195,7 +195,7 @@ jobs:
           const profile=fs.readFileSync(".github/morwen/vrm-export-profile.json");
           verifyContract(contract,blob,profile,env.TRANSFER_ASSET,path=>execFileSync("git",["hash-object",path],{encoding:"utf8",timeout:10000}).trim());
           const reviewed=JSON.parse(profile);
-          if(!/^[A-Z0-9][A-Z0-9_-]{2,100}$/.test(env.TRANSFER_ASSET||"")||reviewed.asset_id!==env.TRANSFER_ASSET||reviewed.private_destination!=="celticmusic-nagoya/the-windbound-oath-handoff"||reviewed.staging!=="RUNNER_TEMP_OWNER_ONLY"||reviewed.app_version!=="2.16.0"||reviewed.source_sha256!=="acc7805b6a5b63913bccb7c28e30e1c9e4da6473ed083b5c0673f73cdca9e23a"||!reviewed.license_review_ref)throw Error("profile source or private destination mismatch");
+          if(!/^[A-Z0-9][A-Z0-9_-]{2,100}$/.test(env.TRANSFER_ASSET||"")||reviewed.asset_id!==env.TRANSFER_ASSET||reviewed.private_destination!=="celticmusic-nagoya/the-windbound-oath-handoff"||reviewed.staging!=="RUNNER_TEMP_OWNER_ONLY"||reviewed.app_version!=="2.16.0"||reviewed.source_sha256!=="9d81aea4cf2c085027e76fcf4d2f33fdc2a1c5a76acdd46fc5e497fad89d083a"||!reviewed.license_review_ref||reviewed.sequence!=="W171-RESET10-v1"||reviewed.review_state!=="OWNER_ONLY_INTEGRATION_PROFILE"||reviewed.execution_authorized!==true)throw Error("profile source or private destination mismatch");
           function latestPrior(){
             const list=api(wf+"/runs?branch=main&per_page=1");
             const id=list.workflow_runs?.[0]?.id;
@@ -210,7 +210,7 @@ jobs:
           const title="Morwen VRoid / vrm_export request:"+request;
           if(api(wf+"/runs?per_page=100").workflow_runs.some(x=>x.display_title===title))throw Error("request already dispatched");
           // The protected worker reads the exact private preservation Release and checks its bytes before GUI launch.
-          if(reviewed.source_archive_sha256!=="b210fb4907d11d24c79a35f58edb689b0958bf34d222b614256dd94e13b19588")throw Error("preserved archive profile mismatch");
+          if(reviewed.source_evidence_pin_blob!=="d9bc3638a8b5b1b74f6312f97f6570ded73292e5"||contract.restore_source!=="private_blob_w171")throw Error("W171 source evidence pin mismatch");
           function cas(op,...args){
             const code="import sys; from morwen_transfer_claim import reserve,claim; print({'reserve':reserve,'claim':claim}[sys.argv[1]](*sys.argv[2:]))";
             const token=execFileSync("python3",["-c",code,op,"origin",env.TRANSFER_ASSET,...args],{encoding:"utf8",timeout:50000}).trim();

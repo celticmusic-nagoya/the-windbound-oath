@@ -1,0 +1,88 @@
+"""Credential-free source binding tests. No real GUI, protected bytes, or upload."""
+import ast, base64, hashlib, io, json, tempfile, unittest, zipfile
+from pathlib import Path
+from unittest.mock import patch
+import pack_transfer as pack
+import transfer_private_release as transfer
+import restore_morwen_preserved as restore
+import morwen_public_front_trial as ft
+import morwen_public_recovery_reset08 as q
+import morwen_w171_workcopy as w
+import morwen_public_recovery as r
+
+ROOT = Path(__file__).resolve().parents[2]
+PROFILE = ROOT/'.github/morwen/vrm-export-profile.json'
+SCRIPTS = Path(__file__).resolve().parent
+
+def metadata_validator():
+    code=(SCRIPTS/'vrm_export_session.sh').read_text().split("<<'PY'\n",1)[1].rsplit('\nPY',1)[0]
+    tree=ast.parse(code)
+    names={'SOURCE','REQUIRED_PRIVATE'}
+    body=[n for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id in names for t in n.targets) or isinstance(n,ast.FunctionDef) and n.name in ('require','profile_metadata')]
+    import re
+    scope={'re':re}
+    exec(compile(ast.Module(body=body,type_ignores=[]),'export-validator','exec'),scope)
+    return scope['profile_metadata']
+
+class TestReset10(unittest.TestCase):
+    def setUp(self):
+        self.profile=json.loads(PROFILE.read_text())
+        self.validate=metadata_validator()
+    def reviewed_fixture(self):
+        return dict(self.profile,review_state='OWNER_ONLY_INTEGRATION_PROFILE',execution_authorized=True)
+    def test_actual_candidate_refused(self):
+        self.assertFalse(self.profile['execution_authorized'])
+        with self.assertRaises(SystemExit):self.validate(self.profile)
+    def test_exact_reviewed_fixture(self):
+        self.assertEqual(self.validate(self.reviewed_fixture())['name'],'Morwen-transfer-W171')
+    def test_wrong_source(self):
+        with self.assertRaises(SystemExit):self.validate(dict(self.reviewed_fixture(),source_sha256='0'*64))
+    def test_wrong_pin(self):
+        with self.assertRaises(SystemExit):self.validate(dict(self.reviewed_fixture(),source_evidence_pin_blob='0'*40))
+    def test_wrong_rights(self):
+        p=self.reviewed_fixture()
+        p['expected_meta']=dict(p['expected_meta'],allowRedistribution=True)
+        with self.assertRaises(SystemExit):self.validate(p)
+    def test_wrong_sequence(self):
+        with self.assertRaises(SystemExit):self.validate(dict(self.reviewed_fixture(),sequence='M01-44733016182-v1'))
+    def test_profile_gate_before_gui(self):
+        s=(SCRIPTS/'vrm_export_session.sh').read_text()
+        self.assertLess(s.index('meta = profile_metadata(profile)'),s.index('subprocess.run(["bash", str(Path(scripts)/"capture_transfer_views.sh")'))
+        self.assertNotIn('bash "$scripts/capture_transfer_views.sh"',s)
+    def test_source_chain_pack_and_receive(self):
+        self.assertEqual(pack.SOURCE,transfer.SOURCE)
+        self.assertEqual(pack.SOURCE,w.NATIVE_SHA)
+        self.assertEqual(pack.SOURCE,self.profile['source_sha256'])
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); root.chmod(0o700); (root/'views').mkdir()
+            raw=b'synthetic-vrm-bytes'; (root/'Morwen-transfer.vrm').write_bytes(raw)
+            captures={}
+            for name in pack.VIEWS:
+                b=name.encode(); (root/'views'/f'{name}.png').write_bytes(b)
+                captures[name]=hashlib.sha256(b).hexdigest()
+            rec=dict(scope='PRIVATE_TRANSFER_CANDIDATE_REVIEW_REQUIRED',native_sha256=w.NATIVE_SHA,vrm_structure={'version':'1.0'},vrm_sha256=hashlib.sha256(raw).hexdigest(),capture_sha256=captures)
+            (root/'transfer-receipt.json').write_text(json.dumps(rec))
+            out=root/'transfer.zip'; pack.pack(root,out)
+            self.assertEqual(transfer.package(out.read_bytes())['native_sha256'],w.NATIVE_SHA)
+            with self.assertRaises(ValueError): transfer.package(out.read_bytes(),restore.NATIVE_SHA)
+    def test_restore_contract_fixture(self):
+        p=dict(native_sha256=w.NATIVE_SHA,native_bytes=w.NATIVE_BYTES,blob=w.BLOB,evidence_asset=1,evidence_bytes=3,evidence_sha256='a'*64)
+        pin=dict(status='READ_ONLY_LINEAGE_PIN_NOT_EXPORT_APPROVAL',export_authorized=False,candidate=p)
+        def api(token,method,url,**kw):
+            self.assertEqual(method,'GET')
+            if '/git/blobs/' in url:return dict(sha=w.BLOB,encoding='base64',size=w.NATIVE_BYTES,content=base64.b64encode(b'fixture').decode())
+            if kw.get('binary'):return b'abc'
+            return dict(id=1,name='Morwen-native-recovery.zip',size=3,digest='sha256:'+'a'*64,state='uploaded')
+        with patch.object(r,'private'),patch.object(ft,'pinned_blob',return_value=json.dumps(pin).encode()),patch.object(w,'check_native',return_value=b'fixture') as check,patch.object(q,'verify_evidence') as ev:
+            self.assertEqual(restore.restore_w171(api,'fake'),b'fixture')
+            check.assert_called_once_with(b'fixture')
+            ev.assert_called_once_with(b'abc',p)
+        p['native_sha256']='0'*64
+        with patch.object(r,'private'),patch.object(ft,'pinned_blob',return_value=json.dumps(pin).encode()):
+            with self.assertRaises(ValueError):restore.restore_w171(api,'fake')
+    def test_draft_contract(self):
+        c=json.loads((ROOT/'.github/morwen/reviewed-launch-contract.json').read_text())
+        self.assertEqual(c['review_state'],'CANDIDATE_REVIEW_REQUIRED')
+        self.assertEqual(c['restore_source'],'private_blob_w171')
+        self.assertEqual(c['profile_sha256'],hashlib.sha256(PROFILE.read_bytes()).hexdigest())
+if __name__=='__main__':unittest.main()

@@ -6,7 +6,7 @@ test "$(uname -s)" = Darwin
 gui=$1
 source=$2
 out=$3
-expected=acc7805b6a5b63913bccb7c28e30e1c9e4da6473ed083b5c0673f73cdca9e23a
+expected=9d81aea4cf2c085027e76fcf4d2f33fdc2a1c5a76acdd46fc5e497fad89d083a
 
 check_source() {
   test -f "$source" && test ! -L "$source"

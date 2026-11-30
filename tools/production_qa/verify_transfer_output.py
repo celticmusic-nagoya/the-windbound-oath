@@ -8,7 +8,7 @@ from PIL import Image
 
 from import_vrm_transfer import inspect_vrm
 
-SOURCE = "acc7805b6a5b63913bccb7c28e30e1c9e4da6473ed083b5c0673f73cdca9e23a"
+SOURCE = "9d81aea4cf2c085027e76fcf4d2f33fdc2a1c5a76acdd46fc5e497fad89d083a"
 VIEWS = ("front", "left4", "left8", "right4")
 
 
@@ -22,7 +22,11 @@ def verify(out, model, source, export_provenance):
             raise ValueError(f"native source receipt mismatch: {phase}")
     if (export_provenance.get("app_version") != "2.16.0"
             or export_provenance.get("source_sha256") != SOURCE
-            or not export_provenance.get("license_review_ref")):
+            or not export_provenance.get("license_review_ref")
+            or export_provenance.get("sequence") != "W171-RESET10-v1"
+            or export_provenance.get("source_evidence_pin_blob") != "d9bc3638a8b5b1b74f6312f97f6570ded73292e5"
+            or export_provenance.get("review_state") != "OWNER_ONLY_INTEGRATION_PROFILE"
+            or export_provenance.get("execution_authorized") is not True):
         raise ValueError("missing reviewed VRoid export provenance or license reference")
     views = {}
     for view in VIEWS:

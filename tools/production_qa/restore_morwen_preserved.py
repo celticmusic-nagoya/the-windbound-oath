@@ -65,9 +65,38 @@ def restore(api, token, stage=lambda _: None):
     return read_native(raw)
 
 
+def restore_w171(api, token, stage=lambda _: None):
+    """Exact W171 bytes and reopen evidence, using qualified RESET08 read-only validators."""
+    import base64
+    import morwen_public_recovery as r
+    import morwen_public_front_trial as ft
+    import morwen_public_recovery_verified_trial as v
+    import morwen_public_recovery_reset08 as q
+    import morwen_w171_workcopy as w
+    require(bool(token), 'private read credential required')
+    stage('W171_PRIVATE_REPO')
+    r.private(api, token)
+    stage('W171_PIN')
+    pin = v.unique_json(ft.pinned_blob(api, token, 'reviewed lineage pin', q.PIN_BLOB))
+    require(pin['status']=='READ_ONLY_LINEAGE_PIN_NOT_EXPORT_APPROVAL' and pin['export_authorized'] is False, 'unexpected lineage pin')
+    p = pin['candidate']
+    require(p['native_sha256']==w.NATIVE_SHA and p['native_bytes']==w.NATIVE_BYTES and p['blob']==w.BLOB, 'W171 source pin')
+    stage('W171_NATIVE')
+    m = api(token,'GET',BASE+'/git/blobs/'+w.BLOB,limit=16*1024*1024)
+    require(m.get('sha')==w.BLOB and m.get('encoding')=='base64' and m.get('size')==w.NATIVE_BYTES, 'W171 blob identity')
+    native = w.check_native(base64.b64decode(''.join(m['content'].split()), validate=True))
+    stage('W171_REOPEN_EVIDENCE')
+    url = BASE+'/releases/assets/'+str(p['evidence_asset'])
+    m = api(token,'GET',url)
+    require(m.get('id')==p['evidence_asset'] and m.get('name')=='Morwen-native-recovery.zip' and m.get('size')==p['evidence_bytes'] and m.get('digest')=='sha256:'+p['evidence_sha256'] and m.get('state')=='uploaded','W171 evidence identity')
+    evidence = api(token,'GET',url,binary=True,limit=p['evidence_bytes'])
+    q.verify_evidence(evidence,p)
+    return native
+
+
 def main(stage=lambda _: None, *, source='private_release'):
     # Alternate source is an explicit reviewed caller choice; no fallback.
-    require(source in ('private_release', 'actions_artifact'), 'unknown restore source')
+    require(source in ('private_release', 'actions_artifact', 'private_blob_w171'), 'unknown restore source')
     stage('WORKER_IDENTITY')
     from release_transport import request
     from morwen_transfer_claim import verify
@@ -86,14 +115,19 @@ def main(stage=lambda _: None, *, source='private_release'):
     require(not os.path.lexists(target), 'existing native output')
     stage('FENCE_BEFORE_RESTORE')
     fence()
-    if source == 'private_release':
+    expected = NATIVE_SHA
+    if source == 'private_blob_w171':
+        from morwen_w171_workcopy import NATIVE_SHA as W171_SHA
+        expected = W171_SHA
+        native = restore_w171(request, env['DEST_TOKEN'], stage)
+    elif source == 'private_release':
         native = restore(request, env['DEST_TOKEN'], stage)
     else:
         from restore_morwen_artifact_preflight import load, bounded_gh
         require(bool(env.get('GH_TOKEN')), 'artifact read credential required')
         native = load(lambda p: json.loads(bounded_gh(p, 2 * 1024 * 1024, 30)),
                       lambda p, n: bounded_gh(p, n, 90), stage=stage)
-    require(sha(native) == NATIVE_SHA, 'verified native identity before save')
+    require(sha(native) == expected, 'verified native identity before save')
     stage('FENCE_BEFORE_LOCAL_SAVE')
     fence()
     stage('LOCAL_EXCLUSIVE_SAVE')
@@ -103,7 +137,7 @@ def main(stage=lambda _: None, *, source='private_release'):
         output.flush()
         os.fsync(output.fileno())
     stage('LOCAL_SAVE_READBACK')
-    require(sha(target.read_bytes()) == NATIVE_SHA, 'restore readback')
+    require(sha(target.read_bytes()) == expected, 'restore readback')
     stage('FENCE_AFTER_LOCAL_SAVE')
     fence()
 
@@ -115,7 +149,7 @@ if __name__ == '__main__':
         print('PRIVATE_CHECKPOINT_STAGE', name, flush=True)
     try:
         args = sys.argv[1:]
-        require(not args or (len(args) == 2 and args[0] == '--source' and args[1] in ('private_release', 'actions_artifact')), 'invalid explicit restore source')
+        require(not args or (len(args) == 2 and args[0] == '--source' and args[1] in ('private_release', 'actions_artifact', 'private_blob_w171')), 'invalid explicit restore source')
         main(stage, source=args[1] if args else 'private_release')
     except Exception as exc:
         from release_transport import TransportError

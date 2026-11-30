@@ -8,7 +8,7 @@ import re
 import sys
 import zipfile
 
-SOURCE = "acc7805b6a5b63913bccb7c28e30e1c9e4da6473ed083b5c0673f73cdca9e23a"
+SOURCE = "9d81aea4cf2c085027e76fcf4d2f33fdc2a1c5a76acdd46fc5e497fad89d083a"
 VIEWS = ("front", "left4", "left8", "right4")
 
 
