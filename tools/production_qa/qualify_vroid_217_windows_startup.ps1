@@ -1,4 +1,4 @@
-param([switch]$InspectSurface)
+param([switch]$InspectSurface, [switch]$WarpProbe)
 # Disposable standard public Windows runner; exact signed installer; no user data or GUI input.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_EVENT_NAME -ne 'pull_request') { throw 'PR only' }
@@ -52,10 +52,23 @@ Write-Output "WINDOWS_APP_VERSION $($app.VersionInfo.ProductVersion)"
 $existing = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $app.FullName } catch { $false } })
 if ($existing.Count -gt 1) { throw 'MULTIPLE_APP_PROCESSES_HOLD' }
 $playerLog = Join-Path $root 'player.log'
-$proc = if ($existing.Count -eq 1) { $existing[0] } else { Start-Process -FilePath $app.FullName -WorkingDirectory $app.DirectoryName -ArgumentList @('-logFile', ('"{0}"' -f $playerLog)) -PassThru }
+$launchArgs = @('-logFile', ('"{0}"' -f $playerLog))
+if ($WarpProbe) {
+    if (!$InspectSurface) { throw 'WARP_REQUIRES_SURFACE_INSPECTION' }
+    if ($existing.Count -eq 1) {
+        if ($existing[0].Path -ne $app.FullName) { throw 'TARGET_PATH_CHANGED_HOLD' }
+        Stop-Process -Id $existing[0].Id
+        if (!$existing[0].WaitForExit(15000)) { throw 'INSTALLER_APP_STILL_RUNNING_HOLD' }
+        $existing = @()
+    }
+    $launchArgs += @('-force-d3d11','-force-driver-type-warp')
+    Write-Output 'WINDOWS_RENDER_PROBE requested=D3D11_WARP'
+}
+$proc = if ($existing.Count -eq 1) { $existing[0] } else { Start-Process -FilePath $app.FullName -WorkingDirectory $app.DirectoryName -ArgumentList $launchArgs -PassThru }
 try {
     $seen = 0
-    foreach ($i in 1..6) {
+    $samples = if ($WarpProbe) { 12 } else { 6 }
+    foreach ($i in 1..$samples) {
         Start-Sleep -Seconds 10
         $proc.Refresh()
         if ($proc.HasExited) { Write-Output "WINDOWS_APP_EXIT $($proc.ExitCode)"; break }
@@ -67,6 +80,19 @@ try {
     if (Test-Path -LiteralPath $playerLog -PathType Leaf) {
         $log = Get-Content -LiteralPath $playerLog -Tail 200 | Out-String
         Write-Output "WINDOWS_PLAYER_LOG_FLAGS graphics=$($log -match '(?i)graphics|d3d11|d3d12') error=$($log -match '(?i)fatal|exception|failed|crash')"
+        # Whole bounded local log; only fixed classifications, not paths, messages or raw content.
+        $file = Get-Item -LiteralPath $playerLog
+        if ($file.Length -le 8MB) {
+            $lines = @(Get-Content -LiteralPath $playerLog)
+            $renderer = @($lines | Where-Object { $_ -match '(?i)^\s*(Renderer|Adapter|Device Name)\s*:\s*' })
+            $software = @($renderer | Where-Object { $_ -match '(?i)Microsoft Basic Render Driver|WARP|software' }).Count
+            $d3d = @($lines | Where-Object { $_ -match '(?i)^\s*(Direct3D:|Version:\s*Direct3D|GfxDevice:.*Direct3D)' }).Count
+            $gfxFail = @($lines | Where-Object { $_ -match '(?i)(failed to (create|initialize).*(graphics|D3D|device)|D3D11.*failed|graphics device.*(failed|error)|DXGI_ERROR|device removed)' }).Count
+            $networkFail = @($lines | Where-Object { $_ -match '(?i)(UnityWebRequest.*(error|fail)|SSL.*(error|fail)|Curl error|HTTP.*(403|429|503)|connection.*(timeout|failed))' }).Count
+            $shaderFail = @($lines | Where-Object { $_ -match '(?i)(shader.*(unsupported|not supported|error)|failed to compile shader)' }).Count
+            $exceptions = @($lines | Where-Object { $_ -match '(?i)^\s*([A-Za-z0-9_.]+Exception:|Fatal error)' }).Count
+            Write-Output "WINDOWS_LOG_DIAGNOSTIC bytes=$($file.Length) renderer_lines=$($renderer.Count) software_renderer=$software d3d_lines=$d3d graphics_fail=$gfxFail network_fail=$networkFail shader_fail=$shaderFail exceptions=$exceptions"
+        } else { Write-Output 'WINDOWS_LOG_DIAGNOSTIC_OVERSIZE' }
     }
     if ($proc.HasExited -or $seen -lt 2) { throw 'WINDOWS_GUI_STARTUP_HOLD' }
     Write-Output 'WINDOWS_RESPONSIVE_WINDOW_OBSERVED_NOT_EDITOR_QUALIFIED'

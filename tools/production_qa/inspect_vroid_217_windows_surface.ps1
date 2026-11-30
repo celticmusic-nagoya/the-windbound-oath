@@ -146,7 +146,10 @@ try {
         if ($colors.Count -lt 4) { throw 'CLIENT_SURFACE_LOW_VARIANCE_HOLD' }
         $capture.Save($tmp,[Drawing.Imaging.ImageFormat]::Png)
     } finally { $g.Dispose(); $capture.Dispose() }
-    $s = Get-State (Read-LocalBitmap $tmp)
+    $recognized = Read-LocalBitmap $tmp
+    $wordCount = @([regex]::Matches([string]$recognized,'\S+')).Count
+    Write-Output "WINDOWS_OCR_COUNTS chars=$(([string]$recognized).Length) words=$wordCount"
+    $s = Get-State $recognized
     Report-State $s 'LOCAL_OCR'
     if ($s.State -eq 'UNKNOWN') { throw 'UNRECOGNIZED_SURFACE_HOLD' }
 } finally {

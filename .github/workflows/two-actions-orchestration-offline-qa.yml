@@ -381,9 +381,9 @@ jobs:
           & 'tools/production_qa/qualify_vroid_217_windows_startup.ps1'
   vroid-official-217-windows-surface:
     # Observe exact signed disposable app after startup; no input or raw capture publication.
-    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == '99da9dcdc72112d6f83afd2303a0b1918b71778f' && github.run_attempt == 1
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 659 && github.event.pull_request.head.repo.full_name == github.repository && github.event.before == '0854d27743b04b9fdc6a90fd580c249ca3b49c64' && github.run_attempt == 1
     runs-on: windows-2025
-    timeout-minutes: 13
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -400,4 +400,4 @@ jobs:
           }
           & powershell.exe -NoProfile -NonInteractive -File 'tools/production_qa/inspect_vroid_217_windows_surface.ps1' -FixtureOnly
           if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 classifier preflight failed; no installer download' }
-          & 'tools/production_qa/qualify_vroid_217_windows_startup.ps1' -InspectSurface
+          & 'tools/production_qa/qualify_vroid_217_windows_startup.ps1' -InspectSurface -WarpProbe
