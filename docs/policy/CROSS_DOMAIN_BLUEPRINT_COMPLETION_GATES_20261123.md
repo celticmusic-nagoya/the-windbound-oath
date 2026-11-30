@@ -1,5 +1,9 @@
 # Cross-domain Blueprint Completion Gates — 2026-11-23
 
+## Precision blueprint / trace-first (director-approved 2026-11-30)
+
+Apply the [current canonical policy](HYBRID_CUSTOM_CHARACTER_PRODUCTION_V7_20261127.md#director-approved-precision-blueprint-and-component-trace-first-2026-11-30) to all AI agents and automations, characters/NPCs, maps, environments, architecture and props. Research, measure and independently validate the relevant blueprint in the existing engine before clean custom/modular precision production; verify each component in registered multiple views and adjacent interfaces before advancing. Failed geometry is historical evidence, not the starting input for a new precision stage. Existing accepted assets and independent qualified work remain protected. Preserve D0–D4, G1–G4, rights, owner/fence and cost gates. Morwen hair restart: director-approved HAIR RESET 01 and detailed lock design; D3/D4 pending. Restore exact design archive and current verified non-hair baseline; create an empty custom hair item after qualified operations and independently validated targets, trace and verify each lock in registered views. Prior hair candidates are historical comparison/recovery only. Preserve W96 wardrobe and 6.25-head anatomy tasks, owner/fence and QA gates.
+
 **Status:** director-approved clarification, subordinate to latest main AGENTS, Production OS, policy registry, production rules, ownership and canon. Applies to characters, environments, terrain, architecture, props, equipment, animation, UI, combat and code, with deliverable-appropriate evidence. **Does not authorize main merges of assets, canon replacement, destructive actions, public publishing, new paid tools or lease takeover.**
 
 ## Corrective purpose
