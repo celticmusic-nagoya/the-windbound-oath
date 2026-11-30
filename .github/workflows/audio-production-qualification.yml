@@ -53,8 +53,14 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('airwindows_vst3='+str(root+'probe_airwindows_vst3.py' in paths).lower()+'\n')
               f.write('airwindows_mix='+str(bool(paths & {root+'mix_airwindows_stems.py',root+'probe_airwindows_vst3.py'})).lower()+'\n')
+              f.write('battle_recovery='+str(root+'deliver_airwindows_battle.py' in paths).lower()+'\n')
           print('Music delta: A01',a01,'A02',a02)
           PY
+      - name: Verify C41 exact recovery gate (no project audio)
+        if: steps.scope.outputs.battle_recovery == 'true'
+        run: |
+          python -m py_compile tools/audio-production/deliver_airwindows_battle.py
+          python tools/audio-production/deliver_airwindows_battle.py selftest
       - name: Verify or install distribution FFmpeg
         run: |
           if ! command -v ffmpeg >/dev/null; then
