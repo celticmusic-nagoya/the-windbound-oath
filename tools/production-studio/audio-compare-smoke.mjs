@@ -1,6 +1,7 @@
 import {chromium} from 'playwright';
 import {spawn} from 'node:child_process';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,readFile} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -103,6 +104,26 @@ try{
  assert.equal(await page.locator('#music-player').getAttribute('src'),null);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  console.log('PASS: music library UI, real Web Crypto wrong ZIP rejection, clear, mobile; protected music not used in public CI');
+ // Isolated synthetic ZIP: exact production code with only its archive pin replaced in the test response.
+ const fixturePack=execFileSync('python3',['-c', "import io,zipfile,json,hashlib,sys; b=io.BytesIO(); z=zipfile.ZipFile(b,'w',zipfile.ZIP_STORED); rows=[]\nfor i in range(10):\n n='fixture-%d.ogg'%i; d=b'OggS'+bytes([i])*64; z.writestr(n,d); rows.append(dict(file=n,bytes=len(d),sha=hashlib.sha256(d).hexdigest(),title='synthetic %d'%i,seconds=1,group='戦闘曲',loop=True))\nz.writestr('catalog.json',json.dumps(rows)); z.writestr('README.txt','Synthetic cache fixture; not playable audio'); z.close(); sys.stdout.buffer.write(b.getvalue())"]);
+ const fixtureSha=createHash('sha256').update(fixturePack).digest('hex');
+ const realScript=await readFile('audio-compare.js','utf8');
+ const pinned='const pack={bytes:8341098,sha:"31e411ec200ad622af0d2cd1ca2bac3eb2f44d6937e6800d0f4ee36a7f08f6c9"};';
+ assert.ok(realScript.includes(pinned));
+ await page.route('**/audio-compare.js',r=>r.fulfill({contentType:'application/javascript',body:realScript.replace(pinned,'const pack={bytes:'+fixturePack.length+',sha:"'+fixtureSha+'"};')}));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent==='端末保存なし');
+ await put('music-pack','fixture.zip',fixturePack,'application/zip');await page.locator('#music-pack-load').click();await page.waitForFunction(()=>document.querySelector('#music-pack-status').textContent.includes('10/10'));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent==='端末保存なし');assert.equal(await page.locator('#music-pack-results').isVisible(),false);
+ await put('music-pack','fixture.zip',fixturePack,'application/zip');await page.locator('#music-pack-load').click();await page.waitForFunction(()=>document.querySelector('#music-pack-status').textContent.includes('10/10'));
+ await page.locator('#music-cache-save').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('次回は自動照合'));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
+ assert.equal(await page.locator('#music-track-a option').count(),10);assert.equal(await page.locator('#music-player').getAttribute('src'),null);
+ await page.evaluate(async size=>{const db=await new Promise((ok,no)=>{const r=indexedDB.open('two-studio-music-cache-v1',1);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});await new Promise((ok,no)=>{const tx=db.transaction('review-packs','readwrite');tx.objectStore('review-packs').put(new Blob([new Uint8Array(size)]),'windbound-c48');tx.oncomplete=ok;tx.onerror=no});db.close();},fixturePack.length);
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('照合失敗'));assert.equal(await page.locator('#music-pack-results').isVisible(),false);
+ await page.locator('#music-cache-delete').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('削除しました'));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent==='端末保存なし');assert.equal(await page.locator('#music-pack-results').isVisible(),false);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ console.log('PASS: opt-in IndexedDB cache, reload native SHA recheck 10/10, no autoplay, tampered cache rejected, deletion persists, mobile. Synthetic ZIP only; no project audio in CI.');
  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
  console.log('PASS: PCM and exact hashes, native playback, same-position A/B, mismatch rejection, clear, mobile, no network writes');
 }finally{await browser?.close();server.kill();}
