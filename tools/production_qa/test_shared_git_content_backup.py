@@ -87,6 +87,14 @@ class BackupTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     acquire_backup(str(remote),"LIND-CLIFF",wrong,digest,anchor,deadline)
                 self.assertEqual(git("ls-remote","--refs",str(remote)), "")
+                def lost_acquire_response(*args, **kwargs):
+                    result = git(*args, **kwargs)
+                    if args[:2] == ("push", "--porcelain"):
+                        raise subprocess.TimeoutExpired(args, 1)
+                    return result
+                with patch("shared_git_content_backup.git", side_effect=lost_acquire_response):
+                    confirmed = acquire_backup(str(remote),"LIND-CLIFF",archive,digest,anchor,deadline)
+                release(str(remote),backup_refs(digest)[0],confirmed)
                 gate = Barrier(2)
                 def contender():
                     gate.wait(timeout=5)
@@ -129,6 +137,18 @@ class BackupTests(unittest.TestCase):
                 release(str(remote),backup_refs(digest)[0],rotated)
                 with self.assertRaises(RuntimeError):
                     acquire_backup(str(remote),"LIND-CLIFF",archive,digest,anchor,deadline)
+                # Model a writer publishing and releasing after our initial absent-ref view.
+                def race_after_lookup(*args, **kwargs):
+                    if args[:2] == ("ls-remote", "--refs") and len(args) == 5:
+                        return ""
+                    return git(*args, **kwargs)
+                os.chdir(writer)
+                with patch("shared_git_content_backup.git", side_effect=race_after_lookup):
+                    with self.assertRaisesRegex(RuntimeError,"appeared during acquisition"):
+                        acquire_backup(str(remote),"LIND-CLIFF",archive,digest,anchor,deadline)
+                lock, output = backup_refs(digest)[1:]
+                self.assertEqual(git("ls-remote","--refs",str(remote),lock,output),f"{revision}\t{output}")
+                os.chdir(reader)
                 with self.assertRaises(ValueError):
                     restore_backup(str(remote),"LIND-WORLD",digest,revision,reader/"wrong.zip",deadline)
             finally:
