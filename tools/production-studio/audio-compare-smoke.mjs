@@ -90,6 +90,19 @@ try{
    console.log('PASS: exact existing A01/A02 ZIP and Ogg bytes, 24s playback, level attenuation, switch, mobile, wrong slot rejection');
  }
  await page.locator('#audio-mode').selectOption('wav');assert.equal(await page.locator('#audio-wav-inputs').isVisible(),true);assert.equal(await page.locator('#audio-music-a').evaluate(x=>x.files.length),0);
+ assert.equal(await page.locator('#music-library').count(),1);
+ assert.equal(await page.locator('#music-pack-results').isVisible(),false);
+ await page.locator('#music-pack-load').click();
+ await page.waitForFunction(()=>document.querySelector('#music-pack-status').textContent.includes('サイズ不一致'));
+ await put('music-pack','invalid.zip',Buffer.alloc(8341098),'application/zip');
+ await page.locator('#music-pack-load').click();
+ await page.waitForFunction(()=>document.querySelector('#music-pack-status').textContent.includes('SHA-256不一致'));
+ assert.equal(await page.locator('#music-pack-results').isVisible(),false);
+ await page.locator('#music-pack-clear').click();
+ assert.equal(await page.locator('#music-pack').evaluate(x=>x.files.length),0);
+ assert.equal(await page.locator('#music-player').getAttribute('src'),null);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ console.log('PASS: music library UI, real Web Crypto wrong ZIP rejection, clear, mobile; protected music not used in public CI');
  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
  console.log('PASS: PCM and exact hashes, native playback, same-position A/B, mismatch rejection, clear, mobile, no network writes');
 }finally{await browser?.close();server.kill();}
