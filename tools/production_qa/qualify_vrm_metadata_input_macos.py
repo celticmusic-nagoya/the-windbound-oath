@@ -94,7 +94,37 @@ def main():
     source = ast.literal_eval(scripts[0].value)
     digest = hashlib.sha256(source.encode()).hexdigest()
     assert digest == "e073cb12bbd1899a8105b3e8b5559c31a83087e78252e653d17ec352b2577c82"
-    scope = dict(os=os, subprocess=subprocess, Path=Path)
+    # Observe the real worker helper's subprocess calls without changing its source
+    # or mocking execution. Count only the exact compiler and helper invocations.
+    class CountedSubprocess:
+        SubprocessError = subprocess.SubprocessError
+
+        def __init__(self):
+            self.compiles = 0
+            self.inputs = 0
+            self.compile_seconds = 0.0
+
+        def run(self, args, **kwargs):
+            if args[0] == "swiftc":
+                assert self.compiles == 0, "duplicate helper compilation"
+                assert len(args) == 4 and args[2] == "-o"
+                assert hashlib.sha256(Path(args[1]).read_bytes()).hexdigest() == digest
+                started = time.monotonic()
+                result = subprocess.run(args, **kwargs)
+                self.compile_seconds = time.monotonic() - started
+                binary = Path(args[3])
+                assert binary.is_file() and not binary.is_symlink() and binary.stat().st_size > 0
+                self.compiles += 1
+                print("MACOS_COREGRAPHICS_COMPILE_PASS", digest, flush=True)
+                return result
+            assert self.compiles == 1 and self.inputs < 3
+            assert len(args) == 1 and Path(args[0]).name == "metadata-input"
+            result = subprocess.run(args, **kwargs)
+            self.inputs += 1
+            return result
+
+    counted = CountedSubprocess()
+    scope = dict(os=os, subprocess=counted, Path=Path)
     exec(compile(ast.Module(body=scripts+helpers, type_ignores=[]), "<exact helper>", "exec"), scope)
     with tempfile.TemporaryDirectory(prefix="two-synthetic-metadata-") as tmp:
         root = Path(tmp)
@@ -122,6 +152,9 @@ def main():
                 values[index] = value
                 wait_state(child, state, lambda v: v == values)
                 print("MACOS_SYNTHETIC_FIELD_READBACK_PASS", index+1, flush=True)
+            assert counted.compiles == 1 and counted.inputs == 3
+            print("MACOS_HELPER_COMPILE_COUNT", counted.compiles, "INPUT_COUNT", counted.inputs,
+                  "COMPILE_SECONDS", round(counted.compile_seconds, 3), flush=True)
             print("MACOS_SYNTHETIC_METADATA_REUSE_PASS", digest, flush=True)
         finally:
             child.terminate()
