@@ -29,6 +29,10 @@ try{
   window.__audioTestGains=[];
   AudioContext.prototype.createGain=function(){const node=original.call(this);window.__audioTestGains.push(node);return node;};
  });
+ const actualScript=await readFile('audio-compare.js','utf8');
+ const legacyScript=actualScript.replace(/const directCatalog=\[[^\n]*\];/,'const directCatalog=[];');
+ assert.notEqual(legacyScript,actualScript);
+ await page.route('**/audio-compare.js',r=>r.fulfill({contentType:'application/javascript',body:legacyScript}));
  await page.goto(host+'/index.html');
  for(const width of [390,1280]){
   await page.setViewportSize({width,height:844});
@@ -117,7 +121,7 @@ try{
  // Isolated synthetic ZIP: exact production code with only its archive pin replaced in the test response.
  const fixturePack=execFileSync('python3',['-c', "import io,zipfile,json,hashlib,sys; b=io.BytesIO(); z=zipfile.ZipFile(b,'w',zipfile.ZIP_STORED); rows=[]\nfor i in range(10):\n n='fixture-%d.ogg'%i; d=b'OggS'+bytes([i])*64; z.writestr(n,d); rows.append(dict(file=n,bytes=len(d),sha=hashlib.sha256(d).hexdigest(),title='synthetic %d'%i,seconds=1,group='戦闘曲',loop=True))\nz.writestr('catalog.json',json.dumps(rows)); z.writestr('README.txt','Synthetic cache fixture; not playable audio'); z.close(); sys.stdout.buffer.write(b.getvalue())"]);
  const fixtureSha=createHash('sha256').update(fixturePack).digest('hex');
- const realScript=await readFile('audio-compare.js','utf8');
+ const realScript=legacyScript;
  const pinned='const pack={bytes:8341098,sha:"31e411ec200ad622af0d2cd1ca2bac3eb2f44d6937e6800d0f4ee36a7f08f6c9"};';
  assert.ok(realScript.includes(pinned));
  await page.route('**/audio-compare.js',r=>r.fulfill({contentType:'application/javascript',body:realScript.replace(pinned,'const pack={bytes:'+fixturePack.length+',sha:"'+fixtureSha+'"};')}));
@@ -190,6 +194,25 @@ try{
  const tone=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','sine=frequency=330:sample_rate=48000:duration=4','-c:a','libopus','-f','ogg','pipe:1']);
  const pin={file:'synthetic.ogg',sha:createHash('sha256').update(tone).digest('hex'),bytes:tone.length,title:'Direct synthetic tone',loop:false};
  const directPage=await browser.newPage({viewport:{width:390,height:844}});
+ const liveBrowser=await chromium.launch();
+ try{
+   const p=await liveBrowser.newPage({viewport:{width:390,height:844}});
+   await p.route('https://**/*',r=>r.fulfill({status:503,body:'fixture offline'}));
+   await p.goto(host+'/index.html');
+   assert.equal(await p.locator('#music-direct-list button').count(),2);
+   assert.equal(await p.locator('#music-pack').isVisible(),false);
+   for(let i=0;i<2;i++){
+     await p.locator('#music-direct-list button').nth(i).click();
+     await p.waitForFunction(()=>{const a=document.getElementById('music-direct-player');return a.readyState>=2&&!a.paused&&a.currentTime>0;});
+     assert.match(await p.locator('#music-direct-status').innerText(),/照合済み/);
+     assert.ok(await p.locator('#music-direct-player').evaluate(a=>Math.abs(a.duration-24)<.02));
+   }
+   await p.locator('#music-library').screenshot({path:'qa-output/music-direct-mobile.png'});
+   await p.setViewportSize({width:1280,height:844});
+   await p.locator('#music-library').screenshot({path:'qa-output/music-direct-desktop.png'});
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ }finally{await liveBrowser.close();}
+ console.log('PASS: exact Rilde A01/A02 committed Oggs, direct click and native 24s playback with default Chromium policy');
  const directErrors=[];directPage.on('pageerror',e=>directErrors.push(e.message));
  let requests=0;
  await directPage.route('https://**/*',route=>route.fulfill({status:503,body:'fixture offline'}));

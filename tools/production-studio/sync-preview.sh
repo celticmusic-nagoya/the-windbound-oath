@@ -86,6 +86,7 @@ python artifact-sync.py "$RUNNER_TEMP/studio-selection.json" "$RUNNER_TEMP/studi
 python stage-village.py
 npm install --ignore-scripts --no-audit --no-fund
 cp -t "$RUNNER_TEMP/studio-site" index.html studio.css studio-ux.css studio.js handoff-readiness.js model-inspector.js model-viewer.js artifact-verify.js zip-preview.js gallery-sync.js recent-review-artifacts.js audio-compare.js
+cp -r music-preview "$RUNNER_TEMP/studio-site/"
 mkdir -p "$RUNNER_TEMP/studio-site/vendor/three"
 cp -r node_modules/three/{build,examples,LICENSE} "$RUNNER_TEMP/studio-site/vendor/three/"
 sed -i 's@./node_modules/three/@./vendor/three/@g' "$RUNNER_TEMP/studio-site/index.html"
