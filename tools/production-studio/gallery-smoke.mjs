@@ -286,6 +286,12 @@ try{
  await page.waitForFunction(()=>document.querySelector('#published-status').textContent.startsWith('5 件'));
  await page.getByRole('button',{name:'全成果物・新着順',exact:true}).click();
  const sourceCard=name=>page.locator('#published-gallery article').filter({has:page.getByRole('heading',{name,exact:true})});
+ // Compact cards intentionally collapse provenance; exercise actual disclosure before reading text.
+ for(const name of ['expiry past','expiry unknown','invalid identity','git source','git unsafe']){
+  await sourceCard(name).locator('.gallery-entry-provenance summary').click();
+  assert.equal(await sourceCard(name).locator('.gallery-entry-provenance').evaluate(e=>e.open),true);
+ }
+ assert.ok(await sourceCard('expiry past').locator('.gallery-source-link').isVisible());
  assert.equal(await sourceCard('expiry past').locator('.gallery-source-link').getAttribute('href'),provenanceBase+'/actions/runs/123');
  assert.match(await sourceCard('expiry past').locator('.gallery-source-expiry').innerText(),/経過済み/);
  assert.equal(await sourceCard('expiry past').locator('.gallery-review-link').getAttribute('href'),provenanceBase+'/pull/599#issuecomment-123');
