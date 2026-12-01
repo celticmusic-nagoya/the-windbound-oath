@@ -39,12 +39,9 @@ body_panel body-before
 # The exact delta is new; no old parameters, body geometry or old measurements.
 stage BODY_HEAD_SIZE_LOCATE
 hit=""
+cp evidence/body-before.png evidence/body-before-0.png
 for i in 0 1 2; do
   if hit=$("$row" "evidence/body-before-$i.png" '^Head Size$' 2>/dev/null); then break; fi
-  if test "$i" = 0; then
-    cp evidence/body-before.png evidence/body-before-0.png
-    if hit=$("$row" evidence/body-before-0.png '^Head Size$' 2>/dev/null); then break; fi
-  fi
   if test "$i" = 2; then hit=""; break; fi
   "$gui" scroll 0.89 0.60 -5 0
   sleep 1

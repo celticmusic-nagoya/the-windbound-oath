@@ -76,12 +76,13 @@ def metadata_diagnostic(raw):
 def publish_package(raw, token, run_id, revision, request_id, api, *, kind):
     """Transport only; caller must validate the exact package before invoking."""
     require(bool(token) and all(re.fullmatch(r'[1-9][0-9]{0,19}', v) for v in (run_id, request_id)) and re.fullmatch(r'[0-9a-f]{40}',revision), 'identity')
-    require(0 < len(raw) <= CAP and kind in ('vrm', 'blend', 'metadata-diagnostic'), 'package size or kind')
+    require(0 < len(raw) <= CAP and kind in ('vrm', 'blend', 'metadata-diagnostic', 'clean-body-native'), 'package size or kind')
     digest = sha(raw)
     prefix, name = {
         'vrm': ('morwen-transfer-run-', 'Morwen-transfer.zip'),
         'blend': ('morwen-blender-run-', 'Morwen-blender.zip'),
         'metadata-diagnostic': ('morwen-metadata-diagnostic-run-', 'Morwen-metadata-diagnostic.zip'),
+        'clean-body-native': ('morwen-clean-body-native-run-', 'Morwen-clean-body-native.zip'),
     }[kind]
     tag = prefix + run_id
     repo = api(token,'GET',BASE)

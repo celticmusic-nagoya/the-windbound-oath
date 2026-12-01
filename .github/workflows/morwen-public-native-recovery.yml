@@ -86,9 +86,9 @@ jobs:
           bash -n tools/production_qa/morwen_w172_views.sh
           python3 -m py_compile tools/production_qa/morwen_public_recovery_reset08.py
           python3 tools/production_qa/morwen_public_recovery_reset08.py --selftest
-  clean-start-qualification:
-    # Disposable standard-document operation qualification only.
-    # No protected source, checkpoint, lease, secrets or artifact upload.
+  clean-body-authoring:
+    # Isolated new native authoring; existing protected environment authorizes private preservation.
+    # No old model input, no production lease, no public asset upload.
     if: >-
       github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
       github.event.repository.private == false &&
@@ -100,7 +100,8 @@ jobs:
       github.run_attempt == 1
     needs: test
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 45
+    environment: two-private-preservation
     permissions:
       contents: read
     steps:
@@ -132,6 +133,12 @@ jobs:
           mkdir -m 700 "$RUNNER_TEMP/morwen-clean-qualification"
           mkdir -p "$HOME/Documents"
           echo CLEAN_QUALIFICATION_CONTROLS_PASS
+      - name: Verify existing authorized private preservation destination before authoring
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+          CANDIDATE_REVISION: ${{ github.event.pull_request.head.sha }}
+        run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preflight
       - name: Install exact previously qualified signed VRoid
         shell: bash
         run: |
@@ -181,34 +188,31 @@ jobs:
             exit 1
           fi
           echo CLEAN_QUALIFICATION_NATIVE_SAVE_REOPEN_PASS
-      - name: Validate fresh native bytes and evidence locally (no upload)
+      - name: Actual first body morphology edit, save, reopen and four views
         shell: bash
-        env:
-          QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
-          PYTHONPATH: ${{ github.workspace }}/tools/production_qa
         run: |
           set -euo pipefail
           umask 077
+          swiftc tools/production_qa/morwen_public_recovery_clean_body_row.swift -o "$RUNNER_TEMP/clean-body-row"
+          bash -n tools/production_qa/morwen_public_recovery_clean_body.sh
           cd "$RUNNER_TEMP/morwen-clean-qualification"
-          python3 - <<'PY'
-          import io, os, zipfile
-          from pathlib import Path
-          import morwen_public_recovery_clean_package as pack
-          root = Path.cwd()
-          doc = Path.home() / 'Documents/model.vroid'
-          try:
-              raw = pack.pack(root, doc, os.environ['GITHUB_RUN_ID'], os.environ['QUALIFICATION_REVISION'])
-              if raw != pack.pack(root, doc, os.environ['GITHUB_RUN_ID'], os.environ['QUALIFICATION_REVISION']):
-                  raise ValueError('non-deterministic')
-              with zipfile.ZipFile(io.BytesIO(raw)) as z:
-                  if len(z.namelist()) != 25 or z.testzip() is not None:
-                      raise ValueError('archive')
-          except Exception:
-              print('CLEAN_QUALIFICATION_LOCAL_PACKAGE_BLOCKED')
-              raise SystemExit(1) from None
-          print('CLEAN_QUALIFICATION_LOCAL_PACKAGE_PASS')
-          print('STANDARD_DOCUMENT_ONLY_NOT_ADOPTED_NOT_PRESERVED')
-          PY
+          if ! bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_public_recovery_clean_body.sh" > body.log 2>&1; then
+            if test -f evidence/body-stage.txt; then
+              stage="$(cat evidence/body-stage.txt)"
+              case "$stage" in
+                BODY_HEAD_SIZE_LOCATE|BODY_HEAD_SIZE_EDIT|BODY_SAVE|BODY_REOPEN|CAPTURE_body-*) printf 'BODY_STOP_STAGE %s\n' "$stage" ;;
+              esac
+            fi
+            echo CLEAN_BODY_NATIVE_EDIT_BLOCKED
+            exit 1
+          fi
+          echo CLEAN_BODY_FIRST_NATIVE_MORPH_SAVED_REOPENED
+      - name: Preserve actual new edited native in existing protected private repository
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+          CANDIDATE_REVISION: ${{ github.event.pull_request.head.sha }}
+        run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preserve
   recover:
     if: github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor_id == '315379131' && github.run_attempt == 1 && vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true'
     runs-on: ubuntu-24.04
