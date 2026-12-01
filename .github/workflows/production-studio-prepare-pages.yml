@@ -1,7 +1,7 @@
 name: Production Studio prepare Pages files
 on:
   push:
-    branches: [feature/two-production-studio-sync-02]
+    branches: [feature/two-production-studio-sync-02, studio/music-playlist-20261201]
     paths: ['.github/workflows/production-studio-prepare-pages.yml']
 permissions:
   contents: write
@@ -48,3 +48,47 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Stage verified Studio Pages distribution on existing PR'
           git push origin HEAD:refs/heads/feature/two-production-studio-sync-02
+
+  import_review_ogg:
+    if: github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.ref == 'refs/heads/studio/music-playlist-20261201'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Preserve exactly two director-authorized review Oggs on owner branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,io,os,pathlib,subprocess,zipfile
+          rows=[
+            ('rilde-a01.ogg',15260444465,412600,'6c2125a6cdc89c73f249786f6e83aea3d6da26fdab716185fc59bd1129476e62',408435,'00ffc1e7c44bb5b44549a1464f170965985a082229820cca3eefc483ef8f3136'),
+            ('rilde-a02.ogg',15261507321,360993,'98037f0f425e478fbaba510da1e044ef685e4a593dabb60b7432323bb1043288',356433,'41769209ea7e6fd679c6c117de0834fc09d397c3cc991ec6bceb4cbc1e62bf52')]
+          root=pathlib.Path('tools/production-studio/music-preview')
+          root.mkdir(exist_ok=True)
+          verified=[]
+          for name,artifact,n,digest,size,sha in rows:
+              target=root/name
+              if target.exists():
+                  data=target.read_bytes()
+              else:
+                  raw=subprocess.check_output(['gh','api',f'repos/{os.environ["GITHUB_REPOSITORY"]}/actions/artifacts/{artifact}/zip'])
+                  assert len(raw)==n and hashlib.sha256(raw).hexdigest()==digest
+                  with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                      assert z.testzip() is None and z.namelist().count('delivery.ogg')==1
+                      data=z.read('delivery.ogg')
+              assert data[:4]==b'OggS' and len(data)==size and hashlib.sha256(data).hexdigest()==sha
+              verified.append((target,data))
+          for target,data in verified:
+              target.write_bytes(data)
+              print(target.name,len(data),hashlib.sha256(data).hexdigest())
+          PY
+          git add -- tools/production-studio/music-preview/rilde-a01.ogg tools/production-studio/music-preview/rilde-a02.ogg
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Preserve two director-authorized Rilde Ogg review renditions'
+          git push origin HEAD:refs/heads/studio/music-playlist-20261201

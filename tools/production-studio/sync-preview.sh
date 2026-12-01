@@ -56,8 +56,18 @@ for x in selection:
     x['created_at']=meta['created_at']
     target=Path(os.environ['RUNNER_TEMP'])/'studio-zips'/f'{a}.zip'
     if not target.exists():
-        with target.open('wb') as out:
-            subprocess.run(['gh','api',f'repos/{repo}/actions/artifacts/{a}/zip'],stdout=out,check=True)
+        import re, time
+        for attempt in range(3):
+            with target.open('wb') as out:
+                result=subprocess.run(['gh','api',f'repos/{repo}/actions/artifacts/{a}/zip'],stdout=out,stderr=subprocess.PIPE)
+            if result.returncode==0:
+                break
+            target.unlink(missing_ok=True)
+            err=result.stderr.decode('utf-8',errors='replace')
+            if attempt==2 or not re.search(r'HTTP (502|503|504)\b',err):
+                raise RuntimeError(f'artifact {a} download failed: '+err[:300])
+            print(f'Artifact {a}: transient server failure; bounded retry {attempt+1}',flush=True)
+            time.sleep(2*(attempt+1))
     import hashlib
     digest=meta.get('digest','')
     expected=x.get('artifact_digest')

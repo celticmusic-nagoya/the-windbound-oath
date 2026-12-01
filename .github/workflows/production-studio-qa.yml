@@ -75,6 +75,8 @@ jobs:
           print('PASS: exact review archives and Ogg hashes')
           PY
           echo "TWO_MUSIC_TEST_DIR=$TWO_MUSIC_TEST_DIR" >> "$GITHUB_ENV"
+      - name: Install Opus test-fixture encoder
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Verify local audio comparison and playback
         run: node audio-compare-smoke.mjs
       - name: Verify live WIP and mobile touch navigation

@@ -30,6 +30,14 @@ try{
   AudioContext.prototype.createGain=function(){const node=original.call(this);window.__audioTestGains.push(node);return node;};
  });
  await page.goto(host+'/index.html');
+ for(const width of [390,1280]){
+  await page.setViewportSize({width,height:844});
+  const nav=page.locator('.studio-nav');
+  assert.equal(await nav.evaluate(n=>getComputedStyle(n).position),'fixed');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const b=await nav.boundingBox();assert.ok(width===390?b.y>600:b.x===0&&b.width===240);
+ }
+ await page.setViewportSize({width:390,height:844});
  const a=fixture(16000),b=fixture(8000);
  const receipt={schema:'two.audio.candidate.v1',candidate_only:true,preset:'warm',backend:'synthetic fixture',source_sha256:a.sha,output_sha256:b.sha,before:a.m,after:b.m};
  const put=(id,name,buffer,mimeType)=>page.locator('#'+id).setInputFiles({name,mimeType,buffer});
