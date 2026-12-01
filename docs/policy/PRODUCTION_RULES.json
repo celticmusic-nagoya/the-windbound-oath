@@ -762,7 +762,34 @@
     "external_agent_without_live_main": "REFRESHED_PINNED_HANDOFF_REQUIRED_NO_LIVE_SYNC_CLAIM",
     "check_code_weights_dependencies_output_rights_regions_privacy_free_runtime": true,
     "retain_existing_gates": true,
-    "runtime_enforcement": "POLICY_ONLY_NOT_VERIFIED"
+    "runtime_enforcement": "POLICY_ONLY_NOT_VERIFIED",
+    "morwen_clean_start": {
+      "decision_id": "TWO-MORWEN-CLEAN-START-20261201",
+      "approved": "2026-12-01",
+      "scope": "Morwen_new_production_all_agents",
+      "source": "https://github.com/celticmusic-nagoya/the-windbound-oath/pull/427#issuecomment-7302047266",
+      "new_native_document_required": true,
+      "old_failed_character_assets_as_production_inputs": false,
+      "old_failed_model_measurements_as_production_targets": false,
+      "allowed_reuse": [
+        "qualified_execution_environment",
+        "qualified_operation_and_save_reopen_procedures",
+        "existing_validation_and_preservation_routes",
+        "fresh_VRoid_standard_body_rig_and_empty_custom_features"
+      ],
+      "reference_authority": [
+        "official_Layer0",
+        "official_clothed_reference",
+        "canon",
+        "adopted_2D_design"
+      ],
+      "supplementary_reference": "Gemini_private_visual_only",
+      "old_assets": "PRESERVE_PRIVATE_FAILURE_AND_RECOVERY_EVIDENCE_ONLY",
+      "supersedes": "Morwen_verified_non_hair_baseline_reuse_and_failed_candidate_derivation",
+      "retain_existing_gates": true,
+      "physical_writer_transfer": "HANDOFF_PENDING",
+      "runtime_enforcement": "POLICY_ONLY_NOT_VERIFIED"
+    }
   },
   "production_flow_simplification": {
     "decision_id": "TWO-FAST-PRODUCTION-20261201",
