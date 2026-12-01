@@ -1,0 +1,178 @@
+"""Detached clean body package. Existing private Release transport only.
+
+No production lease, canonical pointer, prior native input, public artifact or
+privilege change. The existing protected environment must authorize the job.
+"""
+import hashlib,io,json,os,re,sys,zipfile
+from pathlib import Path
+import morwen_public_recovery_clean_package as native
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'private-preservation'))
+from release_transport import request, TransportError
+
+REPO='celticmusic-nagoya/the-windbound-oath'
+DEST=REPO+'-handoff'
+BASE='https://api.github.com/repos/'+DEST
+ACTIVATION='[MORWEN-CLEAN-BODY-C20]'
+def need(ok):
+    if not ok: raise ValueError('blocked')
+
+def gate():
+    e=os.environ
+    need(e.get('GITHUB_REPOSITORY')==REPO and e.get('GITHUB_EVENT_NAME')=='push'
+         and e.get('GITHUB_REF')=='refs/heads/main' and e.get('GITHUB_ACTOR_ID')=='315379131'
+         and e.get('GITHUB_RUN_ATTEMPT')=='1' and e.get('MORWEN_PRIVATE_TRANSFER_APPROVED')=='true'
+         and bool(e.get('DEST_TOKEN')) and e.get('RUNNER_ENVIRONMENT')=='github-hosted')
+    event=json.loads(Path(e['GITHUB_EVENT_PATH']).read_text())
+    # Same trusted main-push admission path previously used by protected recovery.
+    # Never accept PR code, force-push, branch creation/deletion or stale revision.
+    rev=e.get('CANDIDATE_REVISION','')
+    before=event.get('before','')
+    need(event['repository']['private'] is False
+         and event['repository']['full_name']==REPO
+         and event.get('ref')=='refs/heads/main'
+         and event.get('deleted') is False and event.get('created') is False
+         and event.get('forced') is False
+         and re.fullmatch('[0-9a-f]{40}',rev) and rev!='0'*40
+         and re.fullmatch('[0-9a-f]{40}',before) and before!='0'*40 and before!=rev
+         and event.get('after')==rev==e.get('GITHUB_SHA')
+         and event['head_commit']['id']==rev
+         and event['head_commit']['message'].startswith(ACTIVATION)
+         and re.fullmatch('[1-9][0-9]{0,19}',e['GITHUB_RUN_ID']))
+    repo=request(e['DEST_TOKEN'],'GET',BASE)
+    need(repo.get('full_name')==DEST and repo.get('private') is True and repo.get('id')==1420925740)
+    return e
+
+def pack(root):
+    ev=root/'evidence'
+    need(root.is_dir() and not root.is_symlink() and root.stat().st_mode&0o077==0)
+    need((ev/'body-stage.txt').read_text().strip()=='BODY_FIRST_MORPH_SAVED_REOPENED')
+    a=native.read_regular(ev/'standard-before-body.vroid',native.MODEL_CAP)
+    b=native.read_regular(ev/'body-candidate.vroid',native.MODEL_CAP)
+    need(a==native.read_regular(ev/'model.vroid',native.MODEL_CAP) and a!=b)
+    need(b==native.read_regular(Path.home()/'Documents/model.vroid',native.MODEL_CAP))
+    ma,mb=native.native_members(a),native.native_members(b)
+    need(ma['v1model/data.bin']!=mb['v1model/data.bin'])
+    morph=native.unique_json(native.read_regular(ev/'body-morph.json',16384))
+    need(morph['status']=='FIRST_NATIVE_MORPH_SAVED_REOPENED_NOT_ADOPTED' and morph['control']=='Head Size'
+         and morph['after']>morph['before'] and abs(morph['reopened']-morph['after'])<=.001)
+    out={'Morwen-clean-body-first-morph.vroid':b,'fresh-standard-before-morph.vroid':a}
+    for n in ('body-before','body-head-after','body-saved','body-reopened','body-reopened-panel',
+              'body-view-front','body-view-left','body-view-right','body-view-back'):
+        raw=native.read_regular(ev/(n+'.png'),native.PNG_CAP);native.png_evidence(raw)
+        out[n+'.png']=raw
+    out['receipt.json']=json.dumps(dict(status='FIRST_NATIVE_MORPH_SAVED_REOPENED_NOT_ADOPTED',
+        candidate_sha256=native.sha(b),fresh_standard_sha256=native.sha(a),native_members=mb,
+        source_native=None,source_design='Official Layer0; 6.25 heads target; no calibrated fit yet',
+        morph=morph,run_id=os.environ['GITHUB_RUN_ID'],revision=os.environ['CANDIDATE_REVISION'],
+        formal_adoption=False,independent_art_qa='NOT_RUN',head_ratio='NOT_MEASURED',
+        limitations=['One bounded native Head Size sensitivity edit, not a finished Layer0 body.',
+                     'Other body and face controls, hair, apparel and D4 remain pending.',
+                     'Views are editor captures, not calibrated orthographic renders.']),sort_keys=True).encode()
+    out['SHA256SUMS.json']=json.dumps({n:native.sha(x) for n,x in out.items()},sort_keys=True).encode()
+    need(sum(map(len,out.values()))<=native.CAP-65536)
+    buf=io.BytesIO()
+    with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_STORED) as z:
+        for n in sorted(out):
+            i=zipfile.ZipInfo(n);i.external_attr=0o100600<<16;z.writestr(i,out[n])
+    raw=buf.getvalue()
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        need(z.testzip() is None and set(z.namelist())==set(out) and all(z.read(n)==v for n,v in out.items()))
+    return raw
+
+def publish_clean_body(raw, token, run_id, revision, request_id, api, *, stage='morph'):
+    """Fixed clean-body scope using the existing release_transport.request protocol.
+    Keep the reviewed legacy transfer_private_release.py and its pin unchanged.
+    Caller must first validate pack() and pass the reviewed main admission gate.
+    """
+    need(bool(token) and all(re.fullmatch(r'[1-9][0-9]{0,19}', v) for v in (run_id, request_id))
+         and re.fullmatch(r'[0-9a-f]{40}', revision) and 0<len(raw)<=native.CAP)
+    digest=native.sha(raw)
+    need(stage in ('standard','morph'))
+    prefix,name={
+        'standard':('morwen-clean-standard-native-run-', 'Morwen-clean-standard-native.zip'),
+        'morph':('morwen-clean-body-native-run-', 'Morwen-clean-body-native.zip'),
+    }[stage]
+    tag=prefix+run_id
+    def private():
+        repo=api(token,'GET',BASE)
+        need(repo.get('full_name')==DEST and repo.get('private') is True and repo.get('id')==1420925740)
+    private()
+    ref=api(token,'GET',BASE+'/git/ref/heads/main')
+    target=ref.get('object',{}).get('sha','')
+    need(ref.get('ref')=='refs/heads/main' and ref.get('object',{}).get('type')=='commit'
+         and re.fullmatch(r'[0-9a-f]{40}',target))
+    for page in range(1,21):
+        rows=api(token,'GET',BASE+f'/releases?per_page=100&page={page}')
+        need(isinstance(rows,list) and len(rows)<=100 and not any(row.get('tag_name')==tag for row in rows))
+        if len(rows)<100: break
+    else: raise ValueError('release inventory incomplete')
+    for endpoint in ('/releases/tags/'+tag,'/git/ref/tags/'+tag):
+        try: api(token,'GET',BASE+endpoint)
+        except TransportError as exc: need(exc.status==404)
+        else: raise ValueError('destination already exists')
+    notes=f'Private detached clean {stage} candidate, NOT_ADOPTED. Run {run_id}; request {request_id}; revision {revision}; ZIP SHA256 {digest}.'
+    payload=dict(tag_name=tag,target_commitish=target,name=tag,body=notes,draft=True,prerelease=True,make_latest='false')
+    private()
+    rel=api(token,'POST',BASE+'/releases',json.dumps(payload).encode())
+    rid=rel.get('id')
+    need(type(rid) is int and rid>0 and rel.get('tag_name')==tag and rel.get('draft') is True)
+    private()
+    asset=api(token,'POST','https://uploads.github.com/repos/'+DEST+f'/releases/{rid}/assets?name={name}',raw,'application/zip')
+    aid=asset.get('id')
+    need(type(aid) is int and aid>0 and asset.get('name')==name and asset.get('state')=='uploaded'
+         and asset.get('size')==len(raw) and asset.get('digest')=='sha256:'+digest)
+    url=BASE+f'/releases/assets/{aid}'
+    need(api(token,'GET',url,binary=True,limit=len(raw))==raw)
+    private()
+    rel=api(token,'PATCH',BASE+f'/releases/{rid}',json.dumps(dict(draft=False,prerelease=True,make_latest='false')).encode())
+    need(rel.get('id')==rid and rel.get('tag_name')==tag and rel.get('draft') is False and rel.get('prerelease') is True)
+    private()
+    need(api(token,'GET',url,binary=True,limit=len(raw))==raw)
+    return dict(scope='PRIVATE_CANDIDATE_READBACK_VERIFIED',release_id=rid,asset_id=aid,
+                sha256=digest,bytes=len(raw),run_id=run_id,request_id=request_id,adoption='NOT_ADOPTED')
+
+def main():
+    e=gate()
+    if sys.argv[1:] == ['preflight']:
+        print('CLEAN_BODY_PRIVATE_DESTINATION_AUTHORIZED');return
+    root=Path(e['RUNNER_TEMP'])/'morwen-clean-qualification'
+    need(root.is_dir() and not root.is_symlink() and root.stat().st_mode&0o077==0)
+    if sys.argv[1:]==['preserve-standard']:
+        # This already-qualified pack() verifies the source-free save/reopen.
+        # Persist it before attempting any new, unqualified morphology edit.
+        def package():
+            return native.pack(root,Path.home()/'Documents/model.vroid',
+                               e['GITHUB_RUN_ID'],e['CANDIDATE_REVISION'])
+        stage='standard'
+    else:
+        need(sys.argv[1:]==['preserve'])
+        # The standard checkpoint must already have been remotely read back.
+        marker=native.unique_json(native.read_regular(root/'standard-private-receipt.json',16384))
+        need(marker.get('scope')=='PRIVATE_CANDIDATE_READBACK_VERIFIED'
+             and marker.get('run_id')==e['GITHUB_RUN_ID']
+             and marker.get('revision')==e['CANDIDATE_REVISION']
+             and marker.get('stage')=='standard'
+             and marker.get('native_sha256')==native.sha(native.read_regular(root/'evidence/model.vroid',native.MODEL_CAP)))
+        def package():
+            return pack(root)
+        stage='morph'
+    raw=package()
+    need(raw==package())
+    result=publish_clean_body(raw,e['DEST_TOKEN'],e['GITHUB_RUN_ID'],
+                              e['CANDIDATE_REVISION'],'7307351529',request,stage=stage)
+    need(result['scope']=='PRIVATE_CANDIDATE_READBACK_VERIFIED')
+    if stage=='standard':
+        result.update(stage=stage,revision=e['CANDIDATE_REVISION'],
+                      native_sha256=native.sha(native.read_regular(root/'evidence/model.vroid',native.MODEL_CAP)))
+        with (root/'standard-private-receipt.json').open('x',encoding='utf-8') as f:
+            json.dump(result,f,sort_keys=True)
+        print('CLEAN_STANDARD_PRIVATE_READBACK_VERIFIED')
+    else:
+        print('CLEAN_BODY_PRIVATE_READBACK_VERIFIED')
+
+if __name__=='__main__':
+    try:main()
+    except Exception:
+        print('CLEAN_BODY_PRIVATE_PRESERVATION_BLOCKED')
+        raise SystemExit(1) from None

@@ -75,4 +75,20 @@ class Test(unittest.TestCase):
             with self.assertRaises(m.ActiveSnapshotBlocked):m.check_active(lambda *a:{'total_count':1,'workflow_runs':[{'id':1}]},'x','y','1')
         self.assertEqual(m.STAGE,'PRIVATE_ACTIVE_ROW_INCOMPLETE')
 from test_morwen_public_recovery_verified_trial import SuccessorTrialTests
+class CleanStartTests(unittest.TestCase):
+    def test_clean_start_operation(self):
+        # Existing CI invokes this file. Exercise the new operation, not just old recovery.
+        from pathlib import Path
+        import subprocess, sys
+        script = Path(__file__).with_name('morwen_public_recovery_clean_start.sh')
+        test = script.with_name('test_morwen_public_recovery_clean_start.py')
+        # This regression also runs on the existing macOS recovery preflight;
+        # use a Linux-only harness as stated in the candidate test.
+        if sys.platform != 'linux':
+            self.skipTest('Linux mocked GUI harness')
+        subprocess.run(['bash', '-n', str(script)], check=True, timeout=15)
+        subprocess.run([sys.executable, str(test)], check=True, timeout=150)
+
+from test_morwen_public_recovery_clean_package import CleanPackageTests
+
 if __name__=='__main__':unittest.main()
