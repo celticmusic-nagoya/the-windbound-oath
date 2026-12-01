@@ -125,8 +125,8 @@ jobs:
           test "$(git -C qualified-vroid rev-parse HEAD)" = 3757fdd6ee6b41e4bc0aba12705ef1d431fea6fb
           test "$(git -C qualified-vroid hash-object tools/production_qa/macos_gui.swift)" = 025f55ba45c67369f52d99f32be5b7b679b29f7c
           test "$(git hash-object tools/production_qa/morwen_public_recovery_startup.sh)" = abdb65aeebc9ade3bbebaba7dabb5599d7d1d55c
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_start.sh)" = 319585efa325668658e919dc38b8865830dc04d1
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_package.py)" = 7e6c633d1ce605a50cf606778184867f8e560f92
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_start.sh)" = a152fb24e94e470398bd27ad8ea907f277ecd9ad
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_package.py)" = eb9a063442717d52b73139442e96d79f7da2752e
           bash -n tools/production_qa/morwen_public_recovery_clean_start.sh
           swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"
           mkdir -m 700 "$RUNNER_TEMP/morwen-clean-qualification"
@@ -167,9 +167,15 @@ jobs:
             if test -f evidence/qualification-stage.txt; then
               stage="$(cat evidence/qualification-stage.txt)"
               case "$stage" in
-                STARTUP_PREFIX|INPUT_ACCESS|DISPLAY_SIZE|FOCUS_clean-*|CAPTURE_clean-*|OCR_clean-*|CHECK_clean-*)
-                  if [[ "$stage" =~ ^[A-Z_]+[a-z0-9-]*$ ]]; then printf 'STOP_STAGE %s\n' "$stage"; fi ;;
+                STARTUP_PREFIX|INPUT_ACCESS|DISPLAY_SIZE|HOME_READY_ANCHOR|HOME_REOPEN_ANCHOR|HOME_New|HOME_Open|FOCUS_clean-*|CAPTURE_clean-*|OCR_clean-*|CHECK_clean-*)
+                  if [[ "$stage" =~ ^[A-Za-z_]+[a-z0-9-]*$ ]]; then printf 'STOP_STAGE %s\n' "$stage"; fi ;;
               esac
+            fi
+            # Report only fixed UI label presence, never raw OCR strings.
+            if test -f evidence/clean-home-ready.txt; then
+              for label in 'Sample Models' 'Recently Edited' 'New' 'Open' 'Welcome to VRoid Studio' 'Get Started' 'Agree' 'Cancel'; do
+                if grep -Fq "$label" evidence/clean-home-ready.txt; then printf 'HOME_LABEL_PRESENT %s\n' "$label"; fi
+              done
             fi
             echo CLEAN_QUALIFICATION_GUI_BLOCKED
             exit 1
