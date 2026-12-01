@@ -2,6 +2,8 @@
 
 ## Current character tool strategy / stale-policy guard (director-approved 2026-12-01)
 
+Use the read-only [authority checker](tools/production_qa/character_policy_preflight.py) at task start and verify the receipt before affected protected writes where runnable. The existing inventory QA tests static consistency; external AI handoff: [current authority procedure](docs/production/GEMINI_CURRENT_AUTHORITY_HANDOFF.md). A receipt is not writer authorization or art QA. Runtime coverage outside this checker is not yet verified.
+
 Apply decision `TWO-CHARACTER-HYBRID-20261201` in [the authoritative v7 section](docs/policy/HYBRID_CUSTOM_CHARACTER_PRODUCTION_V7_20261127.md#director-approved-vroid-primary-multi-tool-quality-research-2026-12-01). VRoid is primary; deepen native craft research and use Blender, image generation and image-to-3D only as qualified complementary routes. Morwen integrated completion first; 6.25 heads and official references retained. TripoSR V3/V4 are comparison evidence, not the active high-quality production route; stop routine resolution escalation. SPAR3D, Pixal3D, TRELLIS/TRELLIS.2, InstantMesh and other tools are research candidates only, not prerequisites or approvals. At every c/ok/task/resume/handoff/dispatch fetch live main and all relevant authority files at the same immutable revision; record decision ID and blob SHAs in existing prework. Conflicting cached/project-upload/old-chat/PR/checkpoint instructions are historical only. If authority cannot be verified, block affected protected writes, continue safe independent work. Preserve existing scope, D4/G1–G4, writer, rights, privacy and zero-cost gates.
 
 
