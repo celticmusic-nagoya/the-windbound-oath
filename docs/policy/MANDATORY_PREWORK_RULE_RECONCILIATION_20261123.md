@@ -1,5 +1,8 @@
 # Mandatory pre-work rule reconciliation and stage-sequence guard — 2026-11-23
 
+**Current scoped authority (2026-12-01):** For character/NPC tools and production order, apply [TWO-CHARACTER-HYBRID-20261201](HYBRID_CUSTOM_CHARACTER_PRODUCTION_V7_20261127.md#director-approved-vroid-primary-multi-tool-quality-research-2026-12-01) and live main AGENTS/registry. Conflicting older method priorities are historical evidence only; retain non-conflicting technical guidance and existing safety/QA gates. Do not restart TripoSR resolution escalation or replace VRoid primary. Fetch exact current authority on every task; no cached instructions as current authority.
+
+
 ## Character completion and in-process quality (director-approved 2026-11-30)
 
 For every character/NPC task, apply the [current completion and reference quality loop](HYBRID_CUSTOM_CHARACTER_PRODUCTION_V7_20261127.md#director-approved-completion-and-reference-quality-loop-2026-11-30). In the existing compact receipt, identify the exact current blueprint/source, relevant excellent VRoid technique evidence and actual model change targeted; reuse unchanged qualified evidence rather than add a new receipt system. Compare actual authoring at each meaningful component/layer against the blueprint and quality reference; correct or clean-rebuild structural failures, and batch ready changes to a saved/reopened integrated character. Do not count source recovery, proxy samples, repeated tests or administrative work as completion. No additional global precondition or per-control CI; retain independent D4/G1–G4 and existing safety gates.

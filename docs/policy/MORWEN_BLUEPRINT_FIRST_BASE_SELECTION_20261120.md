@@ -1,5 +1,8 @@
 # Morwen 3D — director-approved blueprint-first and fair base evaluation (2026-11-20)
 
+**Current scoped authority (2026-12-01):** For character/NPC tools and production order, apply [TWO-CHARACTER-HYBRID-20261201](HYBRID_CUSTOM_CHARACTER_PRODUCTION_V7_20261127.md#director-approved-vroid-primary-multi-tool-quality-research-2026-12-01) and live main AGENTS/registry. Conflicting older method priorities are historical evidence only; retain non-conflicting technical guidance and existing safety/QA gates. Do not restart TripoSR resolution escalation or replace VRoid primary. Fetch exact current authority on every task; no cached instructions as current authority.
+
+
 **Status: DIRECTOR-APPROVED PRODUCTION METHOD / NOT an asset adoption.** Applies to ChatGPT, Codex, Claude, Gemini and any other AI or automation working on Morwen. Read with current main AGENTS.md, docs/production/SESSION_CONTINUITY_INDEX.md, official Layer 0 four-direction reference, and the private canonical repository. Later formal design approvals take precedence. No canon image or asset is replaced by this policy.
 
 ## Mandatory decision and correction

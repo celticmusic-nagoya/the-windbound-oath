@@ -1,5 +1,8 @@
 # TWO | High-end 3D technology re-assessment and production pipeline
 
+**Current scoped authority (2026-12-01):** For character/NPC tools and production order, apply [TWO-CHARACTER-HYBRID-20261201](HYBRID_CUSTOM_CHARACTER_PRODUCTION_V7_20261127.md#director-approved-vroid-primary-multi-tool-quality-research-2026-12-01) and live main AGENTS/registry. Conflicting older method priorities are historical evidence only; retain non-conflicting technical guidance and existing safety/QA gates. Do not restart TripoSR resolution escalation or replace VRoid primary. Fetch exact current authority on every task; no cached instructions as current authority.
+
+
 **Director-approved cross-asset production policy | 2026-11-20 | main-distributed guidance, not approval of individual models, tools or assets.** Applies to ChatGPT, Codex, Claude, Gemini, automation and future sessions. Read current main AGENTS.md, docs/production/SESSION_CONTINUITY_INDEX.md, current private canon and asset-specific approved references first. Supersedes *categorical technology rejection based solely on a prior failed candidate*; does not undo valid evidence of an individual failed result or waive security, cost, licensing, G1–G4 or merge gates.
 
 ## A. Failure attribution / re-evaluation (MANDATORY)
