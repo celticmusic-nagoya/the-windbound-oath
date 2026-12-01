@@ -5,7 +5,8 @@
 set -euo pipefail
 umask 077
 : "${RUNNER_TEMP:?}" "${GITHUB_WORKSPACE:?}" "${HOME:?}"
-test "${GITHUB_ACTIONS:-}" = true && test "${RUNNER_OS:-}" = macOS
+test "${GITHUB_ACTIONS:-}" = true
+test "${RUNNER_OS:-}" = macOS
 test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
 case "$(pwd -P)" in "$RUNNER_TEMP"/morwen-clean-*) ;; *) exit 1 ;; esac
 app="$RUNNER_TEMP/VRoidStudio.app"
@@ -16,10 +17,13 @@ startup="$GITHUB_WORKSPACE/tools/production_qa/morwen_public_recovery_startup.sh
 # The immutable prefix is the established install/launch/home-control procedure;
 # exclude EVERYTHING from its old-source boundary onward.
 test "$(git hash-object "$startup")" = abdb65aeebc9ade3bbebaba7dabb5599d7d1d55c
-test -x "$gui" && test -d "$app" && test -d "$docs"
+test -x "$gui"
+test -d "$app"
+test -d "$docs"
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = 2.16.0
 codesign --verify --deep --strict "$app"
-test ! -e evidence && test ! -L evidence
+test ! -e evidence
+test ! -L evidence
 mkdir evidence
 no_legacy_files() {
   local found
@@ -28,7 +32,8 @@ no_legacy_files() {
 }
 no_legacy_files
 prefix="$RUNNER_TEMP/morwen-clean-home.sh"
-test ! -e "$prefix" && test ! -L "$prefix"
+test ! -e "$prefix"
+test ! -L "$prefix"
 test "$(grep -Fc '# Preserve immutable input before attempting any GUI action.' "$startup")" = 1
 sed '/^# Preserve immutable input before attempting any GUI action\.$/,$d' "$startup" > "$prefix"
 bash -n "$prefix"
@@ -83,10 +88,12 @@ label clean-save-dialog model
 label clean-save-dialog Documents
 contains clean-save-dialog 'Save As:'
 label clean-save-dialog Save
-test ! -e "$source_file" && test ! -L "$source_file"
+test ! -e "$source_file"
+test ! -L "$source_file"
 click clean-save-dialog Save 'Save As:'
 sleep 15
-test -s "$source_file" && test ! -L "$source_file"
+test -s "$source_file"
+test ! -L "$source_file"
 # Snapshot exactly the new GUI output; no overwrite, no inferred native structure.
 python3 - "$source_file" <<'PY'
 import hashlib,json,pathlib,shutil,sys,zipfile
