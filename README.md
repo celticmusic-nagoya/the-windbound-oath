@@ -1,19 +1,10 @@
-# TWO — Gemini import (read-only reference snapshot)
+# TWO — Gemini reference import only (never merge)
 
-Source main commit: 52a749a116f587b337fd9cb5fe8c82719160b0d8
+Source main at packaging: 39001278fcd5803fbc0aa78c023a3360740cc3f1
+Decision at packaging: TWO-CHARACTER-HYBRID-20261201
 
-This is a deliberately small, import-only branch, not a production branch. NEVER merge this snapshot into main or use it as a base for production edits. No workflow, executable job, credential, private canon, image, model, or native original is added. The original repository and owner PR #427 remain authoritative. The snapshot is not a live sync. At every task start retrieve current main AGENTS.md and current continuity/policies through authorized public browsing when possible; otherwise report LIVE_SYNC_BLOCKED and ask for a fresh snapshot. Do not treat this snapshot as proof of latest main. No writes, workflow dispatch, formal adoption or owner/lease changes are authorized by this branch. Gemini's bounded task is independent design/mesh candidate generation using director-supplied reference data. Preserve measured/inferred distinction and D0–D4/G1–G4. Import this branch URL in Gemini, not the default branch.
+このブランチは静的な受渡し専用。mainへマージしない。ここにある規約は上記コミットの写しであり、将来も最新であることを保証しない。毎回の c/ok/新規作業の前に `python tools/production_qa/character_policy_preflight.py --export-dir TWO_MORWEN/00_CURRENT_AUTHORITY` を実行し、成功時のみ最新SHAのディレクトリ内の規約を読む。失敗時は LIVE_SYNC_BLOCKED として保護対象の書込みを行わず、安全な独立候補制作を継続する。前回のキャッシュや古いチャットに戻らない。
 
-Existing public source paths and exact Git blob SHA:
-- AGENTS.md 0fb617314dfdccee52a8049d50d314681a1cb1fc
-- docs/production/SESSION_CONTINUITY_INDEX.md 86589ae2a1d6ff1e345d0a463ea1f2707f0b3186
-- docs/policy/POLICY_REGISTRY.json a4fd889421f1ed59452570a5400170d18ad22fe9
-- docs/policy/PRODUCTION_RULES.json 3dd2cbe18f8ba3bf86c2de4f36827f66eb4bacde
-- docs/policy/HYBRID_CUSTOM_CHARACTER_PRODUCTION_V7_20261127.md 8fb796d06c8a8eeafc348df0c9f826a4717858b4
-- docs/policy/AUTONOMOUS_AUTHORITY_AND_SAFE_HANDOFF_V5_20261124.md 5b7bd787c1b4f3b53542462f41842d0a1cd76762
-- docs/policy/TWO_PRODUCTION_OS_V1.md 67cf34a384c7f4ee8429c4d4c3e20f9e29eb4b55
-- docs/policy/ACTIVE_PRODUCTION_DIRECTIVES_20261121.md 17173cdafb65938b3996cfd7a3c3d9e87bbbb150
-- docs/production/VERIFIED_VROID_BLENDER_EXECUTION_AND_RECOVERY_20261126.md f841691808acafc009280ec961c966c997d0dccc
-- tools/morwen_authored_sculpt/layer0_landmarks_v1.json 93eefba2426f33b5033d07ba7d7c751a99a12292
-- tools/morwen_authored_sculpt/precision_blueprint_v2.json ea55e2bcaf5cddc4af3b012e738d075a83ae66b1
-- docs/policy/MORWEN_BLUEPRINT_FIRST_BASE_SELECTION_20261120.md 5a885a390310f9d86e7bf1843a6abde9d2e56227
+Geminiは独立候補・美術技術支援のみ。VRoid主軸、Blender補完、生成AI・画像→3Dは研究候補。モルウェン全身完成優先、6.25頭身。TripoSR V3/V4は比較履歴。原本・リース・正式採用を変更しない。詳細は docs/production/GEMINI_CURRENT_AUTHORITY_HANDOFF.md。SESSION_STATE.md に現行規約の取得手順と検証結果を保存し、旧規約の指示部分は履歴扱いとする。外部AIの実行権限や同期成功をこのブランチだけで主張しない。
+
+All policy and design JSON blobs are exact public-main references; no protected originals, workflows, tokens, or native assets. Snapshot provenance: SNAPSHOT_SOURCE.json. Preserve the previous snapshot in Git history.

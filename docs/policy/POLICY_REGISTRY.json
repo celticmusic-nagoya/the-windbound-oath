@@ -228,7 +228,9 @@
     "evidence": "docs/production/VERIFIED_VROID_BLENDER_EXECUTION_AND_RECOVERY_20261126.md",
     "authority": "live_main_plus_latest_scoped_director_instruction",
     "reuse_successful_routes": true,
-    "status": "POLICY_ONLY_RUNTIME_ENFORCEMENT_NOT_VERIFIED"
+    "status": "POLICY_ONLY_RUNTIME_ENFORCEMENT_NOT_VERIFIED",
+    "character_decision_id": "TWO-CHARACTER-HYBRID-20261201",
+    "character_policy": "docs/policy/HYBRID_CUSTOM_CHARACTER_PRODUCTION_V7_20261127.md#director-approved-vroid-primary-multi-tool-quality-research-2026-12-01"
   },
   "public_first_production": {
     "approved": "2026-11-28",
@@ -349,5 +351,39 @@
     "server_side_ai_identity_enforcement": "NOT_VERIFIED",
     "no_new_controller": true,
     "existing_quality_rights_privacy_cost_gates_retained": true
+  },
+  "character_multi_tool_quality_research": {
+    "decision_id": "TWO-CHARACTER-HYBRID-20261201",
+    "approved": "2026-12-01",
+    "policy": "docs/policy/HYBRID_CUSTOM_CHARACTER_PRODUCTION_V7_20261127.md#director-approved-vroid-primary-multi-tool-quality-research-2026-12-01",
+    "scope": "all_TWO_character_NPC_agents_automations",
+    "primary": "VRoid_Studio",
+    "complementary": [
+      "Blender",
+      "image_generation_reference_and_texture_candidates",
+      "image_to_3D_isolated_comparison_and_supplementary_modules"
+    ],
+    "research_candidates": [
+      "SPAR3D",
+      "Pixal3D",
+      "TRELLIS",
+      "TRELLIS.2",
+      "InstantMesh"
+    ],
+    "research_candidates_are_not_approved_tools_or_prerequisites": true,
+    "tripoSR_v3_v4": "HISTORICAL_COMPARISON_G2_FAIL",
+    "routine_resolution_escalation": false,
+    "retest_requires_materially_different_hypothesis": true,
+    "first_integrated_character": "MORWEN",
+    "morwen_nominal_heads": 6.25,
+    "deep_native_and_module_specific_research": true,
+    "exact_revision_fetch_every_task_resume_handoff_dispatch": true,
+    "record_decision_id_main_sha_and_blob_shas_in_existing_receipt": true,
+    "conflicting_old_instructions": "HISTORICAL_ONLY",
+    "authority_unavailable": "BLOCK_AFFECTED_PROTECTED_WRITES_CONTINUE_SAFE_INDEPENDENT_WORK",
+    "external_agent_without_live_main": "REFRESHED_PINNED_HANDOFF_REQUIRED_NO_LIVE_SYNC_CLAIM",
+    "check_code_weights_dependencies_output_rights_regions_privacy_free_runtime": true,
+    "retain_existing_gates": true,
+    "runtime_enforcement": "POLICY_ONLY_NOT_VERIFIED"
   }
 }
