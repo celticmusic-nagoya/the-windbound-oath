@@ -54,6 +54,13 @@ jobs:
               assert all(hashlib.sha256(z.read(p)).hexdigest()==v['sha256'] for p,v in manifest.items())
           print(json.dumps({'files':len(manifest),'registered_views':sorted(v['registered_view'] for v in manifest.values() if v['registered_view']),'source_sha':'cb80a4c62e80ab4dec2cf545152d40687a05fef4'}))
           PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Reuse the qualified Blueprint Engine runtime
+        run: |
+          set -euo pipefail
+          python -I tools/blueprint_engine/ensure_runtime.py
       - name: Compile actual source-grounded wardrobe blueprint with integrated engines
         shell: bash
         run: |
