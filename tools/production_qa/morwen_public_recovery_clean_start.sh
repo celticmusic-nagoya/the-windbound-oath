@@ -68,6 +68,57 @@ capture() {
 label() { grep -Fxq "$2" "evidence/$1.txt"; }
 contains() { grep -Fq "$2" "evidence/$1.txt"; }
 click() { swift "$RUNNER_TEMP/vroid-click.swift" "evidence/$1.png" "$2" "$3" > "evidence/$1-action.txt"; }
+# Home-specific range locator. Vision can report a combined "New Open" row.
+# Never click the centre of that combined row; resolve the unique word box.
+cat > "$RUNNER_TEMP/vroid-clean-home-click.swift" <<'SWIFT'
+import Foundation
+import AppKit
+import CoreGraphics
+import Vision
+func reject() -> Never { exit(2) }
+guard CommandLine.arguments.count == 3,
+      ["New","Open"].contains(CommandLine.arguments[2]),
+      NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "net.pixiv.vroid.macosx",
+      CGPreflightPostEventAccess() else { reject() }
+let target = CommandLine.arguments[2]
+let r = VNRecognizeTextRequest()
+r.recognitionLevel = .accurate
+try VNImageRequestHandler(url:URL(fileURLWithPath:CommandLine.arguments[1])).perform([r])
+let obs = r.results ?? []
+let labels = obs.compactMap { $0.topCandidates(1).first?.string }
+guard labels.contains(where: { $0.contains("Sample Models") || $0.contains("Recently Edited") }),
+      !labels.contains(where: { $0.contains("Select a base to start with") || $0.contains("Welcome to VRoid Studio") || $0.contains("Save As:") || $0 == "Cancel" }) else { reject() }
+var boxes: [CGRect] = []
+for o in obs {
+    guard let candidate = o.topCandidates(1).first else { continue }
+    let text = candidate.string
+    let normalized = text.replacingOccurrences(of:"•",with:" ").split(whereSeparator:{$0.isWhitespace}).joined(separator:" ")
+    if text.trimmingCharacters(in:.whitespacesAndNewlines) == target {
+        boxes.append(o.boundingBox)
+    } else if [target, "New Open"].contains(normalized),
+              let range = text.range(of:target),
+              let box = try candidate.boundingBox(for:range) {
+        boxes.append(box.boundingBox)
+    }
+}
+guard boxes.count == 1, let box = boxes.first, !box.isEmpty,
+      box.minX >= 0, box.maxX <= 1, box.minY >= 0, box.maxY <= 1 else { reject() }
+let d = CGDisplayBounds(CGMainDisplayID())
+guard d.width == 1024, d.height == 768,
+      let s = CGEventSource(stateID:.combinedSessionState) else { reject() }
+let p = CGPoint(x:d.minX+box.midX*d.width,y:d.minY+(1-box.midY)*d.height)
+for t in [CGEventType.mouseMoved,.leftMouseDown,.leftMouseUp] {
+    guard let e = CGEvent(mouseEventSource:s,mouseType:t,mouseCursorPosition:p,mouseButton:.left) else { reject() }
+    e.setIntegerValueField(.mouseEventClickState,value:1)
+    e.post(tap:.cgSessionEventTap)
+    usleep(250000)
+}
+SWIFT
+home_click() {
+  stage "HOME_$2"
+  swift "$RUNNER_TEMP/vroid-clean-home-click.swift" "evidence/$1.png" "$2" > "evidence/$1-action.txt"
+}
+
 capture clean-home
 if contains clean-home 'Welcome to VRoid Studio'; then
   label clean-home Skip
@@ -78,10 +129,10 @@ else
   cp evidence/clean-home.png evidence/clean-home-ready.png
   cp evidence/clean-home.txt evidence/clean-home-ready.txt
 fi
-contains clean-home-ready 'Sample Models'
-label clean-home-ready New
+stage HOME_READY_ANCHOR
+if ! contains clean-home-ready 'Sample Models' && ! contains clean-home-ready 'Recently Edited'; then exit 1; fi
 no_legacy_files
-click clean-home-ready New 'Sample Models'
+home_click clean-home-ready New
 sleep 15
 capture clean-base-choice
 contains clean-base-choice 'Select a base to start with'
@@ -137,9 +188,9 @@ label clean-reopen-menu 'Back to model selection'
 "$gui" click-label evidence/clean-reopen-menu.png 'Back to model selection' 'Save As'
 sleep 6
 capture clean-reopen-home
+stage HOME_REOPEN_ANCHOR
 contains clean-reopen-home 'Recently Edited'
-label clean-reopen-home Open
-"$gui" click-label evidence/clean-reopen-home.png Open 'Recently Edited'
+home_click clean-reopen-home Open
 sleep 4
 capture clean-open-dialog
 contains clean-open-dialog Documents
