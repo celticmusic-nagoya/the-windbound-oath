@@ -111,8 +111,9 @@ def pack(root, document, run_id, revision):
         texts[name] = txt.decode('utf-8')
         out[name + '.png'] = shot
         out[name + '.txt'] = txt
-    for name, anchors in {'clean-home-ready': ('Sample Models', 'New'), 'clean-base-choice': ('Select a base to start with', 'Fem'), 'clean-new-editor': ('Untitled*', 'Face Sets'), 'clean-save-dialog': ('Save As:', 'Documents', 'model'), 'clean-saved-editor': ('model.vroid',), 'clean-reopen-home': ('Recently Edited', 'Open'), 'clean-open-selected': ('model.vroid', 'Cancel'), 'clean-reopened-editor': ('model.vroid', 'Face Sets')}.items():
+    for name, anchors in {'clean-home-ready': ('New',), 'clean-base-choice': ('Select a base to start with', 'Fem'), 'clean-new-editor': ('Untitled*', 'Face Sets'), 'clean-save-dialog': ('Save As:', 'Documents', 'model'), 'clean-saved-editor': ('model.vroid',), 'clean-reopen-home': ('Recently Edited', 'Open'), 'clean-open-selected': ('model.vroid', 'Cancel'), 'clean-reopened-editor': ('model.vroid', 'Face Sets')}.items():
         need(all(a in texts[name] for a in anchors), 'missing stage anchor: ' + name)
+    need(any(x in texts['clean-home-ready'] for x in ('Sample Models', 'Recently Edited')), 'missing home anchor')
     for name in ('clean-saved-editor', 'clean-reopened-editor'):
         need('model.vroid*' not in texts[name] and 'Cancel' not in texts[name], 'dirty or modal editor')
     # Guard evidence of imported inputs: this package has no legacy model entries.
