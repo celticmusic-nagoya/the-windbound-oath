@@ -23,6 +23,24 @@ try{
  await page.goto('http://127.0.0.1:8766/#all');
  await page.waitForFunction(n=>document.querySelector('#published-status').textContent.startsWith(n+' 件'),manifest.entries.length);
 
+ // Cross-domain entry point: full-width/case normalized AND search and exact SHA metadata.
+ const globalSearch=page.locator('#gallery-global-search');
+ await globalSearch.fill('風待ちの崖 '+manifest.entries.find(e=>e.category==='cliff'||e.run_id===44708204132).sha256.slice(0,16).toUpperCase());
+ await page.locator('.gallery-cross-search button').click();
+ const crossSearch=page.getByRole('searchbox',{name:'成果物検索'});
+ assert.match(await page.locator('#published-status').innerText(),/表示 [1-9][0-9]* 件/);
+ assert.ok(await page.locator('#published-gallery article:visible').count()>0);
+ await crossSearch.fill('不存在 QA-no-match-12345');
+ assert.equal(await page.locator('#published-gallery article:visible').count(),0);
+ await page.getByRole('button',{name:'絞り込み解除',exact:true}).click();
+ assert.equal(await page.locator('#published-gallery article:visible').count(),manifest.entries.length);
+ await page.getByRole('button',{name:'← カテゴリ一覧',exact:true}).click();
+ await globalSearch.fill('  ＱＡ-no-match-12345   ');
+ await globalSearch.press('Enter');
+ assert.equal(await page.locator('#published-gallery article:visible').count(),0);
+ await page.getByRole('button',{name:'← カテゴリ一覧',exact:true}).click();
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.locator('.gallery-cross-search').screenshot({path:'gallery-qa/cross-search-mobile.png'});
  // Automatic gallery refresh must preserve an active search and survive a failed fetch.
  await page.getByRole('button',{name:'全成果物・新着順',exact:true}).click();
  const liveSearch=page.getByRole('searchbox',{name:'成果物検索'});

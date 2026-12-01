@@ -150,6 +150,10 @@ async function loadPublishedGallery(automatic=false){
  };
  const assigned=valid.map(e=>({entry:e,...classify(e)}));
  const groups=new Map(categories.map(([id])=>[id,assigned.filter(x=>x.root===id).map(x=>x.entry)]));
+ const normalizeSearch=value=>String(value??"").normalize("NFKC").toLocaleLowerCase("ja");
+ const searchIndex=new Map(assigned.map(({entry:e,root,sub})=>[e,normalizeSearch([e.name,e.stage,e.asset_id,e.path,e.source_path,e.qa,e.adoption,e.preservation_status,e.head,e.sha256,e.run_id,e.artifact_id,e.created_at,root,sub,categories.find(([id])=>id===root)?.[1],(subcategories[root]||[]).find(([id])=>id===sub)?.[1]].join(" "))]));
+ const terms=value=>normalizeSearch(value).trim().split(/\s+/u).filter(Boolean);
+ const searchMatch=(e,value)=>terms(value).every(term=>searchIndex.get(e)?.includes(term));
  const worldDesign={plant:[["植生配置V09・設計データ","MOSS_FOREST_A2_ECOLOGY_RELAYOUT_DESIGN_V09.json"],["植生統合・試作レビュー","https://github.com/celticmusic-nagoya/the-windbound-oath/pull/357#issuecomment-7038851582"]],tree:[["樹木V55・素材来歴","MOSS_FOREST_HERO_TREE_SOURCE_RECEIPT_V55.json"],["樹木V56・スキャン適応・LOD検証","MOSS_FOREST_HERO_TREE_SCAN_ADAPTATION_RECEIPT_V56.json"]],forest:[["林縁・経路設計V02","MOSS_FOREST_TRAIL_DESIGN_V02.json"],["谷・接合部V12","MOSS_FOREST_A2_JUNCTION_TOPOLOGY_RECEIPT_V12.json"],["写真PBR・配置V51","MOSS_FOREST_A2_PHOTO_PBR_RECEIPT_V51.json"],["地形追従経路V45D","MOSS_FOREST_CONFORMING_TRAIL_RECEIPT_V45D.json"],["南側排水V48B","MOSS_FOREST_A2_SOUTH_DRAINAGE_RECEIPT_V48B.json"]],river:[["断面模式図","RILDE_C02_C03_SECTION_HYDROLOGY_V01.svg"],["断面設計データ","RILDE_C02_C03_SECTION_HYDROLOGY_V01.json"],["河川網V26","RILDE_C03_RIVER_NETWORK_DESIGN_V26.json"],["中心部メッシュV27","RILDE_C03_RIVER_CORE_MESH_RECEIPT_V27.json"],["下流メッシュV28","RILDE_C03_LOWER_RIVER_MESH_RECEIPT_V28.json"],["水深・材質V34","RILDE_C03_DEPTH_WATER_RECEIPT_V34.json"],["局所河岸・森林接続V44","RILDE_C03_FOREST_TERRAIN_INTEGRATION_RECEIPT_V44.json"]],terrain:[["8エリア暫定平面図","RILDE_AREA_FIRST_PLAN_V03.svg"],["暫定平面データ","RILDE_AREA_FIRST_PLAN_V03.json"],["平面・縦横断面設計枠","RILDE_EIGHT_AREA_PLAN_SECTION_SLOTS_V01.svg"],["8エリア接続監査","RILDE_EIGHT_AREA_INTERFACE_RECONCILIATION_V01.json"]],sanctuary:[["聖域V58・景観候補記録","MOSS_FOREST_SANCTUARY_SCENIC_RECEIPT_V58.json"]],ruin:[["小遺跡V64・設計記録","MOSS_FOREST_SMALL_RUINS_BLUEPRINT_RECEIPT_V64.json"],["小遺跡V65・材質検証","MOSS_FOREST_SMALL_RUINS_MATERIAL_FRACTURE_RECEIPT_V65.json"],["小遺跡V66・操作検証","MOSS_FOREST_SMALL_RUINS_OPERATION_AUDIT_RECEIPT_V66.json"]]};
  function categoryButton(title,entries,click,designCount=0){
   const button=document.createElement("button");button.className="category-card";button.type="button";
@@ -188,6 +192,12 @@ async function loadPublishedGallery(automatic=false){
   area.replaceChildren();area.classList.add("category-grid");
   navigation([{label:"制作領域"}]);
   status.textContent=valid.length+" 件 / カテゴリから閲覧";
+  const form=document.createElement("form");form.className="gallery-cross-search";
+  const label=document.createElement("label");label.htmlFor="gallery-global-search";label.textContent="全成果物を横断検索";
+  const input=document.createElement("input");input.id="gallery-global-search";input.type="search";input.className="gallery-search";input.placeholder="例：森林 V90、モルウェン hair、HEAD・SHA";input.maxLength=256;
+  const submit=document.createElement("button");submit.type="submit";submit.textContent="検索";
+  const hint=document.createElement("small");hint.textContent="複数の単語はAND検索。公開済み成果物のメタデータが対象です。";
+  form.append(label,input,submit,hint);form.onsubmit=e=>{e.preventDefault();detail(null,"全成果物・検索結果",home,valid,null,input.value);};area.append(form);
   const recent=document.createElement("button");recent.type="button";recent.className="category-back";recent.textContent="全成果物・新着順";recent.onclick=()=>detail(null,"全成果物・新着順",home,valid);area.append(recent);
   const history=document.createElement("button");history.type="button";history.className="category-back";history.textContent="制作改訂履歴（HEAD別）";history.onclick=revisionHistory;area.append(history);
   for(const [id,title] of categories){categoryButton(title,groups.get(id),()=>id in subcategories?subhome(id,title):detail(id,title));}
@@ -214,7 +224,7 @@ async function loadPublishedGallery(automatic=false){
    categoryButton(label,entries,()=>detail(id,title+" / "+label,()=>subhome(id,title),entries,id==="world"?sub:null),id==="world"?(worldDesign[sub]?.length||0):0);
   }
  }
- function detail(id,title,goBack=home,subset=null,designKey=null){
+ function detail(id,title,goBack=home,subset=null,designKey=null,initialQuery=""){
  publishedGalleryView="detail";
  area.replaceChildren();area.classList.remove("category-grid");
  navigation([{label:"制作領域",action:home},{label:title}]);
@@ -252,10 +262,10 @@ async function loadPublishedGallery(automatic=false){
  }
  const stages=[...new Set(entries.map(e=>e.stage||"未分類"))];
  const filter=document.createElement("select");filter.className="category-back";filter.setAttribute("aria-label","制作段階");for(const name of ["すべて",...stages]){const opt=document.createElement("option");opt.value=name;opt.textContent=name;filter.append(opt);}area.append(filter);
- const search=document.createElement("input");search.type="search";search.placeholder="画像名・制作段階・QAで検索";search.setAttribute("aria-label","成果物検索");search.className="gallery-search";area.append(search);
+ const search=document.createElement("input");search.type="search";search.placeholder="名称・領域・制作段階・HEAD・SHAなど";search.maxLength=256;search.value=initialQuery;search.setAttribute("aria-label","成果物検索");search.className="gallery-search";area.append(search);
  const makeFilter=(label,key)=>{const select=document.createElement("select");select.className="category-back";select.setAttribute("aria-label",label);const all=document.createElement("option");all.value="";all.textContent=label+"：すべて";select.append(all);const values=[...new Set(entries.map(e=>e[key]))].sort();values.forEach((v,i)=>{const opt=document.createElement("option");opt.value=String(i);opt.textContent=v||"未記録";select.append(opt);});area.append(select);return {select,values};};
  const qaFilter=makeFilter("QA状態","qa"),adoptionFilter=makeFilter("採用状態","adoption");
- const matches=e=>(filter.value==="すべて"||(e.stage||"未分類")===filter.value)&&(qaFilter.select.value===""||e.qa===qaFilter.values[Number(qaFilter.select.value)])&&(adoptionFilter.select.value===""||e.adoption===adoptionFilter.values[Number(adoptionFilter.select.value)])&&[e.name,e.stage,e.qa,e.adoption,e.head,e.run_id,e.artifact_id].join(" ").toLowerCase().includes(search.value.trim().toLowerCase());
+ const matches=e=>(filter.value==="すべて"||(e.stage||"未分類")===filter.value)&&(qaFilter.select.value===""||e.qa===qaFilter.values[Number(qaFilter.select.value)])&&(adoptionFilter.select.value===""||e.adoption===adoptionFilter.values[Number(adoptionFilter.select.value)])&&searchMatch(e,search.value);
  const clear=document.createElement("button");clear.type="button";clear.className="category-back";clear.textContent="絞り込み解除";clear.onclick=()=>{filter.value="すべて";qaFilter.select.value="";adoptionFilter.select.value="";search.value="";apply();};area.append(clear);
  const tiles=[];
  for(const e of entries){const tile=renderEntry(e);tiles.push({tile,e});const img=tile.querySelector("img");if(img){const open=document.createElement("button");open.type="button";open.className="gallery-image-button";open.setAttribute("aria-label",e.name+" を拡大");img.replaceWith(open);open.append(img);open.onclick=()=>{
@@ -283,7 +293,7 @@ async function loadPublishedGallery(automatic=false){
  dialog.append(bar,heading,viewport,original,info);update();dialog.addEventListener("close",()=>{dialog.remove();if(open.isConnected)open.focus();});document.body.append(dialog);dialog.showModal();close.focus();
  };}area.append(tile);}
  const empty=document.createElement("p");empty.textContent="条件に一致する成果物はありません。";empty.hidden=true;area.append(empty);
- const apply=()=>{let count=0;for(const {tile,e} of tiles){tile.hidden=!matches(e);if(!tile.hidden)count++;}empty.hidden=count!==0||entries.length===0;status.textContent=title+" / 表示 "+count+" 件・全 "+entries.length+" 件";};filter.onchange=apply;search.oninput=apply;qaFilter.select.onchange=apply;adoptionFilter.select.onchange=apply;
+ const apply=()=>{let count=0;for(const {tile,e} of tiles){tile.hidden=!matches(e);if(!tile.hidden)count++;}empty.hidden=count!==0||entries.length===0;status.textContent=title+" / 表示 "+count+" 件・全 "+entries.length+" 件";};filter.onchange=apply;search.oninput=apply;qaFilter.select.onchange=apply;adoptionFilter.select.onchange=apply;if(initialQuery){apply();search.focus({preventScroll:true});}
  if(!entries.length){filter.hidden=true;search.hidden=true;qaFilter.select.hidden=true;adoptionFilter.select.hidden=true;clear.hidden=true;const p=document.createElement("p");p.textContent="成果物はまだ同期されていません。";area.append(p);}
  }
  openGalleryCategory=id=>{const category=categories.find(([key])=>key===id);if(category){const title=category[1];if(id in subcategories)subhome(id,title);else detail(id,title);}};
