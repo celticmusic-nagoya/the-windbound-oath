@@ -125,7 +125,7 @@ jobs:
           test "$(git -C qualified-vroid rev-parse HEAD)" = 3757fdd6ee6b41e4bc0aba12705ef1d431fea6fb
           test "$(git -C qualified-vroid hash-object tools/production_qa/macos_gui.swift)" = 025f55ba45c67369f52d99f32be5b7b679b29f7c
           test "$(git hash-object tools/production_qa/morwen_public_recovery_startup.sh)" = abdb65aeebc9ade3bbebaba7dabb5599d7d1d55c
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_start.sh)" = ff2976bb50a5bb40f9fee2b87773bba7ba44808b
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_start.sh)" = 319585efa325668658e919dc38b8865830dc04d1
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_package.py)" = 7e6c633d1ce605a50cf606778184867f8e560f92
           bash -n tools/production_qa/morwen_public_recovery_clean_start.sh
           swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"
@@ -164,6 +164,13 @@ jobs:
                 printf 'CAPTURED %s\n' "$stage"
               fi
             done
+            if test -f evidence/qualification-stage.txt; then
+              stage="$(cat evidence/qualification-stage.txt)"
+              case "$stage" in
+                STARTUP_PREFIX|INPUT_ACCESS|DISPLAY_SIZE|FOCUS_clean-*|CAPTURE_clean-*|OCR_clean-*|CHECK_clean-*)
+                  if [[ "$stage" =~ ^[A-Z_]+[a-z0-9-]*$ ]]; then printf 'STOP_STAGE %s\n' "$stage"; fi ;;
+              esac
+            fi
             echo CLEAN_QUALIFICATION_GUI_BLOCKED
             exit 1
           fi
