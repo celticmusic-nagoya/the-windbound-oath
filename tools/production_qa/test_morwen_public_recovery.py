@@ -89,4 +89,6 @@ class CleanStartTests(unittest.TestCase):
         subprocess.run(['bash', '-n', str(script)], check=True, timeout=15)
         subprocess.run([sys.executable, str(test)], check=True, timeout=150)
 
+from test_morwen_public_recovery_clean_package import CleanPackageTests
+
 if __name__=='__main__':unittest.main()
