@@ -112,6 +112,7 @@ async function loadPublishedGallery(automatic=false){
    dt.items.add(new File([blob],e.path.split("/").pop()));input.files=dt.files;
    publishedModelController=null;
    modelNote.textContent="SHA照合済み・表示処理へ引継ぎ";
+   document.dispatchEvent(new CustomEvent("studio:workspace-target",{detail:"local-title"}));
    input.dispatchEvent(new Event("change"));
    document.getElementById("model-view").scrollIntoView({block:"center"});
   }catch(err){if(id===publishedModelEpoch)modelNote.textContent="モデル取得失敗: "+err.message;}
@@ -195,6 +196,7 @@ async function loadPublishedGallery(automatic=false){
   if(!galleryProjectIds.has(id))return;
   const button=document.createElement("button");button.type="button";button.className="category-back";button.textContent="この領域の制作状況へ";
   button.onclick=()=>{
+   document.dispatchEvent(new CustomEvent("studio:workspace-target",{detail:"projects-title"}));
    const target=document.getElementById("project-"+id)?.querySelector("h3")||document.getElementById("projects-title");
    if(target){target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:"start"});}
   };area.append(button);

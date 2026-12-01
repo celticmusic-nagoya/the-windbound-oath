@@ -356,6 +356,7 @@ function renderRecent(){
     const b=make("button","取得したZIPを端末内で見る");b.type="button";
     b.addEventListener("click",()=>{
      const panel=document.getElementById("local-title"),file=document.getElementById("artifact-zip"),filter=document.getElementById("zip-image-filter");
+     document.dispatchEvent(new CustomEvent("studio:workspace-target",{detail:"local-title"}));
      panel.open=true;filter.value=x.filter;window.dispatchEvent(new CustomEvent("studio-artifact-target",{detail:{digest:x.digest.replace(/^sha256:/,"")}}));
      document.getElementById("zip-status").textContent="対象 "+x.name+" のZIPを選択し、必要に応じSHA照合後、ZIP内画像を表示してください。";
      file.scrollIntoView({block:"center"});file.focus({preventScroll:true});

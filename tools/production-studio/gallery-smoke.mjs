@@ -20,7 +20,7 @@ try{
  const page=await browser.newPage({viewport:{width:360,height:780},deviceScaleFactor:1});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('https://api.github.com/**',r=>r.fulfill({json:r.request().url().includes('/pulls/')?{state:'open',draft:true,head:{sha:'a'.repeat(40)}}:{workflow_runs:[]}}));
- await page.goto('http://127.0.0.1:8766/');
+ await page.goto('http://127.0.0.1:8766/#all');
  await page.waitForFunction(n=>document.querySelector('#published-status').textContent.startsWith(n+' 件'),manifest.entries.length);
 
  // Automatic gallery refresh must preserve an active search and survive a failed fetch.

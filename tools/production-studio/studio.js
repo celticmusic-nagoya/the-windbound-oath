@@ -504,3 +504,70 @@ async function loadArtifacts(run,card,button){
  }catch(e){area.textContent="取得失敗: "+e.message;}
  finally{button.disabled=false;button.textContent="成果物一覧を再取得";}
 }
+
+// Focused workspace views. Keep original DOM nodes, listeners and local inputs.
+document.addEventListener("DOMContentLoaded",()=>{
+ const main=document.querySelector("main"),nav=document.querySelector(".studio-nav");
+ if(!main||!nav)return;
+ const ids=["published-title","preservation-status-title","area-blueprints-title","handoff-title","projects-title","audio-review","local-title","runs-title"];
+ const roots=ids.map(id=>document.getElementById(id));
+ if(roots.some(el=>!el||el.parentElement!==main))return; // fail open to original layout
+ const overview=document.createElement("h2");overview.id="overview";overview.textContent="制作ダッシュボード";main.prepend(overview);
+ const starts=[overview,...roots],keys=["overview","published-title","recent-review-title","area-blueprints-title","handoff-title","projects-title","music-library","local-title","runs-title"];
+ const labels=["ダッシュボード","成果物ギャラリー","最新制作・保全","エリア進捗・設計図","担当引き継ぎ","制作領域","楽曲・音響","検査ツール","Actions"];
+ const panels=new Map();
+ let current=null,activeHash="";
+ const original=[...main.children];
+ for(let i=0;i<starts.length;i++){
+  const panel=document.createElement("div");panel.className="workspace-view";panel.dataset.view=keys[i];
+  panel.setAttribute("role","region");panel.setAttribute("aria-label",labels[i]);
+  const begin=original.indexOf(starts[i]),end=i+1<starts.length?original.indexOf(starts[i+1]):original.length;
+  starts[i].before(panel);for(const child of original.slice(begin,end))panel.append(child);panels.set(keys[i],panel);
+ }
+ const first=document.createElement("a");first.href="#overview";first.textContent="ホーム";nav.prepend(first);
+ const all=document.createElement("a");all.href="#all";all.textContent="全画面";nav.append(all);
+ const home=panels.get("overview"),links=document.createElement("div");links.className="workspace-shortcuts";
+ for(let i=1;i<keys.length;i++){
+  const link=document.createElement("a");link.href="#"+keys[i];link.textContent=labels[i];link.className="workspace-shortcut";links.append(link);
+ }
+ home.append(links);
+ const aliases={"preservation-status-title":"recent-review-title","audio-title":"music-library","audio-review":"music-library","music-library-title":"music-library"};
+ function resolve(hash){
+  if(hash==="all")return "all";
+  if(panels.has(hash))return hash;
+  if(aliases[hash])return aliases[hash];
+  const el=document.getElementById(hash);
+  return el?.closest(".workspace-view")?.dataset.view||"overview";
+ }
+ function show(hash,{navigate=false,focus=false}={}){
+  const view=resolve(hash);
+  current=view;activeHash=hash||"overview";
+  for(const [id,panel] of panels)panel.hidden=view!=="all"&&view!==id;
+  for(const a of nav.querySelectorAll('a[href^="#"]')){
+   const id=a.getAttribute("href").slice(1);
+   const selected=id===activeHash||(view!=="all"&&id===view&&!nav.querySelector('a[href="#'+CSS.escape(activeHash)+'"]'));
+   if(selected)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");
+  }
+  if(navigate&&location.hash!=="#"+hash)history.pushState(null,"","#"+hash);
+  if(view==="all"){if(focus)window.scrollTo({top:0,behavior:"instant"});return;}
+  const target=document.getElementById(hash)||panels.get(view)?.querySelector("h2,summary");
+  if(hash==="local-title"&&target?.tagName==="DETAILS")target.open=true;
+  if(focus){
+   const heading=target?.matches("details")?target.querySelector("summary"):target;
+   if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+   if(hash!==view&&target)target.scrollIntoView({block:"start",behavior:"instant"});else window.scrollTo({top:0,behavior:"instant"});
+  }else if(hash&&hash!==view&&target)target.scrollIntoView({block:"start",behavior:"instant"});
+  window.dispatchEvent(new Event("resize"));
+ }
+ function onLink(e){
+  const a=e.target.closest('a[href^="#"]');if(!a||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+  e.preventDefault();show(a.getAttribute("href").slice(1),{navigate:true,focus:true});
+ }
+ nav.addEventListener("click",onLink);links.addEventListener("click",onLink);
+ document.querySelector(".skip-link")?.addEventListener("click",onLink);
+ const fromURL=()=>show(location.hash.slice(1)||"overview",{focus:true});
+ window.addEventListener("popstate",fromURL);window.addEventListener("hashchange",fromURL);
+ document.addEventListener("studio:open-gallery-category",e=>{if(current!=="all"&&["cliff","morwen","village","world","blueprint","map","other"].includes(e.detail))show("published-title",{navigate:true});},true);
+ document.addEventListener("studio:workspace-target",e=>{if(current!=="all"&&typeof e.detail==="string")show(e.detail,{navigate:true});});
+ show(location.hash.slice(1)||"overview");
+});

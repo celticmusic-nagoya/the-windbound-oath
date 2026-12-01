@@ -36,7 +36,7 @@ try {
   return route.fulfill({json:{workflow_runs:url.searchParams.has('branch')?[mockRun(5,fixtureHead,'in_progress',null),mockRun(4,fixtureHead,'completed','failure'),mockRun(3,previousHead,'completed','success'),mockRun(2,previousHead,'completed','failure'),mockRun(9,fixtureHead,'completed','success','other-branch')]:[mockRun(21,fixtureHead,'completed','failure'),mockRun(22,previousHead,'completed','success'),mockRun(23,fixtureHead,'completed','success','other-branch'),mockRun(24,liveHead,'in_progress',null)]}});
  });
  await page.route('https://raw.githubusercontent.com/**',route=>route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="1420" height="360" viewBox="0 0 1420 360"><rect width="1420" height="360" fill="white"/></svg>'}));
- await page.goto('http://127.0.0.1:8765/index.html');
+ await page.goto('http://127.0.0.1:8765/index.html#all');
  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('取得完了'));
  // Integrated dashboard: reuse global Actions snapshot, no separate polling.
  await page.waitForFunction(()=>document.querySelectorAll('#handoff-cards .handoff-card').length===7&&document.querySelectorAll('#handoff-cards .handoff-run-evidence a[href$="/actions/runs/21"]').length===7);

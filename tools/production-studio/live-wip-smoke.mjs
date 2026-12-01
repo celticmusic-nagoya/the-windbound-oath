@@ -24,7 +24,7 @@ try{
   return route.fulfill({json:{workflow_runs:[],artifacts:[]}});
  });
  await page.route("https://raw.githubusercontent.com/**",r=>r.fulfill({status:404}));
- await page.goto("http://127.0.0.1:8767/index.html");
+ await page.goto("http://127.0.0.1:8767/index.html#all");
  await page.waitForFunction(()=>document.querySelectorAll("#recent-live-runs article").length===2&&document.querySelectorAll("#recent-review-artifacts article").length===3);
  await page.waitForFunction(()=>document.querySelectorAll("#recent-production-reports article").length===2);
  assert.match(await page.locator("#recent-production-reports").innerText(),/W82 wardrobe staging/);
