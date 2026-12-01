@@ -3,6 +3,8 @@ import argparse
 import base64
 import hashlib
 import json
+import os
+import tempfile
 import re
 import sys
 import urllib.request
@@ -41,7 +43,11 @@ def check(files, head, final_head, receipt=None):
     return out
 
 def api(path):
-    req = urllib.request.Request("https://api.github.com/repos/" + REPO + "/" + path, headers={"Accept":"application/vnd.github+json","User-Agent":"TWO-character-authority-readonly"})
+    headers = {"Accept":"application/vnd.github+json","User-Agent":"TWO-character-authority-readonly"}
+    token = os.environ.get("GITHUB_TOKEN")
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    req = urllib.request.Request("https://api.github.com/repos/" + REPO + "/" + path, headers=headers)
     with urllib.request.urlopen(req, timeout=20) as res:
         return json.load(res)
 
@@ -53,6 +59,37 @@ def live():
         need(a["type"] == "file" and a["encoding"] == "base64", "INVALID_SOURCE: " + p)
         files[p] = (base64.b64decode(a["content"]), a["sha"])
     return files, head, api("git/ref/heads/main")["object"]["sha"]
+
+def export_snapshot(root, files, receipt):
+    """Preserve exact verified bytes by revision; publish a pointer only on success."""
+    root.mkdir(parents=True, exist_ok=True)
+    dest = root / receipt["main_sha"]
+    for path in PATHS:
+        raw, declared = files[path]
+        target = dest / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists():
+            need(target.is_file() and target.read_bytes() == raw, "EXISTING_SNAPSHOT_MISMATCH: " + path)
+        else:
+            with target.open("xb") as stream:
+                stream.write(raw)
+        need(git_blob(target.read_bytes()) == declared, "SNAPSHOT_READBACK_MISMATCH")
+    encoded = (json.dumps(receipt,ensure_ascii=False,indent=2)+"\n").encode()
+    immutable = dest / "CURRENT_AUTHORITY.json"
+    if immutable.exists():
+        need(immutable.read_bytes() == encoded, "EXISTING_RECEIPT_MISMATCH")
+    else:
+        with immutable.open("xb") as stream:
+            stream.write(encoded)
+    with tempfile.NamedTemporaryFile(dir=root, prefix=".authority-", delete=False) as stream:
+        stream.write(encoded)
+        pending = Path(stream.name)
+    try:
+        os.replace(pending, root / "CURRENT_AUTHORITY.json")
+    finally:
+        if pending.exists():
+            pending.unlink()
+    return dest
 
 def selftest():
     head = "a"*40
@@ -77,18 +114,29 @@ def selftest():
     reject("old receipt",files,rec={**receipt,"main_sha":"b"*40})
     reject("missing receipt fields",files,rec={"decision_id":ident})
     reject("old decision",files,rec={**receipt,"decision_id":"OLD"})
-    print("PASS: 2 positive +",len(tests),"negative cases",tests)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        dest = export_snapshot(root,files,receipt)
+        need(all(git_blob((dest/path).read_bytes()) == files[path][1] for path in PATHS),"export readback")
+        need(json.loads((root/"CURRENT_AUTHORITY.json").read_text()) == receipt,"pointer readback")
+        need(export_snapshot(root,files,receipt) == dest,"repeat export")
+        (dest/PATHS[0]).write_bytes(b"changed")
+        try: export_snapshot(root,files,receipt)
+        except ValueError: tests.append("changed local snapshot")
+        else: raise AssertionError("accepted modified snapshot")
+    print("PASS: 5 positive +",len(tests),"negative cases",tests)
 
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--selftest",action="store_true")
     p.add_argument("--verify-receipt",type=Path)
     p.add_argument("--local-root",type=Path,help="Static QA only; not a live synchronization receipt")
+    p.add_argument("--export-dir",type=Path,help="Save exact verified live policies by revision and a current receipt pointer")
     args=p.parse_args()
     if args.selftest:
         selftest();return
     if args.local_root:
-        need(not args.verify_receipt,"LOCAL_CHECK_NOT_LIVE")
+        need(not args.verify_receipt and not args.export_dir,"LOCAL_CHECK_NOT_LIVE")
         files={}
         for path in PATHS:
             raw=(args.local_root/path).read_bytes()
@@ -98,7 +146,10 @@ def main():
         return
     files,head,end=live()
     receipt=json.loads(args.verify_receipt.read_text()) if args.verify_receipt else None
-    print(json.dumps(check(files,head,end,receipt),ensure_ascii=False,indent=2))
+    verified = check(files,head,end,receipt)
+    if args.export_dir:
+        export_snapshot(args.export_dir,files,verified)
+    print(json.dumps(verified,ensure_ascii=False,indent=2))
 
 if __name__=="__main__":
     try: main()

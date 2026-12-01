@@ -30,6 +30,13 @@ jobs:
           set -euo pipefail
           python3 tools/production_qa/character_policy_preflight.py --selftest
           python3 tools/production_qa/character_policy_preflight.py --local-root .
+      - name: Verify live main authority and receipt (read-only)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 tools/production_qa/character_policy_preflight.py --export-dir /tmp/two-character-authority
+          python3 tools/production_qa/character_policy_preflight.py --verify-receipt /tmp/two-character-authority/CURRENT_AUTHORITY.json
       - name: Inventory all open PRs (read-only, no cleanup)
         env:
           GITHUB_TOKEN: ${{ github.token }}
