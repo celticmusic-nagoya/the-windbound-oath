@@ -198,6 +198,12 @@ jobs:
             exit 1
           fi
           echo CLEAN_QUALIFICATION_NATIVE_SAVE_REOPEN_PASS
+      - name: Preserve new standard native before morphology
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+          CANDIDATE_REVISION: ${{ github.sha }}
+        run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preserve-standard
       - name: Actual first body morphology edit, save, reopen and four views
         shell: bash
         run: |

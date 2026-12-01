@@ -80,7 +80,7 @@ def pack(root):
         need(z.testzip() is None and set(z.namelist())==set(out) and all(z.read(n)==v for n,v in out.items()))
     return raw
 
-def publish_clean_body(raw, token, run_id, revision, request_id, api):
+def publish_clean_body(raw, token, run_id, revision, request_id, api, *, stage='morph'):
     """Fixed clean-body scope using the existing release_transport.request protocol.
     Keep the reviewed legacy transfer_private_release.py and its pin unchanged.
     Caller must first validate pack() and pass the reviewed main admission gate.
@@ -88,8 +88,12 @@ def publish_clean_body(raw, token, run_id, revision, request_id, api):
     need(bool(token) and all(re.fullmatch(r'[1-9][0-9]{0,19}', v) for v in (run_id, request_id))
          and re.fullmatch(r'[0-9a-f]{40}', revision) and 0<len(raw)<=native.CAP)
     digest=native.sha(raw)
-    tag='morwen-clean-body-native-run-'+run_id
-    name='Morwen-clean-body-native.zip'
+    need(stage in ('standard','morph'))
+    prefix,name={
+        'standard':('morwen-clean-standard-native-run-', 'Morwen-clean-standard-native.zip'),
+        'morph':('morwen-clean-body-native-run-', 'Morwen-clean-body-native.zip'),
+    }[stage]
+    tag=prefix+run_id
     def private():
         repo=api(token,'GET',BASE)
         need(repo.get('full_name')==DEST and repo.get('private') is True and repo.get('id')==1420925740)
@@ -107,7 +111,7 @@ def publish_clean_body(raw, token, run_id, revision, request_id, api):
         try: api(token,'GET',BASE+endpoint)
         except TransportError as exc: need(exc.status==404)
         else: raise ValueError('destination already exists')
-    notes=f'Private detached clean body candidate, NOT_ADOPTED. Run {run_id}; request {request_id}; revision {revision}; ZIP SHA256 {digest}.'
+    notes=f'Private detached clean {stage} candidate, NOT_ADOPTED. Run {run_id}; request {request_id}; revision {revision}; ZIP SHA256 {digest}.'
     payload=dict(tag_name=tag,target_commitish=target,name=tag,body=notes,draft=True,prerelease=True,make_latest='false')
     private()
     rel=api(token,'POST',BASE+'/releases',json.dumps(payload).encode())
@@ -132,14 +136,40 @@ def main():
     e=gate()
     if sys.argv[1:] == ['preflight']:
         print('CLEAN_BODY_PRIVATE_DESTINATION_AUTHORIZED');return
-    need(sys.argv[1:]==['preserve'])
     root=Path(e['RUNNER_TEMP'])/'morwen-clean-qualification'
-    raw=pack(root)
-    need(raw==pack(root))
-    # Same existing create-only draft/upload/readback/final-readback transport.
-    result=publish_clean_body(raw,e['DEST_TOKEN'],e['GITHUB_RUN_ID'],e['CANDIDATE_REVISION'],'7307351529',request)
+    need(root.is_dir() and not root.is_symlink() and root.stat().st_mode&0o077==0)
+    if sys.argv[1:]==['preserve-standard']:
+        # This already-qualified pack() verifies the source-free save/reopen.
+        # Persist it before attempting any new, unqualified morphology edit.
+        def package():
+            return native.pack(root,Path.home()/'Documents/model.vroid',
+                               e['GITHUB_RUN_ID'],e['CANDIDATE_REVISION'])
+        stage='standard'
+    else:
+        need(sys.argv[1:]==['preserve'])
+        # The standard checkpoint must already have been remotely read back.
+        marker=native.unique_json(native.read_regular(root/'standard-private-receipt.json',16384))
+        need(marker.get('scope')=='PRIVATE_CANDIDATE_READBACK_VERIFIED'
+             and marker.get('run_id')==e['GITHUB_RUN_ID']
+             and marker.get('revision')==e['CANDIDATE_REVISION']
+             and marker.get('stage')=='standard'
+             and marker.get('native_sha256')==native.sha(native.read_regular(root/'evidence/model.vroid',native.MODEL_CAP)))
+        def package():
+            return pack(root)
+        stage='morph'
+    raw=package()
+    need(raw==package())
+    result=publish_clean_body(raw,e['DEST_TOKEN'],e['GITHUB_RUN_ID'],
+                              e['CANDIDATE_REVISION'],'7307351529',request,stage=stage)
     need(result['scope']=='PRIVATE_CANDIDATE_READBACK_VERIFIED')
-    print('CLEAN_BODY_PRIVATE_READBACK_VERIFIED')
+    if stage=='standard':
+        result.update(stage=stage,revision=e['CANDIDATE_REVISION'],
+                      native_sha256=native.sha(native.read_regular(root/'evidence/model.vroid',native.MODEL_CAP)))
+        with (root/'standard-private-receipt.json').open('x',encoding='utf-8') as f:
+            json.dump(result,f,sort_keys=True)
+        print('CLEAN_STANDARD_PRIVATE_READBACK_VERIFIED')
+    else:
+        print('CLEAN_BODY_PRIVATE_READBACK_VERIFIED')
 
 if __name__=='__main__':
     try:main()

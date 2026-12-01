@@ -63,9 +63,10 @@ class MainAdmissionTests(unittest.TestCase):
                 self.check(dest={**self.destination,key:value},requests=1)
 
 class CleanTransportTests(unittest.TestCase):
-    def fake(self, *, existing=False, bad_readback=0, public_at=0):
+    def fake(self, *, existing=False, bad_readback=0, public_at=0, stage='morph'):
         raw=b'SYNTHETIC ZIP'; state=dict(mutations=[],reads=0,private_reads=0)
-        tag='morwen-clean-body-native-run-123'
+        tag=('morwen-clean-standard-native-run-' if stage=='standard' else 'morwen-clean-body-native-run-')+'123'
+        name='Morwen-clean-standard-native.zip' if stage=='standard' else 'Morwen-clean-body-native.zip'
         def api(token,method,url,body=None,content_type='application/json',binary=False,limit=None):
             self.assertEqual(token,'SYNTHETIC')
             if url==m.BASE:
@@ -85,7 +86,8 @@ class CleanTransportTests(unittest.TestCase):
             if method=='POST' and 'uploads.github.com' in url:
                 state['mutations'].append('upload')
                 self.assertEqual(body,raw)
-                return dict(id=8,name='Morwen-clean-body-native.zip',state='uploaded',
+                self.assertTrue(url.endswith('?name='+name))
+                return dict(id=8,name=name,state='uploaded',
                             size=len(raw),digest='sha256:'+m.native.sha(raw))
             if method=='GET' and url.endswith('/releases/assets/8'):
                 state['reads']+=1
@@ -108,6 +110,20 @@ class CleanTransportTests(unittest.TestCase):
         self.assertEqual(receipt['scope'],'PRIVATE_CANDIDATE_READBACK_VERIFIED')
         self.assertEqual(state['mutations'],['create','upload','finalize'])
         self.assertEqual(state['reads'],2)
+
+    def test_standard_checkpoint_uses_distinct_namespace(self):
+        raw,state,api=self.fake(stage='standard')
+        receipt=m.publish_clean_body(raw,'SYNTHETIC','123','a'*40,'7307351529',api,stage='standard')
+        self.assertEqual(receipt['scope'],'PRIVATE_CANDIDATE_READBACK_VERIFIED')
+        self.assertEqual(state['mutations'],['create','upload','finalize'])
+        self.assertEqual(state['reads'],2)
+
+    def test_unknown_stage_rejected_before_network(self):
+        raw,state,api=self.fake()
+        with self.assertRaises(ValueError):
+            m.publish_clean_body(raw,'SYNTHETIC','123','a'*40,'7307351529',api,stage='other')
+        self.assertEqual(state['private_reads'],0)
+        self.assertEqual(state['mutations'],[])
 
     def test_existing_release_no_mutation(self):
         raw,state,api=self.fake(existing=True)
