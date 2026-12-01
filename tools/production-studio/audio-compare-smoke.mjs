@@ -33,7 +33,7 @@ try{
  const legacyScript=actualScript.replace(/const directCatalog=\[[^\n]*\];/,'const directCatalog=[];');
  assert.notEqual(legacyScript,actualScript);
  await page.route('**/audio-compare.js',r=>r.fulfill({contentType:'application/javascript',body:legacyScript}));
- await page.goto(host+'/index.html');
+ await page.goto(host+'/index.html#all');
  for(const width of [390,1280]){
   await page.setViewportSize({width,height:844});
   const nav=page.locator('.studio-nav');
@@ -198,7 +198,7 @@ try{
  try{
    const p=await liveBrowser.newPage({viewport:{width:390,height:844}});
    await p.route('https://**/*',r=>r.fulfill({status:503,body:'fixture offline'}));
-   await p.goto(host+'/index.html');
+   await p.goto(host+'/index.html#all');
    assert.equal(await p.locator('#music-direct-list button').count(),2);
    assert.equal(await p.locator('#music-pack').isVisible(),false);
    for(let i=0;i<2;i++){
@@ -220,7 +220,40 @@ try{
  await directPage.route('**/audio-compare.js',r=>r.fulfill({contentType:'application/javascript',body:realScript.replace('const directCatalog=[];','const directCatalog='+JSON.stringify([pin,{...pin,file:'wrong.ogg',title:'Wrong bytes'}])+';')}));
  await directPage.route('**/music-preview/synthetic.ogg',r=>{requests++;return r.fulfill({contentType:'audio/ogg',body:tone});});
  await directPage.route('**/music-preview/wrong.ogg',r=>r.fulfill({contentType:'audio/ogg',body:Buffer.alloc(tone.length)}));
- await directPage.goto(host+'/index.html');
+ await directPage.goto(host+'/index.html#all');
+ const views=await browser.newPage({viewport:{width:390,height:844}});
+ await views.route('https://**/*',r=>r.fulfill({status:503,body:'fixture offline'}));
+ await views.goto(host+'/index.html');
+ assert.equal(await views.locator('.workspace-view:visible').count(),1);
+ assert.equal(await views.locator('[data-view="overview"]').isVisible(),true);
+ await views.locator('.workspace-shortcuts a[href="#music-library"]').click();
+ assert.equal(await views.locator('#music-direct-list button').count(),2);
+ await views.locator('#music-direct-list button').first().click();
+ await views.waitForFunction(()=>{const p=document.getElementById('music-direct-player');return p.readyState>=2&&!p.paused&&p.currentTime>0;});
+ await views.locator('.studio-nav a[href="#published-title"]').click();
+ assert.equal(await views.locator('[data-view="published-title"]').isVisible(),true);
+ assert.equal(await views.locator('.workspace-view:visible').count(),1);
+ assert.equal(await views.locator('#music-direct-player').evaluate(p=>p.paused),false);
+ await views.goBack();assert.equal(await views.locator('#music-library').isVisible(),true);
+ await views.locator('.studio-nav a[href="#local-title"]').click();
+ assert.equal(await views.locator('#local-title').evaluate(e=>e.open),true);
+ await views.locator('#artifact-digest').fill('a'.repeat(64));
+ await views.locator('.studio-nav a[href="#overview"]').click();
+ await views.locator('.studio-nav a[href="#local-title"]').click();
+ assert.equal(await views.locator('#artifact-digest').inputValue(),'a'.repeat(64));
+ for(const width of [390,1280]){
+  await views.setViewportSize({width,height:844});
+  await views.locator('.studio-nav a[href="#overview"]').click();
+  assert.ok(await views.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await views.screenshot({path:'qa-output/workspace-'+width+'.png'});
+ }
+ await views.locator('.studio-nav a[href="#all"]').click();
+ assert.equal(await views.locator('.workspace-view:visible').count(),9);
+ await views.goto(host+'/index.html#music-library');
+ assert.equal(await views.locator('.workspace-view:visible').count(),1);
+ assert.equal(await views.locator('#music-library').isVisible(),true);
+ await views.close();
+ console.log('PASS: default focused workspace, direct links, browser history, media and input state, responsive navigation, all-sections fallback');
  assert.equal(await directPage.locator('#music-direct-list button').count(),2);
  assert.equal(requests,0);assert.equal(await directPage.locator('#music-pack').isVisible(),false);
  await directPage.locator('#music-direct-list button').first().click();
