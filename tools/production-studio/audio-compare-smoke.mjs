@@ -216,11 +216,11 @@ try{
  const pin={file:'synthetic.ogg',sha:createHash('sha256').update(tone).digest('hex'),bytes:tone.length,title:'Direct synthetic tone',loop:false};
  const directPage=await browser.newPage({viewport:{width:390,height:844}});
  const committedCatalog=JSON.parse(actualScript.match(/^const directCatalog=(\[[^\n]*\]);$/m)[1]);
- assert.equal(committedCatalog.length,9);
- assert.equal(new Set(committedCatalog.map(t=>t.file)).size,9);
+ assert.equal(committedCatalog.length,10);
+ assert.equal(new Set(committedCatalog.map(t=>t.file)).size,10);
  for(const t of committedCatalog){const bytes=await readFile(join('music-preview',t.file));assert.equal(bytes.length,t.bytes);assert.equal(createHash('sha256').update(bytes).digest('hex'),t.sha);assert.equal(bytes.subarray(0,4).toString(),'OggS');}
  const creditBytes=await readFile(join('music-preview','CREDITS-D09-D18.txt'));
- assert.equal(creditBytes.length,3376);assert.equal(createHash('sha256').update(creditBytes).digest('hex'),'238108e5dd70418d455eaa3b20213b1d0afdc0d98f2e82bc81b8f7e79ca5e356');
+ assert.equal(creditBytes.length,4236);assert.equal(createHash('sha256').update(creditBytes).digest('hex'),'d2baed48bc053272faaa89cb5dba48467a8232a0c9f6d46c7707155f7706b3a2');
  for(const t of committedCatalog.filter(t=>t.credit))assert.ok(creditBytes.toString().includes(t.title+' — by Yuki Vael'));
  assert.ok(committedCatalog.every(t=>t.credit==='by Yuki Vael'));
  const liveBrowser=await chromium.launch();
@@ -246,7 +246,7 @@ try{
    await p.locator('#music-library').screenshot({path:'qa-output/music-direct-desktop.png'});
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  }finally{await liveBrowser.close();}
- console.log('PASS: all 9 committed Oggs exact hashes, credits, direct native playback/duration/loop with default Chromium policy');
+ console.log('PASS: all 10 committed Oggs exact hashes, credits, direct native playback/duration/loop with default Chromium policy');
  const directErrors=[];directPage.on('pageerror',e=>directErrors.push(e.message));
  let requests=0;
  await directPage.route('https://**/*',route=>route.fulfill({status:503,body:'fixture offline'}));
