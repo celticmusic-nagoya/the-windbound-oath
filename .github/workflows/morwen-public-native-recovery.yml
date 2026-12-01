@@ -133,6 +133,8 @@ jobs:
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
           test "$(git -C qualified-vroid rev-parse HEAD)" = 3757fdd6ee6b41e4bc0aba12705ef1d431fea6fb
           test "$(git -C qualified-vroid hash-object tools/production_qa/macos_gui.swift)" = 025f55ba45c67369f52d99f32be5b7b679b29f7c
+          test "$(git hash-object tools/private-preservation/release_transport.py)" = a9c2d1a28e649b76608129636b294f6e2b45c97a
+          test "$(git hash-object tools/production_qa/transfer_private_release.py)" = c669351c168ae6605ad3e127c6d140dcaa891e4a
           test "$(git hash-object tools/production_qa/morwen_public_recovery_startup.sh)" = abdb65aeebc9ade3bbebaba7dabb5599d7d1d55c
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_start.sh)" = a152fb24e94e470398bd27ad8ea907f277ecd9ad
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_package.py)" = eb9a063442717d52b73139442e96d79f7da2752e

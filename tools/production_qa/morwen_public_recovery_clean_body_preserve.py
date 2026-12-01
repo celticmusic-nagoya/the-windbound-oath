@@ -6,10 +6,9 @@ privilege change. The existing protected environment must authorize the job.
 import hashlib,io,json,os,re,sys,zipfile
 from pathlib import Path
 import morwen_public_recovery_clean_package as native
-from transfer_private_release import publish_package
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'private-preservation'))
-from release_transport import request
+from release_transport import request, TransportError
 
 REPO='celticmusic-nagoya/the-windbound-oath'
 DEST=REPO+'-handoff'
@@ -81,6 +80,54 @@ def pack(root):
         need(z.testzip() is None and set(z.namelist())==set(out) and all(z.read(n)==v for n,v in out.items()))
     return raw
 
+def publish_clean_body(raw, token, run_id, revision, request_id, api):
+    """Fixed clean-body scope using the existing release_transport.request protocol.
+    Keep the reviewed legacy transfer_private_release.py and its pin unchanged.
+    Caller must first validate pack() and pass the reviewed main admission gate.
+    """
+    need(bool(token) and all(re.fullmatch(r'[1-9][0-9]{0,19}', v) for v in (run_id, request_id))
+         and re.fullmatch(r'[0-9a-f]{40}', revision) and 0<len(raw)<=native.CAP)
+    digest=native.sha(raw)
+    tag='morwen-clean-body-native-run-'+run_id
+    name='Morwen-clean-body-native.zip'
+    def private():
+        repo=api(token,'GET',BASE)
+        need(repo.get('full_name')==DEST and repo.get('private') is True and repo.get('id')==1420925740)
+    private()
+    ref=api(token,'GET',BASE+'/git/ref/heads/main')
+    target=ref.get('object',{}).get('sha','')
+    need(ref.get('ref')=='refs/heads/main' and ref.get('object',{}).get('type')=='commit'
+         and re.fullmatch(r'[0-9a-f]{40}',target))
+    for page in range(1,21):
+        rows=api(token,'GET',BASE+f'/releases?per_page=100&page={page}')
+        need(isinstance(rows,list) and len(rows)<=100 and not any(row.get('tag_name')==tag for row in rows))
+        if len(rows)<100: break
+    else: raise ValueError('release inventory incomplete')
+    for endpoint in ('/releases/tags/'+tag,'/git/ref/tags/'+tag):
+        try: api(token,'GET',BASE+endpoint)
+        except TransportError as exc: need(exc.status==404)
+        else: raise ValueError('destination already exists')
+    notes=f'Private detached clean body candidate, NOT_ADOPTED. Run {run_id}; request {request_id}; revision {revision}; ZIP SHA256 {digest}.'
+    payload=dict(tag_name=tag,target_commitish=target,name=tag,body=notes,draft=True,prerelease=True,make_latest='false')
+    private()
+    rel=api(token,'POST',BASE+'/releases',json.dumps(payload).encode())
+    rid=rel.get('id')
+    need(type(rid) is int and rid>0 and rel.get('tag_name')==tag and rel.get('draft') is True)
+    private()
+    asset=api(token,'POST','https://uploads.github.com/repos/'+DEST+f'/releases/{rid}/assets?name={name}',raw,'application/zip')
+    aid=asset.get('id')
+    need(type(aid) is int and aid>0 and asset.get('name')==name and asset.get('state')=='uploaded'
+         and asset.get('size')==len(raw) and asset.get('digest')=='sha256:'+digest)
+    url=BASE+f'/releases/assets/{aid}'
+    need(api(token,'GET',url,binary=True,limit=len(raw))==raw)
+    private()
+    rel=api(token,'PATCH',BASE+f'/releases/{rid}',json.dumps(dict(draft=False,prerelease=True,make_latest='false')).encode())
+    need(rel.get('id')==rid and rel.get('tag_name')==tag and rel.get('draft') is False and rel.get('prerelease') is True)
+    private()
+    need(api(token,'GET',url,binary=True,limit=len(raw))==raw)
+    return dict(scope='PRIVATE_CANDIDATE_READBACK_VERIFIED',release_id=rid,asset_id=aid,
+                sha256=digest,bytes=len(raw),run_id=run_id,request_id=request_id,adoption='NOT_ADOPTED')
+
 def main():
     e=gate()
     if sys.argv[1:] == ['preflight']:
@@ -90,7 +137,7 @@ def main():
     raw=pack(root)
     need(raw==pack(root))
     # Same existing create-only draft/upload/readback/final-readback transport.
-    result=publish_package(raw,e['DEST_TOKEN'],e['GITHUB_RUN_ID'],e['CANDIDATE_REVISION'],'7307351529',request,kind='clean-body-native')
+    result=publish_clean_body(raw,e['DEST_TOKEN'],e['GITHUB_RUN_ID'],e['CANDIDATE_REVISION'],'7307351529',request)
     need(result['scope']=='PRIVATE_CANDIDATE_READBACK_VERIFIED')
     print('CLEAN_BODY_PRIVATE_READBACK_VERIFIED')
 

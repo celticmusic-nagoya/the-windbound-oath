@@ -62,5 +62,72 @@ class MainAdmissionTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.check(dest={**self.destination,key:value},requests=1)
 
+class CleanTransportTests(unittest.TestCase):
+    def fake(self, *, existing=False, bad_readback=0, public_at=0):
+        raw=b'SYNTHETIC ZIP'; state=dict(mutations=[],reads=0,private_reads=0)
+        tag='morwen-clean-body-native-run-123'
+        def api(token,method,url,body=None,content_type='application/json',binary=False,limit=None):
+            self.assertEqual(token,'SYNTHETIC')
+            if url==m.BASE:
+                state['private_reads']+=1
+                return dict(full_name=m.DEST,private=state['private_reads']!=public_at,id=1420925740)
+            if url==m.BASE+'/git/ref/heads/main':
+                return dict(ref='refs/heads/main',object=dict(type='commit',sha='b'*40))
+            if '/releases?per_page=100&page=' in url:
+                return [dict(tag_name=tag)] if existing else []
+            if '/releases/tags/' in url or '/git/ref/tags/' in url:
+                raise m.TransportError(404)
+            if method=='POST' and url==m.BASE+'/releases':
+                state['mutations'].append('create')
+                self.assertTrue(json.loads(body)['draft'])
+                self.assertEqual(json.loads(body)['tag_name'],tag)
+                return dict(id=7,tag_name=tag,draft=True)
+            if method=='POST' and 'uploads.github.com' in url:
+                state['mutations'].append('upload')
+                self.assertEqual(body,raw)
+                return dict(id=8,name='Morwen-clean-body-native.zip',state='uploaded',
+                            size=len(raw),digest='sha256:'+m.native.sha(raw))
+            if method=='GET' and url.endswith('/releases/assets/8'):
+                state['reads']+=1
+                self.assertTrue(binary)
+                self.assertEqual(limit,len(raw))
+                return b'WRONG' if state['reads']==bad_readback else raw
+            if method=='PATCH' and url.endswith('/releases/7'):
+                state['mutations'].append('finalize')
+                self.assertFalse(json.loads(body)['draft'])
+                return dict(id=7,tag_name=tag,draft=False,prerelease=True)
+            raise AssertionError((method,url))
+        return raw,state,api
+
+    def invoke(self, raw, api):
+        return m.publish_clean_body(raw,'SYNTHETIC','123','a'*40,'7307351529',api)
+
+    def test_create_only_double_readback(self):
+        raw,state,api=self.fake()
+        receipt=self.invoke(raw,api)
+        self.assertEqual(receipt['scope'],'PRIVATE_CANDIDATE_READBACK_VERIFIED')
+        self.assertEqual(state['mutations'],['create','upload','finalize'])
+        self.assertEqual(state['reads'],2)
+
+    def test_existing_release_no_mutation(self):
+        raw,state,api=self.fake(existing=True)
+        with self.assertRaises(ValueError): self.invoke(raw,api)
+        self.assertEqual(state['mutations'],[])
+
+    def test_draft_readback_mismatch_no_finalize(self):
+        raw,state,api=self.fake(bad_readback=1)
+        with self.assertRaises(ValueError): self.invoke(raw,api)
+        self.assertEqual(state['mutations'],['create','upload'])
+
+    def test_final_readback_mismatch_no_pass(self):
+        raw,state,api=self.fake(bad_readback=2)
+        with self.assertRaises(ValueError): self.invoke(raw,api)
+        self.assertEqual(state['mutations'],['create','upload','finalize'])
+
+    def test_destination_public_before_mutation(self):
+        raw,state,api=self.fake(public_at=2)
+        with self.assertRaises(ValueError): self.invoke(raw,api)
+        self.assertEqual(state['mutations'],[])
+
 if __name__=='__main__':
     unittest.main()
