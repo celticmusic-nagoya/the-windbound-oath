@@ -75,6 +75,8 @@ jobs:
           print('PASS: exact review archives and Ogg hashes')
           PY
           echo "TWO_MUSIC_TEST_DIR=$TWO_MUSIC_TEST_DIR" >> "$GITHUB_ENV"
+      - name: Install Opus test-fixture encoder
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Verify local audio comparison and playback
         run: node audio-compare-smoke.mjs
       - name: Verify live WIP and mobile touch navigation
@@ -93,7 +95,7 @@ jobs:
         run: |
           mkdir -p dist
           cp index.html studio.css studio-ux.css studio.js handoff-readiness.js model-inspector.js model-viewer.js artifact-verify.js zip-preview.js gallery-sync.js recent-review-artifacts.js audio-compare.js gallery-manifest.json README.md dist/
-          cp -r vendor published dist/
+          cp -r vendor published music-preview dist/
           find dist -type f -print0 | sort -z | xargs -0 sha256sum > distribution-sha256.txt
       - uses: actions/upload-artifact@v4
         with:
