@@ -38,13 +38,32 @@ test "$(grep -Fc '# Preserve immutable input before attempting any GUI action.' 
 sed '/^# Preserve immutable input before attempting any GUI action\.$/,$d' "$startup" > "$prefix"
 bash -n "$prefix"
 # The pinned prefix does not restore or load a native model.
+stage() { printf '%s\n' "$1" > evidence/qualification-stage.txt; }
+stage STARTUP_PREFIX
 bash "$prefix"
+stage INPUT_ACCESS
 grep -Fxq true evidence/input-access.txt
+stage DISPLAY_SIZE
 grep -Fxq '1024 768' evidence/input-access.txt
+# AppKit's exact bundle ID avoids ambiguous process names and AppleEvents
+# permissions. Reuse the signed app's existing activation method only once.
+frontmost() {
+  swift -e 'import AppKit; print(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")' | grep -Fxq net.pixiv.vroid.macosx
+}
 capture() {
-  osascript -e 'tell application "System Events" to get name of first application process whose frontmost is true' | grep -qi VRoid
+  stage "FOCUS_$1"
+  if ! frontmost; then
+    osascript -e 'tell application id "net.pixiv.vroid.macosx" to activate' || true
+    sleep 5
+    frontmost || return 1
+  fi
+  stage "CAPTURE_$1"
   "$gui" screenshot "evidence/$1.png"
-  "$gui" ocr "evidence/$1.png" > "evidence/$1.txt"
+  stage "OCR_$1"
+  # Qualified startup uses one Vision observation per line. two-gui ocr
+  # joins labels with " | ", incompatible with the exact-line guards.
+  swift -e 'import Vision; import Foundation; let r = VNRecognizeTextRequest(); try VNImageRequestHandler(url:URL(fileURLWithPath:CommandLine.arguments[1])).perform([r]); for o in r.results ?? [] { print(o.topCandidates(1).first?.string ?? "") }' "evidence/$1.png" > "evidence/$1.txt"
+  stage "CHECK_$1"
 }
 label() { grep -Fxq "$2" "evidence/$1.txt"; }
 contains() { grep -Fq "$2" "evidence/$1.txt"; }
