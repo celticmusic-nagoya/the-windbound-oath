@@ -19,7 +19,9 @@ elif n=='swift':
     label=a[2]; anchor=a[3]
     if label=='New': move('home','base')
     elif label=='Fem': move('base','editor')
-    elif label=='Save' and s=='menu': move('menu','save')
+    elif label=='Save' and s=='menu':
+        move('menu','save')
+        if mode=='pre_save_collision':(docs/'model.vroid').write_bytes(b'existing')
     elif label=='Save' and s=='save':
         move('save','saved')
         if mode!='no_output':
@@ -62,6 +64,8 @@ def execute(mode):
         if mode=='evidence_exists':(work/'evidence').mkdir()
         if mode=='token':env['DEST_TOKEN']='not-a-real-token'
         if mode=='linux':env['RUNNER_OS']='Linux'
+        if mode=='not_actions':env['GITHUB_ACTIONS']='false'
+        if mode=='existing_prefix':(runner/'morwen-clean-home.sh').write_bytes(b'existing')
         result=subprocess.run(['bash',str(script)],cwd=work,env=env,capture_output=True,text=True)
         status=work/'evidence/clean-start-status.txt'
         if mode=='ok':
@@ -71,8 +75,10 @@ def execute(mode):
         else:
             assert result.returncode!=0,(mode,result.stdout,result.stderr)
             assert not status.exists()
-            if mode in ('legacy','legacy_staging','evidence_exists','token','linux'): assert not (runner/'state').exists()
+            if mode in ('legacy','legacy_staging','evidence_exists','token','linux','not_actions','existing_prefix'): assert not (runner/'state').exists()
+            if mode=='existing_prefix': assert (runner/'morwen-clean-home.sh').read_bytes()==b'existing'
+            if mode=='pre_save_collision': assert (docs/'model.vroid').read_bytes()==b'existing'
         print(mode,'PASS')
 
 if __name__=='__main__':
-    for mode in ['ok','legacy','legacy_staging','evidence_exists','token','linux','wrong_base','no_output','dirty','changed']:execute(mode)
+    for mode in ['ok','legacy','legacy_staging','evidence_exists','token','linux','wrong_base','no_output','dirty','changed','not_actions','existing_prefix','pre_save_collision']:execute(mode)
