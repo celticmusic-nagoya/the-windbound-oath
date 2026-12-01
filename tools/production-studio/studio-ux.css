@@ -159,3 +159,29 @@ body.has-mini-player{padding-bottom:124px}
 .gallery-cross-search .gallery-search{width:100%;min-width:0;margin:0;min-height:44px}
 .gallery-cross-search button{min-height:44px;margin:0}
 .gallery-cross-search small{color:var(--studio-muted);line-height:1.4}
+
+/* Gallery cards: overview first, source links available without opening image review. */
+.gallery-density{grid-column:1/-1;display:flex;gap:6px;align-items:center;justify-content:flex-end}
+.gallery-density button{min-height:44px;margin:0;padding:8px 14px}
+.gallery-density button[aria-pressed="true"]{background:#e0c99b;color:#152228;border-color:#e0c99b}
+#published-gallery[data-density="compact"]{grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:12px}
+#published-gallery[data-density="expanded"]{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+#published-gallery .gallery-entry{align-self:start}
+#published-gallery .gallery-entry-stage{font-size:.76rem;color:var(--studio-muted)}
+#published-gallery .gallery-entry .gallery-image-button{margin:0;background:#111b20;border-radius:8px}
+#published-gallery .gallery-entry .gallery-image-button img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:contain;object-position:center}
+#published-gallery .gallery-entry-provenance{min-width:0;border-top:1px solid var(--workspace-edge);padding-top:4px}
+#published-gallery .gallery-entry-provenance summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:.82rem;color:#e0c99b}
+#published-gallery .gallery-entry-provenance summary::before{content:"＋";margin-right:6px}
+#published-gallery .gallery-entry-provenance[open] summary::before{content:"−"}
+#published-gallery .gallery-entry-provenance a{display:block;padding:8px 0}
+#published-gallery .gallery-entry-provenance p{font-size:.76rem}
+@media(max-width:480px){
+ #published-gallery[data-density="compact"]{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #published-gallery[data-density="compact"]>.gallery-entry{padding:8px;gap:6px}
+ #published-gallery[data-density="compact"]>.gallery-entry h3{font-size:.82rem}
+ #published-gallery[data-density="compact"]>.gallery-entry .gallery-chip{font-size:.69rem;padding:3px 5px;min-height:26px}
+ #published-gallery[data-density="compact"]>.gallery-entry .gallery-preservation{font-size:.7rem}
+ #published-gallery[data-density="compact"]>.category-back,#published-gallery[data-density="compact"]>p{grid-column:1/-1}
+ #published-gallery[data-density="expanded"]{grid-template-columns:minmax(0,1fr)}
+}
