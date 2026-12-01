@@ -90,7 +90,10 @@ jobs:
           PY
           node --check tools/production-studio/audio-compare.js
           node --check tools/production-studio/audio-compare-smoke.mjs
-          git show f1b39898c440c199df4486c85e15c5db1ca72baa:.github/workflows/production-studio-prepare-pages.yml > .github/workflows/production-studio-prepare-pages.yml
+          git fetch --no-tags --depth=1 origin f1b39898c440c199df4486c85e15c5db1ca72baa
+          test "$(git rev-parse FETCH_HEAD)" = 'f1b39898c440c199df4486c85e15c5db1ca72baa'
+          git show FETCH_HEAD:.github/workflows/production-studio-prepare-pages.yml > .github/workflows/production-studio-prepare-pages.yml
+          test "$(git hash-object .github/workflows/production-studio-prepare-pages.yml)" = '7630fc15c11311ba197c2ef80a3c8320bb0e23f1'
           git add -- .github/workflows/production-studio-prepare-pages.yml tools/production-studio/audio-compare.js tools/production-studio/audio-compare-smoke.mjs tools/production-studio/music-preview/
           git diff --cached --stat
           git config user.name 'github-actions[bot]'
