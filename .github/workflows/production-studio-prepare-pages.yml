@@ -1,60 +1,50 @@
 name: Production Studio prepare Pages files
 on:
   push:
-    branches: [studio/music-public-intake-20261201]
+    branches: [feature/two-production-studio-sync-02]
     paths: ['.github/workflows/production-studio-prepare-pages.yml']
 permissions:
   contents: write
+  actions: read
 concurrency:
-  group: studio-music-public-intake
+  group: studio-prepare-pages
   cancel-in-progress: false
 jobs:
   prepare:
-    if: github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.ref == 'refs/heads/studio/music-public-intake-20261201'
+    if: github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.ref == 'refs/heads/feature/two-production-studio-sync-02'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Verify exact authorized archive and extract only pinned files
+      - name: Reuse verified distribution
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/14733715805/zip > "$RUNNER_TEMP/studio.zip"
+          echo '00ec22389e706c42f61c14a8066fc58a855e92be6cf93bc27419e99140dce882  '"$RUNNER_TEMP/studio.zip" | sha256sum -c -
           python - <<'PY'
-          import hashlib,json,pathlib,re,stat,zipfile
-          root=pathlib.Path('tools/production-studio/music-preview')
-          archive=root/'TWO-Studio-public-preview-upload-7.zip'
-          assert archive.stat().st_size==9591143
-          assert hashlib.sha256(archive.read_bytes()).hexdigest()=='888f5f5de98c1f3df5bc2542978a57d3a9286c27ca514fee1c0587df54b63a2f'
-          catalog=json.loads(re.search(r'^const directCatalog=(\[.*\]);$',(root.parent/'audio-compare.js').read_text(),re.M).group(1))
-          assert len(catalog)==9
-          expected={t['file']:(t['bytes'],t['sha']) for t in catalog if t.get('credits')=='CREDITS-D09-D18.txt'}
-          assert len(expected)==7
-          expected['CREDITS-D09-D18.txt']=(3136,'fcde91a1e4b1f820cb9067e0854bc579dc1d708a4cbb42d7f6236a6ee0ea6787')
-          with zipfile.ZipFile(archive) as z:
-              members=z.infolist()
-              assert len(members)==len(expected) and set(z.namelist())==set(expected), 'unexpected archive members'
-              assert z.testzip() is None
-              for item in members:
-                  assert not item.is_dir() and not stat.S_ISLNK(item.external_attr>>16)
-                  size,sha=expected[item.filename]
-                  assert item.file_size==size
-                  data=z.read(item)
-                  assert hashlib.sha256(data).hexdigest()==sha,item.filename
-                  if item.filename.endswith('.ogg'): assert data.startswith(b'OggS')
-                  target=root/item.filename
-                  assert not target.exists()
-                  target.write_bytes(data)
-                  print('PASS',item.filename,size,sha)
-          print('PASS exact archive and all 8 members')
+          import zipfile, pathlib, stat
+          root=pathlib.Path('tools/production-studio')
+          with zipfile.ZipFile(pathlib.Path(__import__('os').environ['RUNNER_TEMP'])/'studio.zip') as z:
+              total=0
+              for i in z.infolist():
+                  p=pathlib.PurePosixPath(i.filename)
+                  if p.is_absolute() or '..' in p.parts or '\\' in i.filename or stat.S_ISLNK(i.external_attr>>16):
+                      raise ValueError('unsafe archive')
+                  if i.is_dir(): continue
+                  if not (i.filename=='gallery-manifest.json' or i.filename.startswith(('published/','vendor/three/'))): continue
+                  total+=i.file_size
+                  if total>128*1024*1024: raise ValueError('budget')
+                  target=root/p
+                  target.parent.mkdir(parents=True,exist_ok=True)
+                  target.write_bytes(z.read(i))
           PY
-          # Remove only the redundant transport copy from this branch's final tree;
-          # original upload remains recoverable in its existing Git commit.
-          git rm tools/production-studio/music-preview/TWO-Studio-public-preview-upload-7.zip
-          git add tools/production-studio/music-preview/*.ogg tools/production-studio/music-preview/CREDITS-D09-D18.txt
-          git fetch --no-tags origin 4bb5d73395b49cce1fe36d982df32f696dc62951
-          git show 4bb5d73395b49cce1fe36d982df32f696dc62951:.github/workflows/production-studio-prepare-pages.yml > .github/workflows/production-studio-prepare-pages.yml
-          git add .github/workflows/production-studio-prepare-pages.yml
+          sed -i 's@./node_modules/three/@./vendor/three/@g' tools/production-studio/index.html
+          git add tools/production-studio/index.html tools/production-studio/gallery-manifest.json tools/production-studio/published tools/production-studio/vendor
           git diff --cached --stat
+          if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Verify and unpack seven authorized Ogg previews; restore workflow'
-          git push origin HEAD:refs/heads/studio/music-public-intake-20261201
+          git commit -m 'Stage verified Studio Pages distribution on existing PR'
+          git push origin HEAD:refs/heads/feature/two-production-studio-sync-02
