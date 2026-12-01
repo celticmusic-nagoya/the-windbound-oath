@@ -82,11 +82,13 @@ async function loadPublishedGallery(automatic=false){
   if(typeof e.review_ref==="string"&&/^https:\/\/github\.com\/celticmusic-nagoya\/the-windbound-oath\/(?:pull\/[1-9]\d*(?:#issuecomment-[1-9]\d*)?|blob\/[a-f0-9]{40}\/AGENTS\.md#director-approved-studio-work-in-progress-publication-2026-11-26)$/.test(e.review_ref))add("公開・レビュー根拠",e.review_ref,"gallery-review-link");
  }
  function renderEntry(e){
- const tile=document.createElement("article");tile.className="tile";
+ const tile=document.createElement("article");tile.className="tile gallery-entry";
  const label=document.createElement("h3");label.textContent=e.name;tile.append(label);
+ const stage=document.createElement("p");stage.className="gallery-entry-stage";stage.textContent=(e.stage||"制作段階未記録")+" / "+(typeof e.created_at==="string"&&Number.isFinite(Date.parse(e.created_at))?e.created_at.slice(0,10):"日付未記録");tile.append(stage);
  const meta=document.createElement("div");meta.className="gallery-meta";for(const [key,value] of [["QA",e.qa],["採用",e.adoption]]){const chip=document.createElement("span");chip.className="gallery-chip";chip.textContent=key+": "+value;meta.append(chip);}tile.append(meta);
  const preservation=document.createElement("p");preservation.className="gallery-preservation";preservation.textContent="原Artifact保全: "+(e.preservation_status==="PRESERVED_AND_READBACK_VERIFIED"?"manifest申告：再取得SHA検証済み（独立未検証）":e.preservation_status==="PRESERVATION_BLOCKED"?"権利確認待ち・未保全":"未検証（公開画像と原ZIPの保全は別）");tile.append(preservation);
- provenance(e,tile);
+ const details=document.createElement("details");details.className="gallery-entry-provenance";
+ const disclosure=document.createElement("summary");disclosure.textContent="生成元・来歴";details.append(disclosure);provenance(e,details);tile.append(details);
  if(/\.(png|jpe?g)$/.test(e.path)){const img=document.createElement("img");img.src=base+e.path;img.loading="lazy";img.alt=e.name;tile.prepend(img);}
  else {
  const button=document.createElement("button"), modelNote=document.createElement("p");
@@ -168,7 +170,7 @@ async function loadPublishedGallery(automatic=false){
  // Exact HEAD grouping: only published manifest entries, never infer a revision from a filename.
  function revisionHistory(){
   publishedGalleryView="history";
-  area.replaceChildren();area.classList.remove("category-grid");
+  delete area.dataset.density;area.replaceChildren();area.classList.remove("category-grid");
   navigation([{label:"制作領域",action:home},{label:"制作改訂履歴"}]);
   const back=document.createElement("button");back.type="button";back.className="category-back";back.textContent="← カテゴリ一覧";back.onclick=home;area.append(back);
   const note=document.createElement("p");note.textContent="公開済み成果物を完全なHEADで集約。QA・採用はmanifest申告であり、修正の因果関係・全履歴・独立QAは未保証。日時は成果物登録情報のみ。";note.style.gridColumn="1/-1";area.append(note);
@@ -189,7 +191,7 @@ async function loadPublishedGallery(automatic=false){
  }
  function home(){
   publishedGalleryView="home";
-  area.replaceChildren();area.classList.add("category-grid");
+  delete area.dataset.density;area.replaceChildren();area.classList.add("category-grid");
   navigation([{label:"制作領域"}]);
   status.textContent=valid.length+" 件 / カテゴリから閲覧";
   const form=document.createElement("form");form.className="gallery-cross-search";
@@ -213,7 +215,7 @@ async function loadPublishedGallery(automatic=false){
  }
  function subhome(id,title){
   publishedGalleryView="sub";
-  area.replaceChildren();area.classList.add("category-grid");
+  delete area.dataset.density;area.replaceChildren();area.classList.add("category-grid");
   navigation([{label:"制作領域",action:home},{label:title}]);
   const back=document.createElement("button");back.type="button";back.className="category-back";back.textContent="← カテゴリ一覧";back.onclick=home;area.append(back);
   projectShortcut(id);status.textContent=title+" / "+groups.get(id).length+" 件 / サブカテゴリ";
@@ -227,6 +229,7 @@ async function loadPublishedGallery(automatic=false){
  function detail(id,title,goBack=home,subset=null,designKey=null,initialQuery=""){
  publishedGalleryView="detail";
  area.replaceChildren();area.classList.remove("category-grid");
+ area.dataset.density="compact";
  navigation([{label:"制作領域",action:home},{label:title}]);
  const back=document.createElement("button");back.type="button";back.className="category-back";back.textContent="← カテゴリ一覧";back.onclick=goBack;area.append(back);
  projectShortcut(id);
@@ -267,6 +270,12 @@ async function loadPublishedGallery(automatic=false){
  const qaFilter=makeFilter("QA状態","qa"),adoptionFilter=makeFilter("採用状態","adoption");
  const matches=e=>(filter.value==="すべて"||(e.stage||"未分類")===filter.value)&&(qaFilter.select.value===""||e.qa===qaFilter.values[Number(qaFilter.select.value)])&&(adoptionFilter.select.value===""||e.adoption===adoptionFilter.values[Number(adoptionFilter.select.value)])&&searchMatch(e,search.value);
  const clear=document.createElement("button");clear.type="button";clear.className="category-back";clear.textContent="絞り込み解除";clear.onclick=()=>{filter.value="すべて";qaFilter.select.value="";adoptionFilter.select.value="";search.value="";apply();};area.append(clear);
+ const density=document.createElement("div");density.className="gallery-density";density.setAttribute("role","group");density.setAttribute("aria-label","一覧表示方式");
+ const compact=document.createElement("button"),expanded=document.createElement("button");
+ compact.type=expanded.type="button";compact.textContent="コンパクト";expanded.textContent="詳細一覧";
+ density.append(compact,expanded);area.append(density);
+ const setDensity=value=>{area.dataset.density=value;compact.setAttribute("aria-pressed",String(value==="compact"));expanded.setAttribute("aria-pressed",String(value==="expanded"));for(const el of area.querySelectorAll(".gallery-entry-provenance"))el.open=value==="expanded";};
+ compact.onclick=()=>setDensity("compact");expanded.onclick=()=>setDensity("expanded");setDensity("compact");
  const tiles=[];
  for(const e of entries){const tile=renderEntry(e);tiles.push({tile,e});const img=tile.querySelector("img");if(img){const open=document.createElement("button");open.type="button";open.className="gallery-image-button";open.setAttribute("aria-label",e.name+" を拡大");img.replaceWith(open);open.append(img);open.onclick=()=>{
  const visiblePhotos=photos.filter(matches);
@@ -294,7 +303,7 @@ async function loadPublishedGallery(automatic=false){
  };}area.append(tile);}
  const empty=document.createElement("p");empty.textContent="条件に一致する成果物はありません。";empty.hidden=true;area.append(empty);
  const apply=()=>{let count=0;for(const {tile,e} of tiles){tile.hidden=!matches(e);if(!tile.hidden)count++;}empty.hidden=count!==0||entries.length===0;status.textContent=title+" / 表示 "+count+" 件・全 "+entries.length+" 件";};filter.onchange=apply;search.oninput=apply;qaFilter.select.onchange=apply;adoptionFilter.select.onchange=apply;if(initialQuery){apply();search.focus({preventScroll:true});}
- if(!entries.length){filter.hidden=true;search.hidden=true;qaFilter.select.hidden=true;adoptionFilter.select.hidden=true;clear.hidden=true;const p=document.createElement("p");p.textContent="成果物はまだ同期されていません。";area.append(p);}
+ if(!entries.length){density.hidden=true;filter.hidden=true;search.hidden=true;qaFilter.select.hidden=true;adoptionFilter.select.hidden=true;clear.hidden=true;const p=document.createElement("p");p.textContent="成果物はまだ同期されていません。";area.append(p);}
  }
  openGalleryCategory=id=>{const category=categories.find(([key])=>key===id);if(category){const title=category[1];if(id in subcategories)subhome(id,title);else detail(id,title);}};
  if(pendingGalleryCategory){const id=pendingGalleryCategory;pendingGalleryCategory=null;openGalleryCategory(id);}else home();
