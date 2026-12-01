@@ -49,7 +49,10 @@ jobs:
               dest=old.with_name(old.stem+'-vael.ogg') if old.name.startswith('rilde-') else old
               with tempfile.TemporaryDirectory() as d:
                   out=pathlib.Path(d)/'tagged.ogg'
-                  subprocess.run(['ffmpeg','-v','error','-i',str(old),'-map','0:a:0','-c:a','copy','-metadata:s:a:0','artist=Yuki Vael','-metadata:s:a:0','album_artist=Yuki Vael',str(out)],check=True)
+                  oldmeta=tags(old)
+                  args=['ffmpeg','-v','error','-i',str(old),'-map','0:a:0','-c:a','copy','-metadata:s:a:0','artist=Yuki Vael','-metadata:s:a:0','album_artist=Yuki Vael']
+                  if 'comment' in oldmeta: args+=['-metadata:s:a:0','comment='+oldmeta['comment'].replace('by Yukky','by Yuki Vael')]
+                  subprocess.run(args+[str(out)],check=True)
                   assert pcm(out)==before,old.name
                   meta=tags(out)
                   assert meta.get('artist')=='Yuki Vael' and meta.get('album_artist')=='Yuki Vael',meta
