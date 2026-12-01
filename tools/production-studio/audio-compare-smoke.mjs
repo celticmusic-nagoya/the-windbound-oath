@@ -215,25 +215,35 @@ try{
  const tone=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','sine=frequency=330:sample_rate=48000:duration=4','-c:a','libopus','-f','ogg','pipe:1']);
  const pin={file:'synthetic.ogg',sha:createHash('sha256').update(tone).digest('hex'),bytes:tone.length,title:'Direct synthetic tone',loop:false};
  const directPage=await browser.newPage({viewport:{width:390,height:844}});
+ const committedCatalog=JSON.parse(actualScript.match(/^const directCatalog=(\[[^\n]*\]);$/m)[1]);
+ assert.equal(committedCatalog.length,9);
+ assert.equal(new Set(committedCatalog.map(t=>t.file)).size,9);
+ for(const t of committedCatalog){const bytes=await readFile(join('music-preview',t.file));assert.equal(bytes.length,t.bytes);assert.equal(createHash('sha256').update(bytes).digest('hex'),t.sha);assert.equal(bytes.subarray(0,4).toString(),'OggS');}
+ const creditBytes=await readFile(join('music-preview','CREDITS-D09-D18.txt'));
+ assert.equal(creditBytes.length,3136);assert.equal(createHash('sha256').update(creditBytes).digest('hex'),'fcde91a1e4b1f820cb9067e0854bc579dc1d708a4cbb42d7f6236a6ee0ea6787');
+ for(const t of committedCatalog.filter(t=>t.credit))assert.ok(creditBytes.toString().includes(t.title+' — by Yukky'));
  const liveBrowser=await chromium.launch();
  try{
    const p=await liveBrowser.newPage({viewport:{width:390,height:844}});
    await p.route('https://**/*',r=>r.fulfill({status:503,body:'fixture offline'}));
    await p.goto(host+'/index.html#all');
-   assert.equal(await p.locator('#music-direct-list button').count(),2);
+   assert.equal(await p.locator('#music-direct-list button').count(),committedCatalog.length);
+   assert.equal(await p.locator('#music-direct-credits').getAttribute('href'),'music-preview/CREDITS-D09-D18.txt');
+   assert.ok(await p.locator('#music-direct-credits').isVisible());
    assert.equal(await p.locator('#music-pack').isVisible(),false);
-   for(let i=0;i<2;i++){
+   for(let i=0;i<committedCatalog.length;i++){
      await p.locator('#music-direct-list button').nth(i).click();
      await p.waitForFunction(()=>{const a=document.getElementById('music-direct-player');return a.readyState>=2&&!a.paused&&a.currentTime>0;});
      assert.match(await p.locator('#music-direct-status').innerText(),/照合済み/);
-     assert.ok(await p.locator('#music-direct-player').evaluate(a=>Math.abs(a.duration-24)<.02));
+     const media=await p.locator('#music-direct-player').evaluate(a=>({duration:a.duration,loop:a.loop}));
+     assert.ok(Math.abs(media.duration-committedCatalog[i].seconds)<.02);assert.equal(media.loop,committedCatalog[i].loop);
    }
    await p.locator('#music-library').screenshot({path:'qa-output/music-direct-mobile.png'});
    await p.setViewportSize({width:1280,height:844});
    await p.locator('#music-library').screenshot({path:'qa-output/music-direct-desktop.png'});
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  }finally{await liveBrowser.close();}
- console.log('PASS: exact Rilde A01/A02 committed Oggs, direct click and native 24s playback with default Chromium policy');
+ console.log('PASS: all 9 committed Oggs exact hashes, credits, direct native playback/duration/loop with default Chromium policy');
  const directErrors=[];directPage.on('pageerror',e=>directErrors.push(e.message));
  let requests=0;
  await directPage.route('https://**/*',route=>route.fulfill({status:503,body:'fixture offline'}));
@@ -248,7 +258,7 @@ try{
  assert.equal(await views.locator('.workspace-view:visible').count(),1);
  assert.equal(await views.locator('[data-view="overview"]').isVisible(),true);
  await views.locator('.workspace-shortcuts a[href="#music-library"]').click();
- assert.equal(await views.locator('#music-direct-list button').count(),2);
+ assert.equal(await views.locator('#music-direct-list button').count(),committedCatalog.length);
  await views.locator('#music-direct-list button').first().click();
  await views.waitForFunction(()=>{const p=document.getElementById('music-direct-player');return p.readyState>=2&&!p.paused&&p.currentTime>0;});
  await views.locator('.studio-nav a[href="#published-title"]').click();
