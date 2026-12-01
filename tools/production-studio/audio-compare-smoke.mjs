@@ -234,6 +234,15 @@ try{
  assert.equal(await views.locator('[data-view="published-title"]').isVisible(),true);
  assert.equal(await views.locator('.workspace-view:visible').count(),1);
  assert.equal(await views.locator('#music-direct-player').evaluate(p=>p.paused),false);
+ const mini=views.locator('#studio-mini-player'),toggle=views.locator('#mini-toggle');
+ assert.ok(await mini.isVisible());assert.match(await views.locator('#mini-track').innerText(),/Rilde Village/);
+ const navBox=await views.locator('.studio-nav').boundingBox(),miniBox=await mini.boundingBox();
+ assert.ok(miniBox.y+miniBox.height<=navBox.y,'mini player overlaps mobile navigation');
+ await toggle.click();await views.waitForFunction(()=>document.getElementById('music-direct-player').paused);
+ await views.locator('#mini-seek').evaluate(e=>{e.value='10';e.dispatchEvent(new Event('input',{bubbles:true}));});
+ assert.ok(Math.abs(await views.locator('#music-direct-player').evaluate(p=>p.currentTime)-10)<.3);
+ await toggle.click();await views.waitForFunction(()=>!document.getElementById('music-direct-player').paused);
+ await views.screenshot({path:'qa-output/mini-player-mobile.png'});
  await views.goBack();assert.equal(await views.locator('#music-library').isVisible(),true);
  await views.locator('.studio-nav a[href="#local-title"]').click();
  assert.equal(await views.locator('#local-title').evaluate(e=>e.open),true);
@@ -249,6 +258,15 @@ try{
  }
  await views.locator('.studio-nav a[href="#all"]').click();
  assert.equal(await views.locator('.workspace-view:visible').count(),9);
+ await views.locator('#mini-track').click();
+ assert.equal(await views.locator('#music-library').isVisible(),true);
+ await views.locator('#mini-dismiss').click();assert.equal(await mini.isVisible(),false);
+ assert.equal(await views.locator('#music-direct-player').evaluate(p=>p.paused),true);
+ await views.locator('#music-direct-list button').nth(1).click();
+ await views.waitForFunction(()=>!document.getElementById('music-direct-player').paused);
+ assert.match(await views.locator('#mini-track').innerText(),/A02/);
+ await views.locator('.studio-nav a[href="#overview"]').click();
+ await views.screenshot({path:'qa-output/mini-player-desktop.png'});
  await views.goto(host+'/index.html#music-library');
  assert.equal(await views.locator('.workspace-view:visible').count(),1);
  assert.equal(await views.locator('#music-library').isVisible(),true);
@@ -262,6 +280,7 @@ try{
  await directPage.locator('#music-direct-list button').nth(1).click();
  await directPage.waitForFunction(()=>document.getElementById('music-direct-status').textContent.includes('SHA-256不一致'));
  assert.equal(await directPage.locator('#music-direct-player').getAttribute('src'),null);
+ assert.equal(await directPage.locator('#studio-mini-player').isVisible(),false);
  assert.deepEqual(directErrors,[]);await directPage.close();
  console.log('PASS: direct playback from clean browser, no ZIP, no autoplay, exact SHA mismatch rejected');
  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
