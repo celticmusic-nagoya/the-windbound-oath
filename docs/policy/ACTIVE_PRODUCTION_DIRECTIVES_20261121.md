@@ -1,4 +1,7 @@
 # Active production directives — consolidated 2026-11-21
+
+**Current fast-production authority (2026-12-01):** `TWO-FAST-PRODUCTION-20261201` in main AGENTS governs all workstreams. No repetitive routine approvals, fixed named-AI waiting for independent candidate work, redundant unchanged-source rights/qualification reviews, or global stops for a local blocker. Continue qualified reversible work within scope and ordinary reviewed delivery. Historical technical-only export terms apply to their exact output only; separately create supported game exports from rights-cleared author-owned sources. Existing actual rights, protected shared-writer agreements, QA, privacy, cost and irreversible-action approval boundaries remain. Conflicting older administrative requirements are historical only; latest main is authoritative.
+
 Read with current main AGENTS, Production OS, retry v3 and mandatory prework. Historical run/PR pointers below are evidence only: re-fetch live state. Ordinary scoped reviewed integration follows AGENTS; formal adoption and protected or irreversible changes remain separately approved.
 
 ## Director-approved autonomous environment asset sourcing — 2026-11-21

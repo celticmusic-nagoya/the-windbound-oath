@@ -1,5 +1,8 @@
 # Mandatory pre-work rule reconciliation and stage-sequence guard — 2026-11-23
 
+**Current fast-production authority (2026-12-01):** `TWO-FAST-PRODUCTION-20261201` in main AGENTS governs all workstreams. No repetitive routine approvals, fixed named-AI waiting for independent candidate work, redundant unchanged-source rights/qualification reviews, or global stops for a local blocker. Continue qualified reversible work within scope and ordinary reviewed delivery. Historical technical-only export terms apply to their exact output only; separately create supported game exports from rights-cleared author-owned sources. Existing actual rights, protected shared-writer agreements, QA, privacy, cost and irreversible-action approval boundaries remain. Conflicting older administrative requirements are historical only; latest main is authoritative.
+
+
 **Current scoped authority (2026-12-01):** For character/NPC tools and production order, apply [TWO-CHARACTER-HYBRID-20261201](HYBRID_CUSTOM_CHARACTER_PRODUCTION_V7_20261127.md#director-approved-vroid-primary-multi-tool-quality-research-2026-12-01) and live main AGENTS/registry. Conflicting older method priorities are historical evidence only; retain non-conflicting technical guidance and existing safety/QA gates. Do not restart TripoSR resolution escalation or replace VRoid primary. Fetch exact current authority on every task; no cached instructions as current authority.
 
 
