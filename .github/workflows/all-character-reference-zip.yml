@@ -9,7 +9,7 @@ jobs:
   bundle:
     if: github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.event.repository.private == false && github.actor_id == '315379131' && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -54,9 +54,113 @@ jobs:
               assert all(hashlib.sha256(z.read(p)).hexdigest()==v['sha256'] for p,v in manifest.items())
           print(json.dumps({'files':len(manifest),'registered_views':sorted(v['registered_view'] for v in manifest.values() if v['registered_view']),'source_sha':'cb80a4c62e80ab4dec2cf545152d40687a05fef4'}))
           PY
+      - name: Compile actual source-grounded wardrobe blueprint with integrated engines
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$GITHUB_WORKSPACE/tools:$GITHUB_WORKSPACE/tools/production_qa"
+          python3 -c 'from PIL import Image'
+          python3 - <<'PY'
+          import json, hashlib, zipfile
+          from pathlib import Path
+          from PIL import Image
+          from blueprint_engine.geometry import Blueprint
+          from blueprint_engine.sources import register_source, file_sha256
+          from blueprint_engine.evidence import ESTIMATED, OFFICIAL_SOURCE_MEASURED, UNDETERMINED
+          from blueprint_engine.export import write_json, ledger
+          from blueprint_engine.measure import ImageAlphaAdapter
+          from blueprint_engine.contract import OperationRegistry
+          from blueprint_engine.cases._run import run_group
+          from shared_session_contract import fingerprint
+          from session_plan import ready
+          root=Path.cwd()
+          out=Path('Morwen-wardrobe-blueprint')
+          out.mkdir()
+          precise=root/'tools/morwen_authored_sculpt/precision_blueprint_v2.json'
+          wardrobe=json.loads(precise.read_text())['wardrobe']
+          with zipfile.ZipFile('Morwen-official-reference-recovery.zip') as z:
+              manifest=json.loads(z.read('MANIFEST_SHA256.json'))
+          views={v['registered_view']:(root/p,v['sha256']) for p,v in manifest.items() if v['registered_view']}
+          assert set(views)=={'back','left','right'}
+          bp=Blueprint(blueprint_id='MORWEN.clean.wardrobe.source.v1',asset_id='MORWEN',stage='wardrobe-blueprint',status='SOURCE_ONLY',canon_status='OFFICIAL_CLOTHED_REFERENCES; no new native adoption')
+          selectors={}
+          for view,(p,sha) in views.items():
+              cs=f'Morwen clothed {view} original image pixels, origin top-left'
+              bp.add_source(register_source(p,source_id=view,role='OFFICIAL_CANON',projection='image-2d-uncalibrated',coordinate_system=cs,units='source pixels',expected_sha256=sha,view=view,provenance='registered official wardrobe references; exact current main Git blobs',license='project-original; source already in public repository'))
+              data=wardrobe['projected_vertical_extents']['views'][view]
+              assert data['sha256']==sha
+              for part,extent in data['parts'].items():
+                  bp.add_element(element_id=f'{view}.{part}.extent',kind='dimension',module=part,sources=[view],evidence=ESTIMATED,coordinate_system=cs,units='source pixels',dims=1,value=extent,uncertainty=12.0,notes='existing official-image review estimates; projected, not metric or 3D')
+              with Image.open(p) as img:
+                  img.load()
+                  assert img.size==(1024,1536)
+                  alpha=img.getchannel('A') if 'A' in img.getbands() else None
+                  informative=alpha is not None and alpha.getextrema()[0]<128<=alpha.getextrema()[1]
+              if not informative:
+                  bp.add_question(f'{view}.alpha','No informative alpha silhouette; manual part extents remain estimates.',[view])
+                  continue
+              bbox_adapter=ImageAlphaAdapter({str(i):('bbox',i) for i in range(4)},view+'.source')
+              raw=bbox_adapter.raw(p)
+              box=raw['bbox_xyxy']
+              assert box and box[2]>box[0] and box[3]>box[1]
+              bp.add_element(element_id=view+'.alpha',kind='silhouette',module='wardrobe',sources=[view],evidence=OFFICIAL_SOURCE_MEASURED,coordinate_system=cs,units='source pixels',dims=2,value=box,uncertainty=0.0,notes='alpha of complete illustrated figure; not isolated garment geometry')
+              ss={f'bbox.{i}':('bbox',i) for i in range(4)}
+              metrics={f'bbox.{i}':dict(element=view+'.alpha',select=i,value=float(box[i]),tolerance=0.0,uncertainty=0.0,evidence=OFFICIAL_SOURCE_MEASURED) for i in range(4)}
+              # Measured horizontal sections within the registered visible span.
+              for y in range(box[1]+16,box[3],32):
+                  rr=ImageAlphaAdapter({'l':('scan',y,'left')},view+'.source').raw(p)['scanlines'][str(y)]
+                  if rr is None: continue
+                  eid=f'{view}.section.{y}'
+                  bp.add_element(element_id=eid,kind='section',module='wardrobe',sources=[view],evidence=OFFICIAL_SOURCE_MEASURED,coordinate_system=cs,units='source pixels',dims=1,value=rr,uncertainty=0.0,notes='overall projected figure; part boundaries not inferred')
+                  for i,side in enumerate(('left','right')):
+                      key=f'scan.{y}.{side}'
+                      ss[key]=('scan',y,side)
+                      metrics[key]=dict(element=eid,select=i,value=float(rr[i]),tolerance=0.0,uncertainty=0.0,evidence=OFFICIAL_SOURCE_MEASURED)
+              tid=f'morwen.clean.clothed.{view}.silhouette'
+              bp.add_group(target_id=tid,measurement_id='alpha128.'+view,coordinate_system=cs,units='source pixels',projection='image-2d-uncalibrated',metrics=metrics,operation_id='blueprint_engine.measure.image_alpha.v1',protection_scope_id=view+'.source',tolerance_basis='exact repeatability of registered source pixels')
+              selectors[tid]=(view,ss)
+          bp.add_question('wardrobe-fit','New VRoid body dimensions and calibrated view registration required for native garment fit and D4; hidden surfaces undetermined.',[m['id'] for m in wardrobe['modules']])
+          write_json(out/'blueprint.json',bp.to_dict())
+          reg=OperationRegistry()
+          # Reuse existing engine, qualify only repeatability on these exact immutable images.
+          qual={}
+          for tid,(view,ss) in selectors.items():
+              p,sha=views[view]
+              ad=ImageAlphaAdapter(ss,view+'.source')
+              qual[view]={'source_sha256':sha,'repeat_identical':ad.raw(p)==ad.raw(p)}
+          write_json(out/'source-qualification.json',qual)
+          if qual:
+              assert all(q['repeat_identical'] for q in qual.values())
+              reg.register('blueprint_engine.measure.image_alpha.v1',kind='read_only_measure',qualified=True,evidence_sha256=file_sha256(out/'source-qualification.json'))
+          results=[]
+          for tid,(view,ss) in selectors.items():
+              p,sha=views[view]
+              result,target,report=run_group(bp,tid,reg,ImageAlphaAdapter(ss,view+'.source'),native=p,native_sha=sha,baseline=sha,dependencies={'blueprint':bp.digest(),'source':sha},out=out)
+              assert result['residual']=='PASS' and result['factory']=='PASS'
+              results.append(result)
+          assert all(file_sha256(p)==sha for p,sha in views.values())
+          # The existing #468 planner is used with actual source artifacts.
+          # Do not acquire the production MORWEN lease or fake a native checkpoint.
+          hashes={'blueprint':{'wardrobe':bp.digest()},'inputs':{v:sha for v,(p,sha) in views.items()},'code':{'planner':file_sha256(root/'tools/production_qa/session_plan.py')},'environment':{'reference_contract':file_sha256(precise)},'dependencies':{},'qa':{'source':file_sha256(out/'source-qualification.json')}}
+          stage={'id':'wardrobe_source_readonly','deps':[],'fingerprint':fingerprint('MORWEN','wardrobe_source_readonly',hashes),'qualified':True,'seconds':60}
+          checkpoint={'path':'blueprint.json','sha256':file_sha256(out/'blueprint.json'),'fingerprint':stage['fingerprint'],'reopened':json.loads((out/'blueprint.json').read_text())==bp.to_dict()}
+          native_stage={'id':'wardrobe_native_edit','deps':[stage['id']],'fingerprint':fingerprint('MORWEN','wardrobe_native_edit',hashes),'qualified':False,'seconds':3600}
+          assert ready([stage,native_stage],{},out,7200,900)==[stage['id']]
+          assert ready([stage,native_stage],{stage['id']:checkpoint},out,7200,900)==[]
+          summary=dict(source_views=len(views),blueprint=bp.summary(),source_factory_results=results,planner='existing #468 ready()',native_edit='BLOCKED_PENDING_FIT_D4_AND_WRITER',formal_adoption=False)
+          write_json(out/'summary.json',summary)
+          # No source pixels or native model bytes in the engine evidence archive.
+          with zipfile.ZipFile('Morwen-wardrobe-blueprint-evidence.zip','w',zipfile.ZIP_DEFLATED) as z:
+              for p in sorted(out.rglob('*.json')):
+                  if 'factory' in p.parts: continue
+                  z.write(p,p.relative_to(out))
+          print(json.dumps({'source_views':len(views),'elements':bp.summary()['elements'],'groups':len(results),'source_factory_pass':sum(x['factory']=='PASS' for x in results),'native_edit':'NOT_RUN'}))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: Morwen-official-reference-recovery
-          path: Morwen-official-reference-recovery.zip
+          path: |
+            Morwen-official-reference-recovery.zip
+            Morwen-wardrobe-blueprint-evidence.zip
           retention-days: 7
           if-no-files-found: error
