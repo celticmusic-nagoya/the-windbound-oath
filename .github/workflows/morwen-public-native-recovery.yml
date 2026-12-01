@@ -1,10 +1,12 @@
-name: Morwen private native lineage comparison (RESET08)
+name: Morwen clean native body candidate (reviewed main route)
 on:
   pull_request:
     paths:
       - '.github/workflows/morwen-public-native-recovery.yml'
       - 'tools/production_qa/morwen_public_recovery*'
       - 'tools/production_qa/test_morwen_public_recovery.py'
+      - 'tools/production_qa/test_morwen_public_recovery_clean*'
+      - 'tools/production_qa/transfer_private_release.py'
       - 'tools/production_qa/test_morwen_public_recovery_successor.py'
       - 'tools/production_qa/test_morwen_public_recovery_source_delta.py'
       - 'tools/production_qa/morwen_public_front*'
@@ -32,7 +34,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   test:
-    if: github.event_name == 'pull_request'
+    # Both PR and reviewed main push run the same credential-free checks.
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -86,18 +89,23 @@ jobs:
           bash -n tools/production_qa/morwen_w172_views.sh
           python3 -m py_compile tools/production_qa/morwen_public_recovery_reset08.py
           python3 tools/production_qa/morwen_public_recovery_reset08.py --selftest
+          bash -n tools/production_qa/morwen_public_recovery_clean_start.sh
+          bash -n tools/production_qa/morwen_public_recovery_clean_body.sh
+          python3 tools/production_qa/test_morwen_public_recovery_clean_start.py
+          python3 tools/production_qa/test_morwen_public_recovery_clean_package.py
+          python3 tools/production_qa/test_morwen_public_recovery_clean_body_preserve.py
   clean-body-authoring:
-    # Isolated new native authoring; existing protected environment authorizes private preservation.
-    # No old model input, no production lease, no public asset upload.
+    # Existing protected main-push route. Never expose environment secrets to PR code.
+    # The reviewed merge message deliberately selects this one detached production batch.
     if: >-
       github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
       github.event.repository.private == false &&
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.number == 711 &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref == 'candidate/morwen-clean-native-start-20261201' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
       github.actor_id == '315379131' &&
-      github.run_attempt == 1
+      github.run_attempt == 1 &&
+      vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true' &&
+      startsWith(github.event.head_commit.message, '[MORWEN-CLEAN-BODY-C20]')
     needs: test
     runs-on: macos-15
     timeout-minutes: 45
@@ -107,7 +115,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -137,7 +145,7 @@ jobs:
         env:
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-          CANDIDATE_REVISION: ${{ github.event.pull_request.head.sha }}
+          CANDIDATE_REVISION: ${{ github.sha }}
         run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preflight
       - name: Install exact previously qualified signed VRoid
         shell: bash
@@ -211,26 +219,7 @@ jobs:
         env:
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-          CANDIDATE_REVISION: ${{ github.event.pull_request.head.sha }}
+          CANDIDATE_REVISION: ${{ github.sha }}
         run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preserve
-  recover:
-    if: github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor_id == '315379131' && github.run_attempt == 1 && vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    environment: two-private-preservation
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - name: Read-only lineage preflight without credentials
-        run: |
-          set -euo pipefail
-          test "$(git hash-object tools/private-preservation/release_transport.py)" = a9c2d1a28e649b76608129636b294f6e2b45c97a
-          python3 -m py_compile tools/production_qa/morwen_public_recovery_reset08.py
-          python3 tools/production_qa/morwen_public_recovery_reset08.py --selftest
-      - name: Compare exact protected native records and preserve private result
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
-          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: python3 tools/production_qa/morwen_public_recovery_reset08.py compare
+  # Historical RESET08 recovery is retained in Git history. Do not dispatch it
+  # alongside the director-approved fresh source-free character candidate.

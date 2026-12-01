@@ -14,23 +14,31 @@ from release_transport import request
 REPO='celticmusic-nagoya/the-windbound-oath'
 DEST=REPO+'-handoff'
 BASE='https://api.github.com/repos/'+DEST
-BRANCH='candidate/morwen-clean-native-start-20261201'
+ACTIVATION='[MORWEN-CLEAN-BODY-C20]'
 def need(ok):
     if not ok: raise ValueError('blocked')
 
 def gate():
     e=os.environ
-    need(e.get('GITHUB_REPOSITORY')==REPO and e.get('GITHUB_EVENT_NAME')=='pull_request'
-         and e.get('GITHUB_REF')=='refs/pull/711/merge' and e.get('GITHUB_ACTOR_ID')=='315379131'
+    need(e.get('GITHUB_REPOSITORY')==REPO and e.get('GITHUB_EVENT_NAME')=='push'
+         and e.get('GITHUB_REF')=='refs/heads/main' and e.get('GITHUB_ACTOR_ID')=='315379131'
          and e.get('GITHUB_RUN_ATTEMPT')=='1' and e.get('MORWEN_PRIVATE_TRANSFER_APPROVED')=='true'
          and bool(e.get('DEST_TOKEN')) and e.get('RUNNER_ENVIRONMENT')=='github-hosted')
     event=json.loads(Path(e['GITHUB_EVENT_PATH']).read_text())
-    pr=event['pull_request']
-    need(event['number']==711 and event['repository']['private'] is False
-         and pr['head']['ref']==BRANCH and pr['head']['repo']['full_name']==REPO
-         and pr['base']['ref']=='main' and pr['base']['repo']['full_name']==REPO
-         and pr['head']['sha']==e['CANDIDATE_REVISION']
-         and re.fullmatch('[0-9a-f]{40}',e['CANDIDATE_REVISION'])
+    # Same trusted main-push admission path previously used by protected recovery.
+    # Never accept PR code, force-push, branch creation/deletion or stale revision.
+    rev=e.get('CANDIDATE_REVISION','')
+    before=event.get('before','')
+    need(event['repository']['private'] is False
+         and event['repository']['full_name']==REPO
+         and event.get('ref')=='refs/heads/main'
+         and event.get('deleted') is False and event.get('created') is False
+         and event.get('forced') is False
+         and re.fullmatch('[0-9a-f]{40}',rev) and rev!='0'*40
+         and re.fullmatch('[0-9a-f]{40}',before) and before!='0'*40 and before!=rev
+         and event.get('after')==rev==e.get('GITHUB_SHA')
+         and event['head_commit']['id']==rev
+         and event['head_commit']['message'].startswith(ACTIVATION)
          and re.fullmatch('[1-9][0-9]{0,19}',e['GITHUB_RUN_ID']))
     repo=request(e['DEST_TOKEN'],'GET',BASE)
     need(repo.get('full_name')==DEST and repo.get('private') is True and repo.get('id')==1420925740)
