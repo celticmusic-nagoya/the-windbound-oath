@@ -227,8 +227,8 @@ const direct=document.createElement("section");direct.id="music-direct";direct.s
 direct.innerHTML='<h4 id="music-direct-title">すぐに試聴</h4><p id="music-direct-status" role="status"></p><audio id="music-direct-player" controls preload="none" hidden style="width:100%"></audio><div id="music-direct-list" class="audio-actions" style="display:grid;gap:8px"></div>';
 section.querySelector('label[for="music-pack"]').before(direct);
 const directStatus=direct.querySelector("#music-direct-status"),directPlayer=direct.querySelector("audio"),directList=direct.querySelector("#music-direct-list");
-let directGeneration=0,directURL=null,directAbort=null;
-function resetDirect(){directGeneration++;directAbort?.abort();directAbort=null;directPlayer.pause();directPlayer.removeAttribute("src");directPlayer.load();directPlayer.hidden=true;if(directURL)URL.revokeObjectURL(directURL);directURL=null;}
+let directGeneration=0,directURL=null,directAbort=null,directTrack=null;
+function resetDirect(){directGeneration++;directAbort?.abort();directAbort=null;directPlayer.pause();directPlayer.removeAttribute("src");directPlayer.load();directPlayer.hidden=true;if(directURL)URL.revokeObjectURL(directURL);directURL=null;directTrack=null;if(miniSource===directPlayer)miniSource=null;updateMini();}
 async function playDirect(t){
   resetDirect();const token=directGeneration,controller=new AbortController();directAbort=controller;directStatus.textContent=t.title+"｜取得・照合中";
   try{
@@ -239,7 +239,7 @@ async function playDirect(t){
     const blob=new Blob(chunks,{type:"audio/ogg; codecs=opus"});
     require(blob.size===t.bytes&&await hash(await blob.arrayBuffer())===t.sha,"音源SHA-256不一致");
     if(token!==directGeneration)return;
-    directURL=URL.createObjectURL(blob);directPlayer.src=directURL;directPlayer.hidden=false;directPlayer.loop=t.loop===true;
+    directURL=URL.createObjectURL(blob);directPlayer.src=directURL;directPlayer.hidden=false;directPlayer.loop=t.loop===true;directTrack=t;miniSource=directPlayer;updateMini();
     directStatus.textContent=t.title+"｜照合済み・試聴候補";
     try{await directPlayer.play();}catch{if(token===directGeneration)directStatus.textContent=t.title+"｜下の再生ボタンで開始してください";}
   }catch(e){if(token===directGeneration)directStatus.textContent="再生できません："+e.message;}
@@ -267,6 +267,30 @@ controls.before(mediaPanel);
 const get=id=>document.getElementById(id),input=get("music-pack"),load=get("music-pack-load"),status=get("music-pack-status"),results=get("music-pack-results"),player=get("music-player"),a=get("music-track-a"),b=get("music-track-b"),now=get("music-now");
 let gen=0,tracks=[],active=-1,urls=[],verifiedZip=null,verifiedVersion=null;
 const save=get("music-cache-save"),forget=get("music-cache-delete"),cacheStatus=get("music-cache-status");
+// One shared mini controller; no second audio element, download or persistent history.
+const mini=document.createElement("aside");mini.id="studio-mini-player";mini.hidden=true;mini.setAttribute("aria-label","楽曲ミニプレイヤー");
+mini.innerHTML='<div class="mini-info"><span class="mini-kicker">NOW PLAYING / 試聴候補</span><a id="mini-track" href="#music-library"></a></div><button type="button" id="mini-toggle" aria-label="再生">▶</button><button type="button" id="mini-dismiss" aria-label="停止して閉じる">×</button><div class="mini-timeline"><span id="mini-elapsed">0:00</span><input id="mini-seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="再生位置"><span id="mini-duration">0:00</span></div>';
+document.body.append(mini);
+const miniTitle=get("mini-track"),miniToggle=get("mini-toggle"),miniDismiss=get("mini-dismiss"),miniSeek=get("mini-seek"),miniElapsed=get("mini-elapsed"),miniDuration=get("mini-duration");
+let miniSource=null;
+function timeLabel(seconds){const s=Math.max(0,Math.floor(Number.isFinite(seconds)?seconds:0));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
+function updateMini(){
+ const p=miniSource,t=p===directPlayer?directTrack:p===player?tracks[active]:null;
+ const visible=Boolean(p&&t&&p.getAttribute("src"));
+ mini.hidden=!visible;document.body.classList.toggle("has-mini-player",visible);
+ if(!visible)return;
+ const duration=Number.isFinite(p.duration)&&p.duration>0?p.duration:0;
+ miniTitle.textContent=t.title;miniToggle.textContent=p.paused?"▶":"Ⅱ";miniToggle.setAttribute("aria-label",p.paused?"再生":"一時停止");
+ miniSeek.disabled=!duration;miniSeek.max=String(duration||1);miniSeek.value=String(Math.min(p.currentTime,duration));miniElapsed.textContent=timeLabel(p.currentTime);miniDuration.textContent=timeLabel(duration);
+}
+for(const p of [directPlayer,player]){
+ for(const event of ["pause","timeupdate","durationchange","loadedmetadata","ended","emptied","seeked"])p.addEventListener(event,()=>{if(miniSource===p)updateMini();});
+ p.addEventListener("play",()=>{miniSource=p;updateMini();});
+}
+miniToggle.addEventListener("click",async()=>{const p=miniSource;if(!p)return;if(!p.paused){p.pause();return;}try{await p.play();}catch{updateMini();}});
+miniDismiss.addEventListener("click",()=>{miniSource?.pause();miniSource=null;updateMini();});
+miniSeek.addEventListener("input",()=>{if(miniSource&&Number.isFinite(miniSource.duration)&&miniSource.duration>0){miniSource.currentTime=Number(miniSeek.value);updateMini();}});
+miniTitle.addEventListener("click",e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;e.preventDefault();document.querySelector('.studio-nav a[href="#music-library"]')?.click();});
 const DB="two-studio-music-cache-v1", STORE="review-packs";
 const versionSelect=get("music-cache-version");for(const v of versions){const o=document.createElement("option");o.value=v.key;o.textContent=v.label;versionSelect.append(o);}
 let cacheBusy=false;
@@ -279,7 +303,7 @@ async function cacheOp(mode,operation){
 async function cacheTask(work){if(cacheBusy)return;cacheBusy=true;cacheControls();try{await work();}catch(e){cacheStatus.textContent="端末保存を利用できません："+(e?.message||"不明なエラー");}finally{cacheBusy=false;cacheControls();}}
 const hash=async data=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),x=>x.toString(16).padStart(2,"0")).join("");
 function require(ok,msg){if(!ok)throw Error(msg);}
-function reset(){quick.replaceChildren();group.replaceChildren(new Option("すべて",""));sequential.checked=false;count.textContent="";prev.disabled=true;next.disabled=true;gen++;verifiedZip=null;verifiedVersion=null;cacheControls();player.pause();player.removeAttribute("src");player.load();urls.forEach(URL.revokeObjectURL);urls=[];tracks=[];active=-1;a.replaceChildren();b.replaceChildren();results.hidden=true;load.disabled=false;status.textContent="未読込";now.textContent="";}
+function reset(){quick.replaceChildren();group.replaceChildren(new Option("すべて",""));sequential.checked=false;count.textContent="";prev.disabled=true;next.disabled=true;gen++;verifiedZip=null;verifiedVersion=null;cacheControls();player.pause();player.removeAttribute("src");player.load();urls.forEach(URL.revokeObjectURL);urls=[];tracks=[];active=-1;a.replaceChildren();b.replaceChildren();results.hidden=true;load.disabled=false;status.textContent="未読込";now.textContent="";if(miniSource===player)miniSource=null;updateMini();}
 function storedEntries(buffer,count){
   const v=new DataView(buffer),dec=new TextDecoder("utf-8",{fatal:true}),end=v.byteLength-22,entries=new Map();
   require(end>=0&&v.getUint32(end,true)===0x06054b50&&v.getUint16(end+20,true)===0,"ZIP終端不正");
@@ -325,12 +349,12 @@ player.addEventListener("ended",()=>{if(sequential.checked&&visibleIndices().inc
 async function choose(index,{restart=false}={}){
   const t=tracks[index];if(!t)return;const token=gen,position=!restart&&active>=0&&["主題","戦闘曲","演出デモ"].includes(t.group)&&tracks[active].group===t.group&&Math.abs(tracks[active].seconds-t.seconds)<=.05?player.currentTime:0;
   if(active!==index){player.pause();active=index;player.src=urls[index];if(position>0){player.addEventListener("loadedmetadata",()=>{if(token===gen&&active===index)player.currentTime=Math.min(position,player.duration);},{once:true});}}
-  updateMode();updateList();try{await player.play();}catch(e){if(token===gen&&active===index)status.textContent="音声再生には再生ボタンの操作が必要です。";}
+  updateMode();updateList();miniSource=player;updateMini();try{await player.play();}catch(e){if(token===gen&&active===index)status.textContent="音声再生には再生ボタンの操作が必要です。";}
 }
 input.addEventListener("change",reset);get("music-pack-clear").addEventListener("click",()=>{reset();input.value="";});
 load.addEventListener("click",async()=>{reset();const token=gen;load.disabled=true;status.textContent="端末内でSHA照合中";try{await importPack(input.files[0],token);}catch(e){if(token===gen)status.textContent="照合失敗："+e.message;}finally{if(token===gen)load.disabled=false;}});
 get("music-play-a").addEventListener("click",()=>choose(Number(a.value)));get("music-play-b").addEventListener("click",()=>choose(Number(b.value)));
-const others=[get("audio-a"),get("audio-b")].filter(Boolean);player.addEventListener("play",()=>{others.forEach(p=>p.pause());resetDirect();});others.forEach(p=>p.addEventListener("play",()=>{player.pause();resetDirect();}));directPlayer.addEventListener("play",()=>{player.pause();others.forEach(p=>p.pause());});save.addEventListener("click",()=>{const zip=verifiedZip,v=verifiedVersion;if(!zip||!v)return;cacheTask(async()=>{await cacheOp("readwrite",s=>s.put(zip,v.key));cacheStatus.textContent=v.label+"：端末に保存済み。次回は自動照合します。";});});
+const others=[get("audio-a"),get("audio-b")].filter(Boolean);player.addEventListener("play",()=>{others.forEach(p=>p.pause());resetDirect();});others.forEach(p=>p.addEventListener("play",()=>{player.pause();resetDirect();miniSource=null;updateMini();}));directPlayer.addEventListener("play",()=>{player.pause();others.forEach(p=>p.pause());});save.addEventListener("click",()=>{const zip=verifiedZip,v=verifiedVersion;if(!zip||!v)return;cacheTask(async()=>{await cacheOp("readwrite",s=>s.put(zip,v.key));cacheStatus.textContent=v.label+"：端末に保存済み。次回は自動照合します。";});});
 forget.addEventListener("click",()=>{const key=versionSelect.value;reset();input.value="";cacheTask(async()=>{await cacheOp("readwrite",s=>s.delete(key));cacheStatus.textContent="選択した版の端末保存を削除しました。別の版と元のZIPは保持されます。";});});
 function restoreCache(preferLatest=false){cacheTask(async()=>{const token=gen;let v=versions.find(v=>v.key===versionSelect.value),zip=null;if(preferLatest){for(const candidate of [...versions].reverse()){zip=await cacheOp("readonly",s=>s.get(candidate.key));if(zip){v=candidate;break;}}}else{zip=await cacheOp("readonly",s=>s.get(v.key));}if(token!==gen)return;if(!zip){cacheStatus.textContent="端末保存なし";return;}versionSelect.value=v.key;cacheStatus.textContent="保存済みZIPを再照合中";try{require(zip.size===v.bytes&&await hash(await zip.arrayBuffer())===v.sha,"保存版不一致");await importPack(zip,token);if(token===gen)cacheStatus.textContent=v.label+"：端末に保存済み（再照合済み）";}catch(e){if(token===gen)cacheStatus.textContent="保存済みZIPの照合失敗。削除して正しいZIPを選択してください。";}});}
 versionSelect.addEventListener("change",()=>{reset();input.value="";restoreCache();});
