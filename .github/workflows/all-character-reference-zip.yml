@@ -1,90 +1,62 @@
 name: Build all-character design reference ZIP
 on:
   push:
-    branches-ignore:
-      - 'two-asset-lease/v1/**'
-      - 'two-checkpoint/v1/**'
-    tags-ignore:
-      - 'two-asset-lease/v1/**'
-      - 'two-checkpoint/v1/**'
-    paths:
-      - '.github/workflows/all-character-reference-zip.yml'
-  workflow_dispatch:
+    branches: ['candidate/morwen-official-reference-recovery-20261201']
+    paths: ['.github/workflows/all-character-reference-zip.yml']
 permissions:
   contents: read
 jobs:
   bundle:
-    runs-on: ubuntu-latest
+    if: github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.event.repository.private == false && github.actor_id == '315379131' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          path: game
-      - uses: actions/checkout@v4
-        with:
-          repository: celticmusic-nagoya/the-windbound-oath-website
-          path: website
-      - name: Build curated comprehensive ZIP and SHA manifest
+          ref: cb80a4c62e80ab4dec2cf545152d40687a05fef4
+          persist-credentials: false
+      - name: Recover only exact existing public Morwen reference files
         shell: bash
         run: |
-          python - <<'PY'
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, subprocess, zipfile
           from pathlib import Path
-          import hashlib, json, re, zipfile
-          roots = {'game':Path('game'), 'website':Path('website')}
-          selected = {}
-          def add(source, p, reason):
-              if p.is_file() and p.suffix.lower() in ('.png','.jpg','.jpeg','.webp'):
-                  rel=p.relative_to(roots[source]).as_posix()
-                  selected[(source,rel)]=reason
-          game=roots['game']
-          # All explicitly approved masters, their references and unverified Liam master candidate.
-          for p in (game/'assets/companions').rglob('*'):
-              if p.is_file() and ('/master/' in p.as_posix() or '/reference/' in p.as_posix() or p.name in ('liam_character_design_04.png','liam_idle.png')):
-                  add('game',p,'approved_or_candidate_companion_source')
-          # Every named portrait's base expressions, no blink frame flood.
-          for p in (game/'assets/images/characters/portraits').rglob('*'):
-              if p.is_file() and not any(s in p.parts for s in ('blink','mouth','provisional-20c')):
-                  add('game',p,'character_portrait')
-          for p in (game/'assets/images/characters').glob('*.png'):
-              add('game',p,'character_fullbody_or_back_reference')
-          # All NPC/enemy archetypes, idle first and one representative action per archetype.
-          for prefix in ('img/field/lind/npc','img/field/moss','img/field/characters','img/field/monsters','img/battle/characters','img/battle/enemies'):
-              base=game/prefix
-              if not base.exists():continue
-              by_group={}
-              for p in base.rglob('*'):
-                  if not p.is_file() or p.suffix.lower() not in ('.png','.webp','.jpg'):continue
-                  rel=p.relative_to(base)
-                  if prefix=='img/field/moss' and not re.search(r'(npc|monster|enemy|character|fairy|soldier|goblin|slime|bat|boar)',str(rel),re.I):continue
-                  group=str(rel.parent)
-                  by_group.setdefault(group,[]).append(p)
-              for group,ps in by_group.items():
-                  ps.sort(key=lambda p:(0 if re.search(r'idle|normal|reference|stand',p.name,re.I) else 1,p.name))
-                  for p in ps[:3]:add('game',p,'representative_npc_enemy_or_battle')
-          for p in (game/'docs/art/reference/characters').glob('*.png'):
-              add('game',p,'design_reference')
-          # Website official published art (images only, avoid background/gallery noise).
-          for p in roots['website'].rglob('*'):
-              if p.is_file() and p.suffix.lower() in ('.png','.jpg','.jpeg','.webp') and re.search(r'(character|portrait|morwen|serena|aidan|fiona|emma|liam|bram|lou|rue|npc|enemy|goblin)',p.as_posix(),re.I):
-                  add('website',p,'published_site_character_reference')
-          manifest={'purpose':'all-character official-design visual comparison; no approval inferred',
-                    'game_ref':'workflow checkout commit','website_ref':'workflow checkout commit',
-                    'items':[],'categories':{}}
-          out=Path('THE_WINDBOUND_OATH_ALL_CHARACTER_REFERENCES.zip')
-          with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=5,allowZip64=True) as z:
-              for (source,rel),reason in sorted(selected.items()):
-                  p=roots[source]/rel
-                  arc=f'{source}/{rel}'
+          root = 'assets/official/characters/morwen/turnaround/'
+          expected = {
+              root+'file_00000000055481f8bac7574e5cab00dc.png': ('bd1cea400100384e6e81575ca1194ed35d5a3a04',2183042),
+              root+'file_0000000035a0820989d20c639724cc25.png': ('fee98c270d3bc841b51fe6061d6facafe388b5db',1824322),
+              root+'file_00000000a6308211aaeeb9e2482c2e83.png': ('f201ce384846235593bd56bde875c2da0b4e8795',2063001),
+              'assets/companions/morwen/master/morwen-full-body-v3.png': ('c1f128d8bf43d75b14942882a3d14ebb198a6b55',2296501),
+              'assets/companions/morwen/reference/morwen-design-sheet-v3.png': ('c03628a5768e8ca5006f3b5741ce5f34452f9f41',2862466),
+          }
+          known = {
+              '9cf2f27448303aa60c603f0f32a7baada234fec8cae5108bf8103a9ae7547e69':'back',
+              'd858c428c64007596302057453f414dd43c580bc1546b9578c3d1dfb0af17591':'left',
+              '7eeff76ac07f631c14cb536e0e08346cfe815247a88520fb5a68cf0e877e5548':'right',
+          }
+          assert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip() == 'cb80a4c62e80ab4dec2cf545152d40687a05fef4'
+          manifest = {}
+          with zipfile.ZipFile('Morwen-official-reference-recovery.zip','w',compression=zipfile.ZIP_STORED) as z:
+              for path,(blob,size) in expected.items():
+                  p=Path(path)
+                  assert p.is_file() and not p.is_symlink()
                   data=p.read_bytes()
-                  z.writestr(arc,data)
-                  manifest['items'].append({'path':arc,'reason':reason,'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()})
-                  manifest['categories'][reason]=manifest['categories'].get(reason,0)+1
-              z.writestr('README_JA.txt','THE WINDBOUND OATH 公式デザイン比較用原本集\\n採用済み/未確認/参考資料が混在します。原本を無加工で格納し、manifest.jsonにSHA-256を記録。\\nこのZIP内の全画像が正式採用済みという意味ではありません。\\n')
-              z.writestr('MANIFEST_SHA256.json',json.dumps(manifest,ensure_ascii=False,indent=2))
-          print(json.dumps({'zip':str(out),'files':len(selected),'categories':manifest['categories'],'bytes':out.stat().st_size},ensure_ascii=False))
+                  assert len(data)==size
+                  assert hashlib.sha1(b'blob %d\0'%len(data)+data).hexdigest()==blob
+                  assert data[:8]==b'\x89PNG\r\n\x1a\n'
+                  sha=hashlib.sha256(data).hexdigest()
+                  manifest[path]={'git_blob':blob,'bytes':size,'sha256':sha,'registered_view':known.get(sha)}
+                  z.writestr(path,data)
+              z.writestr('MANIFEST_SHA256.json',json.dumps(manifest,indent=2,sort_keys=True))
+          with zipfile.ZipFile('Morwen-official-reference-recovery.zip') as z:
+              assert len(z.namelist())==6 and z.testzip() is None
+              assert all(hashlib.sha256(z.read(p)).hexdigest()==v['sha256'] for p,v in manifest.items())
+          print(json.dumps({'files':len(manifest),'registered_views':sorted(v['registered_view'] for v in manifest.values() if v['registered_view']),'source_sha':'cb80a4c62e80ab4dec2cf545152d40687a05fef4'}))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: THE_WINDBOUND_OATH_ALL_CHARACTER_REFERENCES
-          path: THE_WINDBOUND_OATH_ALL_CHARACTER_REFERENCES.zip
-          retention-days: 30
+          name: Morwen-official-reference-recovery
+          path: Morwen-official-reference-recovery.zip
+          retention-days: 7
           if-no-files-found: error
