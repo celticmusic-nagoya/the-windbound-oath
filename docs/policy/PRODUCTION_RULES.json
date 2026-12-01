@@ -809,6 +809,24 @@
     "conflicting_administrative_requirements": "SUPERSEDED_HISTORY_ONLY",
     "preserve_existing_asset_specific_lease_and_approval_boundaries": true,
     "rights_privacy_platform_permissions_quality_cost_gates_retained": true,
-    "runtime_enforcement": "POLICY_ONLY_NOT_UNIVERSALLY_VERIFIED"
+    "runtime_enforcement": "POLICY_ONLY_NOT_UNIVERSALLY_VERIFIED",
+    "detached_candidate_execution": {
+      "decision_id": "TWO-DETACHED-CANDIDATE-PRODUCTION-20261201",
+      "approved": "2026-12-01",
+      "scope": "all_TWO_agents_automations_workstreams",
+      "authority": "AGENTS.md#director-approved-uninterrupted-independent-candidate-production-2026-12-01",
+      "isolated_native_candidate_authoring": "STANDING_AUTHORIZED_INCLUDING_COMPLETE_DELIVERABLE",
+      "legacy_asset_lease_or_handoff_prerequisite": false,
+      "named_agent_assignment_or_ack_prerequisite": false,
+      "routine_reapproval": false,
+      "distinct_workspace_and_candidate_identity_required": true,
+      "protected_shared_asset_mutation_requires_existing_fence": true,
+      "actual_permissions_privacy_rights_cost_preserved": true,
+      "formal_adoption_and_irreversible_action_gates_preserved": true,
+      "existing_qualified_engines_and_private_preservation_only": true,
+      "new_controller": false,
+      "independent_acceptance_at_adoption_integration": true,
+      "runtime_enforcement": "POLICY_ONLY_NOT_UNIVERSALLY_VERIFIED"
+    }
   }
 }
