@@ -28,3 +28,19 @@ The director authorized public preview Ogg only. The seven tagged Oggs below are
 | D16-After-the-Storm.ogg | 548470 | f9c4a3ffe63a688a052bd3109697b2d0c6fd8164bdd609e1ebe4f79c41204c31 |
 | D17-The-Parting-Path.ogg | 1550332 | c6ab70d19f2b47671e95c66bd37bd7dcf8fb234811a5e69c2d936c6d55db6255 |
 | D18-The-Road-Home.ogg | 1820947 | 179458b30410cca568e37a4763f47e53490c3c402ae15a9869c68a63e5d8544c |
+
+## Artist correction (2026-12-01)
+
+Director decision #706 comment 7298636486 supersedes earlier artist wording: **by Yuki Vael**; artist/album artist Yuki Vael. The preceding intake table and credits hash are historical original-source pins at main f1b39898. Current public derivatives use verified stream-copy metadata changes only, exact decoded f32le equality, no re-encoding or changed rights. Original A01/A02 comparison bytes retained, dedicated tagged copies for direct playback. No additional track approved. Current credits SHA-256: 238108e5dd70418d455eaa3b20213b1d0afdc0d98f2e82bc81b8f7e79ca5e356 (3376 bytes).
+
+| Source | Current public file | Bytes | SHA-256 | Decoded f32le SHA-256 |
+|---|---|---:|---|---|
+| rilde-a01.ogg | rilde-a01-vael.ogg | 408480 | 52cd205c94864f570ba4b338102dbf818b356e38df1e696efbca20992fc5d82c | 40e950bd4d4bc1850a72f42e7c5b130443675e0c4f6556e2b8007c26f4d07ee1 |
+| rilde-a02.ogg | rilde-a02-vael.ogg | 356478 | 8508922fea01543cd3051105d4e8ef4918b129b7dec3b806e9c05a38a4aec0b1 | b9182f90716fe97406492982743649fd03a010019ad70f39bc9099347f4fbbc5 |
+| D09-The-Silver-Grove.ogg | D09-The-Silver-Grove.ogg | 1282018 | 4b3714d1e36335209ac2469248560b3df0e14c02f4ddca935dac2a1825f95beb | b6e436f73c1b7e8d19847ea451dec33da8b84b8eabd4f4cec08d56c78778a00c |
+| D11-The-Oath-at-Dawn.ogg | D11-The-Oath-at-Dawn.ogg | 1596892 | 1e3b4f958140cb2d2b58dcc3f9e00a0c449df5999bc9bd92a3625da985b45406 | 44e08a8a11dcf9f7a4b20ea494942b1010282e2a781ee6b12b8ae9e45e01d99a |
+| D14-Beneath-the-Hollow.ogg | D14-Beneath-the-Hollow.ogg | 1745817 | eb90bbd52cdfc2629d8a1930bbbb0e439ff4a95e119ea3359a8700ca0c973534 | 74d9a4b5d8c2b8568880d4909040523d747c7a89e8eb853fe43f921d8ff2ce2f |
+| D15-The-Broken-Crown.ogg | D15-The-Broken-Crown.ogg | 1042585 | ff787fac124f8294640e029366ee22210da0c9b5a3e1389e57d19a023fb2aa8b | 564c0d6547336d2d5f3b53633d2a3ef782bf735f70596ec136f52d57491533b0 |
+| D16-After-the-Storm.ogg | D16-After-the-Storm.ogg | 548484 | 9269f0b0aebe74b8c73a2c8de8fbfb90fca601dd07529e8f1dfa86ba8ed0aa97 | 8979bee8a4218c380caa564fdef61f9f3eff8fbafb57ab0bd59b223a3995befc |
+| D17-The-Parting-Path.ogg | D17-The-Parting-Path.ogg | 1550346 | 842d07085f71779ef229eedf3239882ff307393b5f3faffe6eea52a1822717dc | d5c0339705badec07edae233d1c04b144d206be1e6625b0046e7c0e2c8a18d57 |
+| D18-The-Road-Home.ogg | D18-The-Road-Home.ogg | 1820961 | 41bf45be2ef16763bee729085e26653e765542be1fca0c9a24ebf98d27884d79 | c51772914743a8f7da85e5b97e76dcf3699e239e27a42e2190c102313422aeb4 |

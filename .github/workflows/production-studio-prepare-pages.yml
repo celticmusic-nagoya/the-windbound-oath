@@ -1,7 +1,7 @@
 name: Production Studio prepare Pages files
 on:
   push:
-    branches: [studio/music-artist-correction-20261201]
+    branches: [feature/two-production-studio-sync-02]
     paths: ['.github/workflows/production-studio-prepare-pages.yml']
 permissions:
   contents: write
@@ -11,92 +11,40 @@ concurrency:
   cancel-in-progress: false
 jobs:
   prepare:
-    if: github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.ref == 'refs/heads/studio/music-artist-correction-20261201'
+    if: github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.ref == 'refs/heads/feature/two-production-studio-sync-02'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Verify exact public inputs and correct artist metadata without re-encoding
+      - name: Reuse verified distribution
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          command -v ffmpeg && command -v ffprobe || { sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; }
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/14733715805/zip > "$RUNNER_TEMP/studio.zip"
+          echo '00ec22389e706c42f61c14a8066fc58a855e92be6cf93bc27419e99140dce882  '"$RUNNER_TEMP/studio.zip" | sha256sum -c -
           python - <<'PY'
-          import hashlib,json,pathlib,re,subprocess,tempfile
+          import zipfile, pathlib, stat
           root=pathlib.Path('tools/production-studio')
-          js=root/'audio-compare.js'
-          smoke=root/'audio-compare-smoke.mjs'
-          credit=root/'music-preview/CREDITS-D09-D18.txt'
-          readme=root/'music-preview/README.md'
-          sha=lambda b:hashlib.sha256(b).hexdigest()
-          s=js.read_text()
-          match=re.search(r'^const directCatalog=(\[[^\n]*\]);$',s,re.M)
-          rows=json.loads(match[1])
-          assert len(rows)==9 and len({x['file'] for x in rows})==9
-          assert {x['file'].split('-')[0] for x in rows}=={'rilde','D09','D11','D14','D15','D16','D17','D18'}
-          def pcm(p):
-              return subprocess.check_output(['ffmpeg','-v','error','-i',str(p),'-map','0:a:0','-f','f32le','-acodec','pcm_f32le','pipe:1'])
-          def tags(p):
-              j=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(p)]))
-              assert len(j['streams'])==1 and j['streams'][0]['codec_name']=='opus'
-              return {k.lower():v for k,v in j['streams'][0].get('tags',{}).items()}
-          receipt=[]
-          for t in rows:
-              old=root/'music-preview'/t['file']
-              raw=old.read_bytes()
-              assert len(raw)==t['bytes'] and sha(raw)==t['sha'] and raw.startswith(b'OggS')
-              before=pcm(old)
-              # Preserve exact original A01/A02 comparison inputs in their existing paths.
-              dest=old.with_name(old.stem+'-vael.ogg') if old.name.startswith('rilde-') else old
-              with tempfile.TemporaryDirectory() as d:
-                  out=pathlib.Path(d)/'tagged.ogg'
-                  oldmeta=tags(old)
-                  args=['ffmpeg','-v','error','-i',str(old),'-map','0:a:0','-c:a','copy','-metadata:s:a:0','artist=Yuki Vael','-metadata:s:a:0','album_artist=Yuki Vael']
-                  if 'comment' in oldmeta: args+=['-metadata:s:a:0','comment='+oldmeta['comment'].replace('by Yukky','by Yuki Vael')]
-                  subprocess.run(args+[str(out)],check=True)
-                  assert pcm(out)==before,old.name
-                  meta=tags(out)
-                  assert meta.get('artist')=='Yuki Vael' and meta.get('album_artist')=='Yuki Vael',meta
-                  assert all('Yukky' not in str(v) for v in meta.values()),meta
-                  data=out.read_bytes()
-              dest.write_bytes(data)
-              receipt.append({'source':old.name,'old_sha':t['sha'],'file':dest.name,'bytes':len(data),'sha':sha(data),'decoded_f32le_sha':sha(before),'artist':'Yuki Vael'})
-              t.update(file=dest.name,bytes=len(data),sha=sha(data),credit='by Yuki Vael')
-              print('PASS exact old SHA, identical decoded PCM, corrected artist and album artist',dest.name,sha(data),flush=True)
-          assert sha(credit.read_bytes())=='fcde91a1e4b1f820cb9067e0854bc579dc1d708a4cbb42d7f6236a6ee0ea6787'
-          c=credit.read_text().replace('by Yukky','by Yuki Vael')
-          c+='\n## Rilde Village — A01 — by Yuki Vael\nOriginal synthesized music; no external sample dependencies.\n\n## Rilde Village — A02 — by Yuki Vael\nOriginal synthesized music; no external sample dependencies.\n'
-          credit.write_text(c)
-          cb=credit.read_bytes()
-          s=s[:match.start()]+ 'const directCatalog='+json.dumps(rows,ensure_ascii=False,separators=(',',':'))+';'+s[match.end():]
-          assert 'miniTitle.textContent=t.title;' in s
-          s=s.replace('miniTitle.textContent=t.title;','miniTitle.textContent=t.title+(p===directPlayer&&t.credit?" — "+t.credit:"");')
-          s=s.replace('directStatus.textContent=t.title+"｜照合済み・試聴候補";','directStatus.textContent=t.title+(t.credit?" — "+t.credit:"")+"｜照合済み・試聴候補";')
-          s=s.replace('directStatus.textContent=t.title+"｜下の再生ボタンで開始してください"','directStatus.textContent=t.title+(t.credit?" — "+t.credit:"")+"｜下の再生ボタンで開始してください"')
-          js.write_text(s)
-          t=smoke.read_text()
-          assert "assert.equal(creditBytes.length,3136);" in t
-          t=t.replace("assert.equal(creditBytes.length,3136);",f"assert.equal(creditBytes.length,{len(cb)});").replace('fcde91a1e4b1f820cb9067e0854bc579dc1d708a4cbb42d7f6236a6ee0ea6787',sha(cb)).replace("t.title+' — by Yukky'","t.title+' — by Yuki Vael'")
-          old="for(const t of committedCatalog.filter(t=>t.credit))assert.ok(creditBytes.toString().includes(t.title+' — by Yuki Vael'));"
-          assert old in t
-          t=t.replace(old,old+"\n assert.ok(committedCatalog.every(t=>t.credit==='by Yuki Vael'));")
-          old="assert.match(await p.locator('#music-direct-status').innerText(),/照合済み/);"
-          assert old in t
-          t=t.replace(old,old+"\n     assert.match(await p.locator('#music-direct-list button').nth(i).innerText(),/by Yuki Vael/);\n     assert.match(await p.locator('#mini-track').innerText(),/by Yuki Vael/);",1)
-          smoke.write_text(t)
-          with readme.open('a') as f:
-              f.write('\n## Artist correction (2026-12-01)\n\nDirector decision #706 comment 7298636486 supersedes earlier artist wording: **by Yuki Vael**; artist/album artist Yuki Vael. The preceding intake table and credits hash are historical original-source pins at main f1b39898. Current public derivatives use verified stream-copy metadata changes only, exact decoded f32le equality, no re-encoding or changed rights. Original A01/A02 comparison bytes retained, dedicated tagged copies for direct playback. No additional track approved. Current credits SHA-256: '+sha(cb)+' ('+str(len(cb))+' bytes).\n\n| Source | Current public file | Bytes | SHA-256 | Decoded f32le SHA-256 |\n|---|---|---:|---|---|\n')
-              for t in receipt:f.write('| '+t['source']+' | '+t['file']+' | '+str(t['bytes'])+' | '+t['sha']+' | '+t['decoded_f32le_sha']+' |\n')
-          print('PASS all 9 identical decoded PCM and new catalog/credit pins')
+          with zipfile.ZipFile(pathlib.Path(__import__('os').environ['RUNNER_TEMP'])/'studio.zip') as z:
+              total=0
+              for i in z.infolist():
+                  p=pathlib.PurePosixPath(i.filename)
+                  if p.is_absolute() or '..' in p.parts or '\\' in i.filename or stat.S_ISLNK(i.external_attr>>16):
+                      raise ValueError('unsafe archive')
+                  if i.is_dir(): continue
+                  if not (i.filename=='gallery-manifest.json' or i.filename.startswith(('published/','vendor/three/'))): continue
+                  total+=i.file_size
+                  if total>128*1024*1024: raise ValueError('budget')
+                  target=root/p
+                  target.parent.mkdir(parents=True,exist_ok=True)
+                  target.write_bytes(z.read(i))
           PY
-          node --check tools/production-studio/audio-compare.js
-          node --check tools/production-studio/audio-compare-smoke.mjs
-          git fetch --no-tags --depth=1 origin f1b39898c440c199df4486c85e15c5db1ca72baa
-          test "$(git rev-parse FETCH_HEAD)" = 'f1b39898c440c199df4486c85e15c5db1ca72baa'
-          git show FETCH_HEAD:.github/workflows/production-studio-prepare-pages.yml > .github/workflows/production-studio-prepare-pages.yml
-          test "$(git hash-object .github/workflows/production-studio-prepare-pages.yml)" = '7630fc15c11311ba197c2ef80a3c8320bb0e23f1'
-          git add -- .github/workflows/production-studio-prepare-pages.yml tools/production-studio/audio-compare.js tools/production-studio/audio-compare-smoke.mjs tools/production-studio/music-preview/
+          sed -i 's@./node_modules/three/@./vendor/three/@g' tools/production-studio/index.html
+          git add tools/production-studio/index.html tools/production-studio/gallery-manifest.json tools/production-studio/published tools/production-studio/vendor
           git diff --cached --stat
+          if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Correct nine public preview credits to Yuki Vael; retain exact decoded audio and restore workflow'
-          git push origin HEAD:refs/heads/studio/music-artist-correction-20261201
+          git commit -m 'Stage verified Studio Pages distribution on existing PR'
+          git push origin HEAD:refs/heads/feature/two-production-studio-sync-02

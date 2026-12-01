@@ -220,8 +220,9 @@ try{
  assert.equal(new Set(committedCatalog.map(t=>t.file)).size,9);
  for(const t of committedCatalog){const bytes=await readFile(join('music-preview',t.file));assert.equal(bytes.length,t.bytes);assert.equal(createHash('sha256').update(bytes).digest('hex'),t.sha);assert.equal(bytes.subarray(0,4).toString(),'OggS');}
  const creditBytes=await readFile(join('music-preview','CREDITS-D09-D18.txt'));
- assert.equal(creditBytes.length,3136);assert.equal(createHash('sha256').update(creditBytes).digest('hex'),'fcde91a1e4b1f820cb9067e0854bc579dc1d708a4cbb42d7f6236a6ee0ea6787');
- for(const t of committedCatalog.filter(t=>t.credit))assert.ok(creditBytes.toString().includes(t.title+' — by Yukky'));
+ assert.equal(creditBytes.length,3376);assert.equal(createHash('sha256').update(creditBytes).digest('hex'),'238108e5dd70418d455eaa3b20213b1d0afdc0d98f2e82bc81b8f7e79ca5e356');
+ for(const t of committedCatalog.filter(t=>t.credit))assert.ok(creditBytes.toString().includes(t.title+' — by Yuki Vael'));
+ assert.ok(committedCatalog.every(t=>t.credit==='by Yuki Vael'));
  const liveBrowser=await chromium.launch();
  try{
    const p=await liveBrowser.newPage({viewport:{width:390,height:844}});
@@ -235,6 +236,8 @@ try{
      await p.locator('#music-direct-list button').nth(i).click();
      await p.waitForFunction(()=>{const a=document.getElementById('music-direct-player');return a.readyState>=2&&!a.paused&&a.currentTime>0;});
      assert.match(await p.locator('#music-direct-status').innerText(),/照合済み/);
+     assert.match(await p.locator('#music-direct-list button').nth(i).innerText(),/by Yuki Vael/);
+     assert.match(await p.locator('#mini-track').innerText(),/by Yuki Vael/);
      const media=await p.locator('#music-direct-player').evaluate(a=>({duration:a.duration,loop:a.loop}));
      assert.ok(Math.abs(media.duration-committedCatalog[i].seconds)<.02);assert.equal(media.loop,committedCatalog[i].loop);
    }
