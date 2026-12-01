@@ -18,7 +18,13 @@ elif n=='swift' and a[0]=='-e':
     if 'NSWorkspace' in a[1]:
         print('com.apple.finder' if mode=='wrong_focus' else 'net.pixiv.vroid.macosx')
     elif 'VNRecognizeTextRequest' in a[1]:
-        ss=pathlib.Path(a[2]).read_text(); print({'home':'Recently Edited\nSample Models\nNew\nOpen','base':'Select a base to start with\nFem' if mode!='wrong_base' else 'Unknown dialog','editor':'Untitled*\nFace Sets','menu':'Save\nSave As','save':'Save As:\nmodel\nDocuments\nSave','saved':'model.vroid*\nFace Sets' if mode=='dirty' else 'model.vroid\nFace Sets','reopen_menu':'Save As\nBack to model selection','reopen_home':'Recently Edited\nNew\nOpen','open':'Documents\nCancel\nmodel.vroid','selected':'Documents\nCancel\nmodel.vroid','reopened':'model.vroid\nFace Sets'}[ss])
+        ss=pathlib.Path(a[2]).read_text(); print({'home':{'combined_home':'Recently Edited\nSample Models\nNew • Open','recent_only':'Recently Edited\nNew Open','unknown_home':'Unknown dialog','ambiguous_home':'Recently Edited\nNew\nNew Open','modal_home':'Recently Edited\nNew Open\nCancel'}.get(mode,'Recently Edited\nSample Models\nNew\nOpen'),'base':'Select a base to start with\nFem' if mode!='wrong_base' else 'Unknown dialog','editor':'Untitled*\nFace Sets','menu':'Save\nSave As','save':'Save As:\nmodel\nDocuments\nSave','saved':'model.vroid*\nFace Sets' if mode=='dirty' else 'model.vroid\nFace Sets','reopen_menu':'Save As\nBack to model selection','reopen_home':'Recently Edited\nNew Open','open':'Documents\nCancel\nmodel.vroid','selected':'Documents\nCancel\nmodel.vroid','reopened':'model.vroid\nFace Sets'}[ss])
+    else: raise RuntimeError(a)
+elif n=='swift' and a[0].endswith('vroid-clean-home-click.swift'):
+    assert len(a)==3
+    if mode=='ambiguous_home' or mode=='modal_home': sys.exit(2)
+    if a[2]=='New': move('home','base')
+    elif a[2]=='Open': move('reopen_home','open')
     else: raise RuntimeError(a)
 elif n=='swift':
     assert len(a)==4
@@ -73,7 +79,7 @@ def execute(mode):
         if mode=='existing_prefix':(runner/'morwen-clean-home.sh').write_bytes(b'existing')
         result=subprocess.run(['bash',str(script)],cwd=work,env=env,capture_output=True,text=True)
         status=work/'evidence/clean-start-status.txt'
-        if mode=='ok':
+        if mode in ('ok','combined_home','recent_only'):
             assert result.returncode==0,(result.stderr,result.stdout)
             assert status.read_text().strip()=='FRESH_STANDARD_NATIVE_SAVED_REOPENED_REVIEW_REQUIRED'
             assert (docs/'model.vroid').read_bytes()==(work/'evidence/model.vroid').read_bytes()
@@ -81,10 +87,11 @@ def execute(mode):
             assert result.returncode!=0,(mode,result.stdout,result.stderr)
             assert not status.exists()
             if mode in ('legacy','legacy_staging','evidence_exists','token','linux','not_actions','existing_prefix'): assert not (runner/'state').exists()
+            if mode in ('unknown_home','ambiguous_home','modal_home'): assert not (runner/'state').exists()
             if mode=='wrong_focus': assert (work/'evidence/qualification-stage.txt').read_text().strip()=='FOCUS_clean-home' and not (runner/'state').exists()
             if mode=='existing_prefix': assert (runner/'morwen-clean-home.sh').read_bytes()==b'existing'
             if mode=='pre_save_collision': assert (docs/'model.vroid').read_bytes()==b'existing'
         print(mode,'PASS')
 
 if __name__=='__main__':
-    for mode in ['ok','legacy','legacy_staging','evidence_exists','token','linux','wrong_base','no_output','dirty','changed','not_actions','existing_prefix','pre_save_collision','wrong_focus']:execute(mode)
+    for mode in ['ok','legacy','legacy_staging','evidence_exists','token','linux','wrong_base','no_output','dirty','changed','not_actions','existing_prefix','pre_save_collision','wrong_focus','combined_home','recent_only','unknown_home','ambiguous_home','modal_home']:execute(mode)
