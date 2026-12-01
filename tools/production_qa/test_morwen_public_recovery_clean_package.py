@@ -55,6 +55,14 @@ class CleanPackageTests(unittest.TestCase):
             receipt = json.loads(z.read('receipt.json'))
             self.assertIsNone(receipt['source_native']); self.assertFalse(receipt['formal_adoption'])
 
+    def test_recent_only_home(self):
+        (self.ev / 'clean-home-ready.txt').write_text('Recently Edited\nNew Open')
+        self.assertTrue(self.pack())
+
+    def test_no_home_anchor(self):
+        (self.ev / 'clean-home-ready.txt').write_text('New Open')
+        with self.assertRaises(ValueError): self.pack()
+
     def test_bad_status(self):
         (self.ev / 'clean-start-status.txt').write_text('NOT_RUN')
         with self.assertRaises(ValueError): self.pack()
