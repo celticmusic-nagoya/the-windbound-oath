@@ -786,6 +786,8 @@ def serve(root, repo, branch, base, visibility, head_sha, log=print):
             out["merge"] = "HELD_HEAD_MOVED"
         else:
             out["merge"] = merge_pr(gh, pr["number"], head_sha).get("sha")
+            if out["merge"]:  # registration branch fully merged: remove it (API merges skip auto-delete)
+                gh.call("DELETE", "git/refs/heads/" + urllib.parse.quote(branch), ok404=True)
     return out, rep
 
 
