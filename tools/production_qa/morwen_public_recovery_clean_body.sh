@@ -133,12 +133,13 @@ panel_scroll() {
       ensure_focus || return 1
       case "$action" in
         ADAPT_HOVER_DOWN|ADAPT_HOVER_UP)
-          # Alternate pointer position and dwell, no clicks on numeric controls.
-          if nav_command "$gui" move 0.80 0.55; then
+          # Alternate point inside the observed 1024x768 Parameters list,
+          # clear of numeric fields. No click or unqualified drag.
+          if nav_command "$gui" move 0.80 0.74; then
             sleep 2
             frontmost || return 1
             ticks=-4; if test "$action" = ADAPT_HOVER_UP; then ticks=4; fi
-            nav_command "$gui" scroll 0.80 0.55 "$ticks" 0 || true
+            nav_command "$gui" scroll 0.80 0.74 "$ticks" 0 || true
           fi ;;
         ADAPT_BODY_SHORTCUT) nav_command "$gui" vroid-shortcut body || true ;;
         ADAPT_BODY_MOUSE)
@@ -160,7 +161,8 @@ panel_scroll() {
     *) return 1 ;;
   esac
   ensure_focus || return 1
-  nav_command "$gui" scroll 0.89 0.60 "$ticks" 0 || true
+  # Independent QA located the nested Parameters list below color controls.
+  nav_command "$gui" scroll 0.76 0.83 "$ticks" 0 || true
   sleep 2
 }
 body_panel() {

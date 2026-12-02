@@ -46,8 +46,19 @@ class AdaptiveRecoveryTests(unittest.TestCase):
 class EditorGuardTests(unittest.TestCase):
     def test_plain_editor(self):
         self.assertTrue(m.editor_safe('Body\nmodel.vroid\nFem Height'))
+    def test_full_window_title(self):
+        self.assertTrue(m.editor_safe('Body\nVRoid Studio 2.16.0 - model.vroid\nFem Height'))
+    def test_reject_wrong_or_dirty_document_titles(self):
+        for title in ('VRoid Studio 2.16.0 - model.vroid.backup',
+                      'VRoid Studio 2.16.0 - model.vroid*',
+                      'VRoid Studio 2.16.0 - other.vroid',
+                      'model.vroid.backup','model.vroid*'):
+            with self.subTest(title=title):
+                self.assertFalse(m.editor_safe('Body\n'+title+'\nFem Height'))
     def test_modal_with_visible_parameter(self):
-        self.assertFalse(m.editor_safe('Body\nmodel.vroid\nFem Height\nSave As'))
+        for title in ('model.vroid','VRoid Studio 2.16.0 - model.vroid'):
+            with self.subTest(title=title):
+                self.assertFalse(m.editor_safe('Body\n'+title+'\nFem Height\nSave As'))
 
 class MotionAdjustmentTests(unittest.TestCase):
     def test_same_labels_real_progress(self):

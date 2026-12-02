@@ -52,7 +52,10 @@ def choose_scroll(current, previous=(), previous2=()):
 RECOVERY_ACTIONS = ('ADAPT_HOVER_DOWN', 'ADAPT_HOVER_UP', 'ADAPT_BODY_SHORTCUT', 'ADAPT_BODY_MOUSE', 'ADAPT_PANEL_TOGGLE', 'ADAPT_REOBSERVE', 'ADAPT_CLEAR_HOVER', 'HOLD_RECOVERY_EXHAUSTED', 'HOLD_UNSAFE_SCREEN')
 def editor_safe(current):
     lines={normalized(s) for s in current.splitlines()}
-    return ('body' in lines and 'model.vroid' in lines
+    # VRoid 2.16.0 can expose the complete window title as one OCR line.
+    title=any(s=='model.vroid' or re.fullmatch(r'vroid studio \d+(?:\.\d+){1,3} - model\.vroid',s)
+              for s in lines)
+    return ('body' in lines and title
             and not lines.intersection({'cancel','save as','save changes','recently edited','open'}))
 
 def recover(reason, current, used):

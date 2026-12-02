@@ -50,19 +50,19 @@ elif n=='swift':
                     'body-home':'Recently Edited\nOpen','body-open':'Documents\nCancel\nmodel.vroid',
                     'body-open-selected':'Documents\nCancel\nmodel.vroid'}
             if shot=='body-before':
-                labels[shot]='Body\nmodel.vroid\n'+('Head Size' if mode=='initial_target' else 'Neck Length' if mode=='below_target' else '' if mode=='wrong_panel' else 'Fem Height')
+                labels[shot]='Body\nVRoid Studio 2.16.0 - model.vroid\n'+('Head Size' if mode=='initial_target' else 'Neck Length' if mode=='below_target' else '' if mode=='wrong_panel' else 'Fem Height')
             elif shot=='body-before-1':
-                labels[shot]='Body\nmodel.vroid\n'+('Fem Height' if mode in ('stalled_scroll','adaptive_scroll') else '' if mode=='wrong_panel' else 'Body Size')
+                labels[shot]='Body\nVRoid Studio 2.16.0 - model.vroid\n'+('Fem Height' if mode in ('stalled_scroll','adaptive_scroll') else '' if mode=='wrong_panel' else 'Body Size')
             elif shot.startswith('body-before-'):
-                labels[shot]='Body\nmodel.vroid\n'+('Fem Height' if mode=='stalled_scroll' or (mode=='adaptive_scroll' and shot=='body-before-2') else '' if mode=='wrong_panel' else 'Head Size')
+                labels[shot]='Body\nVRoid Studio 2.16.0 - model.vroid\n'+('Fem Height' if mode=='stalled_scroll' or (mode=='adaptive_scroll' and shot=='body-before-2') else '' if mode=='wrong_panel' else 'Head Size')
             if shot=='body-before' or shot.startswith('body-before-'):
                 label=search_label()
-                if label is not None: labels[shot]='Body\nmodel.vroid\n'+label
+                if label is not None: labels[shot]='Body\nVRoid Studio 2.16.0 - model.vroid\n'+label
             if shot=='body-pre-edit' and mode=='modal_preedit':
-                labels[shot]='Body\nmodel.vroid\nHead Size\nSave As'
+                labels[shot]='Body\nVRoid Studio 2.16.0 - model.vroid\nHead Size\nSave As'
             if shot=='body-pre-edit' and mode=='wrong_doc_preedit':
-                labels[shot]='Body\nmodel.vroid.backup\nHead Size'
-            print(labels.get(shot,'Body\nmodel.vroid'))
+                labels[shot]='Body\nVRoid Studio 2.16.0 - model.vroid.backup\nHead Size'
+            print(labels.get(shot,'Body\nVRoid Studio 2.16.0 - model.vroid'))
         else: fail()
     elif a[0].endswith('vroid-click.swift'):
         with zipfile.ZipFile(Path.home()/'Documents/model.vroid','w') as z: z.writestr('v1model/data.bin',b'edited synthetic')
@@ -200,7 +200,14 @@ class BodyShellTests(unittest.TestCase):
                 self.assertEqual(sum(a[0]=='osascript' for a in calls),1)
             if mode in ('shot_recover','shot_fail'):
                 self.assertEqual(sum(a[0]=='screencapture' for a in calls),1)
-            scrolls=[a[4] for a in calls if a[:2]==['two-gui','scroll']]
+            scroll_calls=[a for a in calls if a[:2]==['two-gui','scroll']]
+            # Synthetic test for both actual emitted wheel routes, based on the
+            # independently reviewed Parameters list bounds at 1024x768.
+            for a in scroll_calls:
+                self.assertIn(tuple(a[2:4]),(('0.76','0.83'),('0.80','0.74')))
+                self.assertTrue(744 <= float(a[2])*1024 < 930)
+                self.assertTrue(480 < float(a[3])*768 < 651)
+            scrolls=[a[4] for a in scroll_calls]
             if mode=='initial_target': self.assertEqual(scrolls,[])
             if mode=='below_target': self.assertEqual(scrolls,['2','-2'])
             if mode=='wrong_panel':
@@ -211,10 +218,12 @@ class BodyShellTests(unittest.TestCase):
             if mode=='stalled_scroll':
                 self.assertEqual(scrolls,['-2','-4','-4'])
                 self.assertEqual((ev/'body-nav-reason.txt').read_text().strip(),'HOLD_RECOVERY_EXHAUSTED')
-                self.assertTrue(any(a[:4]==['two-gui','move','0.80','0.55'] for a in calls))
+                self.assertTrue(any(a[:4]==['two-gui','move','0.80','0.74'] for a in calls))
             if mode=='adaptive_scroll':
                 self.assertEqual(scrolls,['-2','-4','-4'])
-                self.assertTrue(any(a[:4]==['two-gui','scroll','0.80','0.55'] for a in calls))
+                self.assertEqual([tuple(a[2:4]) for a in scroll_calls],
+                                 [('0.76','0.83'),('0.76','0.83'),('0.80','0.74')])
+                self.assertTrue(any(a[:4]==['two-gui','scroll','0.80','0.74'] for a in calls))
                 trace=(ev/'body-nav-actions.tsv').read_text().splitlines()
                 self.assertIn('body-before\\tSCROLL_DOWN_2\\t2'.replace('\\t','\t'),trace)
                 self.assertIn('body-before-2\\tADAPT_HOVER_DOWN\\t0'.replace('\\t','\t'),trace)
@@ -228,7 +237,7 @@ class BodyShellTests(unittest.TestCase):
                 if mode=='motion_progress':
                     self.assertFalse(any(a[:2]==['two-gui','move'] for a in calls))
                 else:
-                    self.assertTrue(any(a[:4]==['two-gui','scroll','0.80','0.55'] for a in calls))
+                    self.assertTrue(any(a[:4]==['two-gui','scroll','0.80','0.74'] for a in calls))
             if mode=='panel_recover':
                 self.assertEqual(scrolls,[])
                 self.assertEqual(sum(a[:3]==['two-gui','vroid-shortcut','parameter-panel'] for a in calls),1)
