@@ -1,0 +1,26 @@
+{
+ "schema": "binreg/1",
+ "id": "0cdb51aa751b9917",
+ "repo": "celticmusic-nagoya/the-windbound-oath",
+ "visibility": "public",
+ "branch": "binreg/live-inbox-20261202",
+ "base": "binreg/automation-v2",
+ "transport": "git",
+ "agent": "claude-code-cloud",
+ "task": "BINREG-LIVE-INBOX",
+ "automerge": false,
+ "pr_title": "binreg live QA: 60 MiB via chunked inbox (do not merge)",
+ "created": "2026-12-02T04:36:51Z",
+ "files": [
+  {
+   "dest": "tests/binreg-live/large_60mib.bin",
+   "size": 62914560,
+   "sha256": "7ea5cf2014b3e3aaa0fd23fc386e35a8f7c5f952e163318054164aa3addc0dd8",
+   "git_blob": "aa8fd22c86d017c99983c2bd53a82ba987f2c0e5",
+   "approval": "approved",
+   "approval_ref": "director instruction 2026-12-02 binreg live QA fixtures",
+   "rights": "random test bytes, generated",
+   "source": "claude-code-cloud session_01AyikTcswEDYfCbNK8rJzn7"
+  }
+ ]
+}
