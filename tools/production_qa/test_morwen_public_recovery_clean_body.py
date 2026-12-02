@@ -32,13 +32,19 @@ elif n=='swift':
             labels={'body-save-menu':'Save\nSave As','body-reopen-menu':'Save As\nBack to model selection',
                     'body-home':'Recently Edited\nOpen','body-open':'Documents\nCancel\nmodel.vroid',
                     'body-open-selected':'Documents\nCancel\nmodel.vroid'}
+            if shot=='body-before':
+                labels[shot]='Body\nmodel.vroid\n'+('Head Size' if mode=='initial_target' else 'Neck Length' if mode=='below_target' else '' if mode=='wrong_panel' else 'Fem Height')
+            elif shot=='body-before-1':
+                labels[shot]='Body\nmodel.vroid\n'+('Fem Height' if mode=='stalled_scroll' else 'Body Size')
+            elif shot.startswith('body-before-'):
+                labels[shot]='Body\nmodel.vroid\n'+('Fem Height' if mode=='stalled_scroll' else 'Head Size')
             print(labels.get(shot,'Body\nmodel.vroid'))
         else: fail()
     elif a[0].endswith('vroid-click.swift'):
         with zipfile.ZipFile(Path.home()/'Documents/model.vroid','w') as z: z.writestr('v1model/data.bin',b'edited synthetic')
     elif not a[0].endswith('vroid-clean-home-click.swift'): fail()
 elif n=='two-gui':
-    if a[0]=='scroll' and a[3]=='-2':
+    if a[0]=='scroll' and a[3] in ('-2','2','-4','4'):
         p=root/'scrolls'; v=int(p.read_text())+1 if p.exists() else 1; p.write_text(str(v))
         if v==2 and mode in ('focus_recover','focus_fail'): (root/'focus_lost').touch()
     elif a[0]=='screenshot':
@@ -54,7 +60,7 @@ elif n=='clean-body-row':
     shot=Path(a[0]).stem
     if mode=='unexpected_locator':
         print('unclassified synthetic failure',file=sys.stderr);sys.exit(7)
-    if shot in ('body-before-0','body-before-1') or mode=='no_row':
+    if (shot in ('body-before-0','body-before-1') and mode!='initial_target') or mode in ('no_row','stalled_scroll','wrong_panel'):
         print('ROW_LABEL_ABSENT',file=sys.stderr);fail()
     if shot=='body-head-after':
         if mode=='readback_missing': print('ROW_VALUE_ABSENT',file=sys.stderr);fail()
@@ -95,6 +101,8 @@ class BodyShellTests(unittest.TestCase):
                 self.assertEqual(stage,'BODY_FIRST_MORPH_SAVED_REOPENED')
                 self.assertEqual(edits,[['two-gui','text','0.050']])
                 self.assertEqual(len(saves),1)
+                self.assertEqual(sum(a[:3]==['two-gui','vroid-shortcut','turn-left'] for a in calls),18)
+                self.assertEqual(sum(a[:3]==['two-gui','vroid-shortcut','turn-right'] for a in calls),6)
                 self.assertEqual(doc.read_bytes(),(ev/'body-candidate.vroid').read_bytes())
                 self.assertNotEqual(doc.read_bytes(),original)
                 self.assertEqual(json.loads((ev/'body-morph.json').read_text())['reopened'],.05)
@@ -113,6 +121,15 @@ class BodyShellTests(unittest.TestCase):
                 self.assertEqual(sum(a[0]=='osascript' for a in calls),1)
             if mode in ('shot_recover','shot_fail'):
                 self.assertEqual(sum(a[0]=='screencapture' for a in calls),1)
+            scrolls=[a[4] for a in calls if a[:2]==['two-gui','scroll']]
+            if mode=='initial_target': self.assertEqual(scrolls,[])
+            if mode=='below_target': self.assertEqual(scrolls,['2','-2'])
+            if mode=='wrong_panel':
+                self.assertEqual(scrolls,[])
+                self.assertEqual((ev/'body-nav-reason.txt').read_text().strip(),'HOLD_NO_BODY_ANCHORS')
+            if mode=='stalled_scroll':
+                self.assertEqual(scrolls,['-2','-4'])
+                self.assertEqual((ev/'body-nav-reason.txt').read_text().strip(),'HOLD_SCROLL_NO_PROGRESS')
             if mode=='unexpected_locator':
                 self.assertEqual((ev/'body-row-reason.txt').read_text().strip(),'ROW_UNEXPECTED_EXIT')
                 self.assertEqual((ev/'body-locator-attempts.tsv').read_text(),'body-before-0\t7\tROW_UNEXPECTED_EXIT\n')
@@ -120,6 +137,10 @@ class BodyShellTests(unittest.TestCase):
                 self.assertEqual((ev/'body-row-reason.txt').read_text().strip(),'ROW_VALUE_ABSENT')
 
     def test_unexpected_locator_stops_before_scroll(self): self.execute('unexpected_locator','BODY_HEAD_SIZE_LOCATE')
+    def test_already_visible_no_scroll(self): self.execute('initial_target')
+    def test_below_target_scrolls_up(self): self.execute('below_target')
+    def test_unknown_panel_no_scroll(self): self.execute('wrong_panel','BODY_HEAD_SIZE_LOCATE')
+    def test_stalled_scroll_bounded(self): self.execute('stalled_scroll','BODY_HEAD_SIZE_LOCATE')
     def test_complete_once(self): self.execute('ok')
     def test_focus_recovered(self): self.execute('focus_recover')
     def test_focus_still_lost(self): self.execute('focus_fail','CAPTURE_FOCUS_body-before-2')

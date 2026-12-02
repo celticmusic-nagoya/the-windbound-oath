@@ -95,6 +95,7 @@ jobs:
           python3 tools/production_qa/test_morwen_public_recovery_clean_package.py
           python3 tools/production_qa/test_morwen_public_recovery_clean_body_preserve.py
           python3 tools/production_qa/test_morwen_public_recovery_clean_body.py
+          python3 tools/production_qa/test_morwen_public_recovery_clean_panel_nav.py
           if command -v swiftc >/dev/null; then
             swiftc tools/production_qa/morwen_public_recovery_clean_body_row.swift -o "$RUNNER_TEMP/clean-body-row-test"
             "$RUNNER_TEMP/clean-body-row-test" --selftest
@@ -145,7 +146,8 @@ jobs:
           test "$(git hash-object tools/production_qa/morwen_public_recovery_startup.sh)" = abdb65aeebc9ade3bbebaba7dabb5599d7d1d55c
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_start.sh)" = e3d90daf991b31f34060f3478888a5b04762379e
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_package.py)" = eb9a063442717d52b73139442e96d79f7da2752e
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body.sh)" = 3cdb1d9a781120bfb7991d383280d48926875355
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body.sh)" = 859da478450bc90d71b3f638d2d809f5ecb4748f
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_nav.py)" = c54bc31884ef465974bbde4164b36ab2bf51f4ac
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = 5b6d48fd3a2e53a768924fde4459db83b42fb5d2
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_preserve.py)" = 5d1e3af64a9bdff9a74771569a54930c885fc5b6
           bash -n tools/production_qa/morwen_public_recovery_clean_start.sh
@@ -239,6 +241,12 @@ jobs:
               reason="$(cat evidence/body-row-reason.txt)"
               case "$reason" in
                 ROW_LABEL_ABSENT|ROW_LABEL_AMBIGUOUS|ROW_VALUE_ABSENT|ROW_VALUE_AMBIGUOUS|ROW_VALUE_OUTSIDE_PROBE_RANGE|ROW_ARGS|ROW_AGREEMENT_FAILED|ROW_IMAGE_INVALID|ROW_VISION_ERROR|ROW_UNEXPECTED_EXIT) printf 'BODY_LOCATOR_REASON %s\n' "$reason" ;;
+              esac
+            fi
+            if test -f evidence/body-nav-reason.txt; then
+              reason="$(cat evidence/body-nav-reason.txt)"
+              case "$reason" in
+                SCROLL_DOWN_2|SCROLL_UP_2|SCROLL_DOWN_4|SCROLL_UP_4|HOLD_NO_BODY_ANCHORS|HOLD_VISIBLE_TARGET|HOLD_TARGET_BETWEEN_ANCHORS|HOLD_SCROLL_NO_PROGRESS) printf 'BODY_NAV_REASON %s\n' "$reason" ;;
               esac
             fi
             echo CLEAN_BODY_NATIVE_EDIT_BLOCKED

@@ -8,6 +8,7 @@ test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
 case "$(pwd -P)" in "$RUNNER_TEMP"/morwen-clean-*) ;; *) exit 1;; esac
 gui="$RUNNER_TEMP/two-gui"
 row="$RUNNER_TEMP/clean-body-row"
+nav="$(dirname "${BASH_SOURCE[0]}")/morwen_public_recovery_clean_panel_nav.py"
 doc="$HOME/Documents/model.vroid"
 test -s "$doc"
 cmp "$doc" evidence/model.vroid
@@ -71,13 +72,34 @@ locate() {
   printf '%s\t%s\t%s\n' "$1" "$rc" "$reason" >> evidence/body-locator-attempts.tsv
   return "$rc"
 }
+# Infer direction from observed neighbors. External 2.14 labels are hints, not geometry.
+panel_scroll() {
+  local base="$1" index="$2" i shot action ticks
+  local files=()
+  for ((i=index; i>=0 && i>=index-2; i--)); do
+    if test "$i" = 0; then shot="$base"; else shot="$base-$i"; fi
+    files+=("evidence/$shot.txt")
+  done
+  action=$(python3 "$nav" "${files[@]}") || return 1
+  printf '%s\n' "$action" > evidence/body-nav-reason.txt
+  case "$action" in
+    SCROLL_DOWN_2) ticks=-2 ;;
+    SCROLL_UP_2) ticks=2 ;;
+    SCROLL_DOWN_4) ticks=-4 ;;
+    SCROLL_UP_4) ticks=4 ;;
+    *) return 1 ;;
+  esac
+  ensure_focus || return 1
+  "$gui" scroll 0.89 0.60 "$ticks" 0 || return 1
+  sleep 1
+}
 body_panel() {
+  ensure_focus
   "$gui" vroid-shortcut body
   sleep 2
   "$gui" vroid-shortcut front
   sleep 2
-  "$gui" scroll 0.89 0.60 100 0
-  sleep 1
+  # Inspect first: do not scroll a usable panel away.
   capture "$1"
   body_anchor "$1"
 }
@@ -90,9 +112,7 @@ for i in 0 1 2 3 4 5 6 7 8; do
   if hit=$(locate "body-before-$i"); then break; fi
   case "$(cat evidence/body-row-reason.txt)" in ROW_IMAGE_INVALID|ROW_VISION_ERROR|ROW_UNEXPECTED_EXIT|ROW_ARGS) exit 1 ;; esac
   if test "$i" = 8; then hit=""; break; fi
-  ensure_focus
-  "$gui" scroll 0.89 0.60 -2 0
-  sleep 1
+  panel_scroll body-before "$i" || exit 1
   capture "body-before-$((i+1))"
   body_anchor "body-before-$((i+1))"
 done
@@ -184,9 +204,7 @@ for i in 0 1 2 3 4 5 6 7 8; do
   stage BODY_REOPEN_VALUE
   if hit=$(locate "$shot"); then break; fi
   if test "$i" = 8; then hit=""; break; fi
-  ensure_focus
-  "$gui" scroll 0.89 0.60 -2 0
-  sleep 1
+  panel_scroll body-reopened-panel "$i" || exit 1
   capture "body-reopened-panel-$((i+1))"
   body_anchor "body-reopened-panel-$((i+1))"
 done
@@ -204,15 +222,15 @@ PY
 "$gui" vroid-shortcut front
 sleep 1
 capture body-view-front
-for n in 1 2 3; do "$gui" vroid-shortcut turn-left; done
+for n in 1 2 3 4 5 6; do "$gui" vroid-shortcut turn-left; done
 sleep 1
 capture body-view-left
 "$gui" vroid-shortcut front
-for n in 1 2 3; do "$gui" vroid-shortcut turn-right; done
+for n in 1 2 3 4 5 6; do "$gui" vroid-shortcut turn-right; done
 sleep 1
 capture body-view-right
 "$gui" vroid-shortcut front
-for n in 1 2 3 4 5 6; do "$gui" vroid-shortcut turn-left; done
+for n in 1 2 3 4 5 6 7 8 9 10 11 12; do "$gui" vroid-shortcut turn-left; done
 sleep 1
 capture body-view-back
 cmp "$doc" evidence/body-candidate.vroid
