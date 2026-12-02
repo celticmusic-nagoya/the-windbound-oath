@@ -149,7 +149,7 @@ jobs:
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body.sh)" = 5e1a35728d83db8db889a4e0fd1eda17307bcbc7
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_nav.py)" = c54bc31884ef465974bbde4164b36ab2bf51f4ac
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = 031af8dd76109cca87b2b6af48cf6722b9e2081d
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_preserve.py)" = 0a516183932121b8c2f73fae8b0497d542bac36e
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_preserve.py)" = 233f4f136bad71bc62826a06f97c13f465eb8901
           bash -n tools/production_qa/morwen_public_recovery_clean_start.sh
           bash -n tools/production_qa/morwen_public_recovery_clean_body.sh
           swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"
@@ -242,6 +242,12 @@ jobs:
               case "$reason" in
                 ROW_LABEL_ABSENT|ROW_LABEL_AMBIGUOUS|ROW_VALUE_ABSENT|ROW_VALUE_AMBIGUOUS|ROW_VALUE_OUTSIDE_PROBE_RANGE|ROW_ARGS|ROW_AGREEMENT_FAILED|ROW_IMAGE_INVALID|ROW_VISION_ERROR|ROW_UNEXPECTED_EXIT) printf 'BODY_LOCATOR_REASON %s\n' "$reason" ;;
               esac
+            fi
+            if test -f evidence/body-locator-attempts.tsv; then
+              rc="$(tail -n 1 evidence/body-locator-attempts.tsv | cut -f2)"
+              if [[ "$rc" =~ ^(0|[1-9][0-9]{0,2})$ ]] && (( rc <= 255 )); then
+                printf 'BODY_LOCATOR_EXIT_CODE %s\n' "$rc"
+              fi
             fi
             if test -f evidence/body-nav-reason.txt; then
               reason="$(cat evidence/body-nav-reason.txt)"

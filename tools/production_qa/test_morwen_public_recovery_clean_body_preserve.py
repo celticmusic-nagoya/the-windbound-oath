@@ -393,6 +393,21 @@ class FailureDiagnosticTests(unittest.TestCase):
             self.assertFalse(any(n.endswith('.vroid') for n in z.namelist()))
             return json.loads(z.read('receipt.json')),set(z.namelist())
 
+    def test_process_exit_and_navigation_retained(self):
+        (self.ev/'body-locator-attempts.tsv').write_text('body-before-0\t134\tROW_UNEXPECTED_EXIT\n')
+        (self.ev/'body-nav-reason.txt').write_text('HOLD_NO_BODY_ANCHORS\n')
+        d,n=self.package('BODY_HEAD_SIZE_LOCATE')
+        self.assertIn('body-locator-attempts.tsv',n)
+        self.assertIn('body-nav-reason.txt',n)
+
+    def test_raw_locator_error_rejected(self):
+        (self.ev/'body-locator-attempts.tsv').write_text('body-before-0\t134\tUNSANITIZED\n')
+        with self.assertRaises(ValueError): self.package('BODY_HEAD_SIZE_LOCATE')
+
+    def test_invalid_exit_rejected(self):
+        (self.ev/'body-locator-attempts.tsv').write_text('body-before-0\t256\tROW_UNEXPECTED_EXIT\n')
+        with self.assertRaises(ValueError): self.package('BODY_HEAD_SIZE_LOCATE')
+
     def test_preedit_failure(self):
         d,n=self.package('BODY_HEAD_SIZE_EDIT')
         self.assertTrue(d['local_disk_matches_checkpoint'])

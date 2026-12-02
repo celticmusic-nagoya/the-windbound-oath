@@ -363,6 +363,41 @@ def pack_failure_diagnostic(root,document,e,kind):
         txt=native.read_regular(ev/(n+'.txt'),65536);txt.decode('utf-8')
         need(native.sha(png)==d['png'] and native.sha(txt)==d['ocr'])
         out[n+'.png']=png;out[n+'.txt']=txt
+    # Preserve bounded process exit codes and navigation decisions as well as pixels.
+    # These are diagnostics, never proof of a successful edit or pose.
+    if kind=='body':
+        f=ev/'body-locator-attempts.tsv'
+        if f.exists() or f.is_symlink():
+            raw=native.read_regular(f,16384)
+            lines=raw.decode().splitlines()
+            need(1<=len(lines)<=20)
+            reasons={'ROW_LABEL_ABSENT','ROW_LABEL_AMBIGUOUS','ROW_VALUE_ABSENT','ROW_VALUE_AMBIGUOUS',
+                     'ROW_VALUE_OUTSIDE_PROBE_RANGE','ROW_ARGS','ROW_AGREEMENT_FAILED','ROW_IMAGE_INVALID',
+                     'ROW_VISION_ERROR','ROW_UNEXPECTED_EXIT'}
+            for line in lines:
+                fields=line.split('\t')
+                need(len(fields)==3 and re.fullmatch(r'body-(?:before-[0-8]|pre-edit|head-after|reopened-panel(?:-[1-8])?)',fields[0])
+                     and re.fullmatch(r'(?:0|[1-9][0-9]{0,2})',fields[1]) and int(fields[1])<=255
+                     and ((fields[1]=='0' and fields[2]=='ROW_OK') or (fields[1]!='0' and fields[2] in reasons)))
+            out[f.name]=raw
+        f=ev/'body-nav-reason.txt'
+        if f.exists() or f.is_symlink():
+            raw=native.read_regular(f,128)
+            need(raw.decode().strip() in ('SCROLL_DOWN_2','SCROLL_UP_2','SCROLL_DOWN_4','SCROLL_UP_4',
+                 'HOLD_NO_BODY_ANCHORS','HOLD_VISIBLE_TARGET','HOLD_TARGET_BETWEEN_ANCHORS','HOLD_SCROLL_NO_PROGRESS'))
+            out[f.name]=raw
+    else:
+        f=ev/'camera-observations.tsv'
+        if f.exists() or f.is_symlink():
+            raw=native.read_regular(f,16384)
+            lines=raw.decode().splitlines()
+            need(1<=len(lines)<=33 and lines[0]=='0\tINITIAL_UNVERIFIED\t0\t0')
+            for i,line in enumerate(lines[1:],1):
+                fields=line.split('\t')
+                need(len(fields)==4 and fields[0]==str(i) and fields[1] in ('HOLD_NO_CHANGE',
+                     'RETURN_SIMILAR_UNVERIFIED','CHANGED_DEPARTED','CHANGED')
+                     and all(math.isfinite(float(v)) and 0<=float(v)<=1 for v in fields[2:]))
+            out[f.name]=raw
     receipt=dict(status='FAILURE_DIAGNOSTIC_ONLY_NOT_ADOPTED',kind=kind,stage=stage,
         run_id=e['GITHUB_RUN_ID'],revision=e['CANDIDATE_REVISION'],source_run=SOURCE_RUN,
         source_revision=SOURCE_REVISION,source_zip_sha256=SOURCE_SHA,
