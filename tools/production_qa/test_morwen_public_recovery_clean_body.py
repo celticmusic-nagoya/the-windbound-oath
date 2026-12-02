@@ -263,7 +263,14 @@ class BodyShellTests(unittest.TestCase):
                 self.assertEqual(trace[:2],[f'body-before-{i}\t{expected_motion}' for i in (1,2)])
                 self.assertEqual(scrolls,['-2','-2','-2'] if mode=='motion_progress' else ['-2','-4','-4'])
                 if mode=='motion_progress':
-                    self.assertFalse(any(a[:2]==['two-gui','move'] for a in calls))
+                    # Navigation should not need an alternate hover when anchors
+                    # are moving coherently. The later field-focus probe must move
+                    # onto the value field, so scope the old assertion to search.
+                    boundary=next(i for i,a in enumerate(calls) if
+                                  a[:2]==['two-gui','screenshot'] and Path(a[2]).stem=='body-pre-edit')
+                    self.assertFalse(any(a[:2]==['two-gui','move'] for a in calls[:boundary]))
+                    self.assertEqual([a for a in calls[boundary:] if a[:2]==['two-gui','move']],
+                                     [['two-gui','move','.95','.50']])
                 else:
                     self.assertTrue(any(a[:4]==['two-gui','scroll','0.80','0.74'] for a in calls))
             if mode=='panel_recover':
