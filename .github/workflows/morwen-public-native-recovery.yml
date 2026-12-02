@@ -127,7 +127,7 @@ jobs:
           test "$(uname -m)" = arm64
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = 031af8dd76109cca87b2b6af48cf6722b9e2081d
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_vision_fixture.swift)" = 48e205d05ff177cf8d1231f8fa3017bd06beb94d
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_vision_fixture.swift)" = 09b7da2a39aa4cdead46e71ca698c5828f8e074e
           test "$(git hash-object tools/production_qa/test_morwen_public_recovery_clean_vision.py)" = 4101b8ed22ea509b0de16e494d0679212beb7a40
           dir="$(mktemp -d "$RUNNER_TEMP/clean-vision-fixture.XXXXXX")"
           swiftc tools/production_qa/morwen_public_recovery_clean_body_row.swift -o "$dir/row"
@@ -135,6 +135,11 @@ jobs:
           swiftc tools/production_qa/morwen_public_recovery_clean_vision_fixture.swift -o "$dir/fixture"
           "$dir/fixture" "$dir"
           python3 tools/production_qa/test_morwen_public_recovery_clean_vision.py "$dir/row" "$dir"
+          test "$(git hash-object tools/production_qa/morwen_label_boxes.swift)" = 715d66d5c5d6cf1271d1c30b98ce53d3befa9750
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_motion.py)" = b80d419aa29bd52c6cfec4406836a7c4323ea58e
+          test "$(git hash-object tools/production_qa/test_morwen_public_recovery_clean_panel_motion.py)" = b729fdfc934650046f16a6bc7abc95e3665c270a
+          swiftc tools/production_qa/morwen_label_boxes.swift -o "$dir/label-boxes"
+          python3 tools/production_qa/test_morwen_public_recovery_clean_panel_motion.py "$dir/label-boxes" "$dir"
   clean-body-authoring:
     # Existing protected main-push route. Never expose environment secrets to PR code.
     # The reviewed merge message deliberately selects this one detached production batch.
