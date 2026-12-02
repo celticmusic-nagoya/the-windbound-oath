@@ -15,7 +15,10 @@
     "api_create_blob": false,
     "pr_create_rest": true,
     "ref_delete_git": false,
-    "actions_read": true
+    "actions_read": true,
+    "pr_merge_rest": true,
+    "pr_close_rest": true,
+    "cross_repo_private_push": true
    },
    "routes": [
     "git",
@@ -29,8 +32,13 @@
    "evidence": [
     "live git registration 7 fixtures, readback 7/7 sha256 match, commit bb04068 (merged as 2a078c5)",
     "dedupe rerun ALREADY_REGISTERED",
-    "probe 2026-12-02T04:23Z"
-   ]
+    "probe 2026-12-02T04:23Z",
+    "PR #725 merged to main via REST with expected head",
+    "e2e PR #726: git push -> binreg QA -> auto-merge to main -> Pages; published file sha256 83ba0a4a... equals local",
+    "the-windbound-oath-handoff (private): candidate files registered, reusable workflow runs 46813183109/46813189546 PASS",
+    "60 MiB chunked inbox (9 parts) -> Action intake -> PR #724, readback sha256 match"
+   ],
+   "notes": "merging into repositories other than TWO was not performed by this agent (held for owner); enable PRs opened in 10 repos"
   },
   "github-actions": {
    "status": "MEASURED",
@@ -84,5 +92,21 @@
    "note": "agent identity/runtime not specified in repository evidence; treat by measured capability only",
    "measure": "run probe --write-test or SKILL §5 one-part inbox test"
   }
+ },
+ "rollout": {
+  "the-windbound-oath": "ACTIVE (main)",
+  "pending_owner_merge": {
+   "the-windbound-oath-handoff": "#39",
+   "banna-beag": "#26",
+   "glendalough": "#49",
+   "yuki-vael": "#4",
+   "creative-portfolio": "#6",
+   "webdesign3-drill": "#37",
+   "ai-poikatsu-studio": "#20",
+   "the-windbound-oath-website": "#30",
+   "my-chat-app": "#3",
+   "sero-kizoku": "#1"
+  },
+  "codetap-app": "SKIPPED_EMPTY_REPOSITORY (no commits; add caller after first commit)"
  }
 }
