@@ -1,0 +1,129 @@
+{
+ "schema": "two-cr2-receipt/1",
+ "task": "LIND-CLIFF-CR2-20261203",
+ "status": "CANDIDATE_NOT_ADOPTED",
+ "agent": "claude",
+ "note": "Independent headland cliff/stack/surf module addressing #421 issuecomment-7350580911 G2 items. Not derived from A-R1 bytes (private vault unreachable from this session). Provisional local coordinates; render-only scenic and proxy meadow excluded from hero/LOD.",
+ "official_cg_reference_sha256": "db0b1f6ae12892047c0def8af53c2bab54b294b76afc08565bf1670252d94a07",
+ "build": {
+  "face": {
+   "overhang_area_frac": 0.3652464459090644,
+   "overhang_strong_frac": 0.23101623507782965,
+   "shelf_area_frac": 0.24754612175570337,
+   "buttress_count": 14,
+   "buttress_spacing_cv": 0.282317329564576,
+   "joint_count": 41,
+   "ledges_gt_0p3m": 9,
+   "face_D_range_m": [
+    -13.142389622922801,
+    7.32816455006758
+   ],
+   "z4_max_autocorr_2_40m": 0.06708643581527941,
+   "z4_lag_of_max_m": 22.96,
+   "z10_max_autocorr_2_40m": 0.1995783143986869,
+   "z10_lag_of_max_m": 19.32,
+   "z16_max_autocorr_2_40m": 0.34325162311963714,
+   "z16_lag_of_max_m": 18.76,
+   "reference_regular_band_autocorr": 0.9875000000000002
+  },
+  "crest_height_m": [
+   19.6068748192909,
+   27.212761956453324
+  ],
+  "face_length_m": 239.42566961978292,
+  "tris": {
+   "CR2_Cliff_Face": 271890,
+   "CR2_Turf_Cap": 49040,
+   "CR2_SeaStack_00": 5616,
+   "CR2_SeaStack_01": 5040,
+   "CR2_SeaStack_02": 5400
+  },
+  "stack_count": 7,
+  "reef_block_count": 66,
+  "surf_ribbons": 74,
+  "sky_type": "MULTIPLE_SCATTERING",
+  "geometry_digest": "f43c410ca9095723e81f72795bffe8660d2407207b0b0b853bbdc7e955fc6fae",
+  "native_blend_sha256": "df90b760011869cf93757df93da31eb8029424b744d513e335619fe38d9126f9",
+  "renders": {
+   "event": "eb5056c6ef02a84c31e779f2507883351cf8fda8973041c8b613a76eb4668214",
+   "player": "7eda09213a100804b38eb4bcd63a799506cc53c4656e3ac65d99147c040eaa92",
+   "side": "e629bfd8573753f91adb8141a8f11870ee79efae7d6f6012c3c40634b42514ab",
+   "overview": "ff0574c3933ce30085e0c5467dd17055d3faaf05d3f2c589909e4d9287b17f95",
+   "low": "1d1758db0d2d60fe8dfd7e293412ef3be25c485b76f66f4d23a41b90cb18affc",
+   "close": "5d4aefb7bf2a8dd33430082e4b54681bf647b7640cdaa7873e6f52965ae84244"
+  },
+  "render": {
+   "engine": "CYCLES",
+   "samples": 24,
+   "res": [
+    960,
+    540
+   ],
+   "blender": "5.3.0",
+   "build": "02f0899d78e3"
+  }
+ },
+ "qa": {
+  "native_sha256": "df90b760011869cf93757df93da31eb8029424b744d513e335619fe38d9126f9",
+  "reopen": {
+   "objects": 164,
+   "hero": 75,
+   "materials": 9,
+   "node_groups": [
+    "CR2_TurfGrass",
+    "PROXY_MeadowGrass"
+   ]
+  },
+  "reopen_geometry_digest": "f43c410ca9095723e81f72795bffe8660d2407207b0b0b853bbdc7e955fc6fae",
+  "second_build_geometry_digest": "f43c410ca9095723e81f72795bffe8660d2407207b0b0b853bbdc7e955fc6fae",
+  "deterministic_regen": true,
+  "mesh_checks_summary": {
+   "objects": 75,
+   "degenerate_total": 0,
+   "nonmanifold_total": 0
+  },
+  "lod0": {
+   "per_object": {
+    "CR2_Cliff_Face": {
+     "native_tris": 271890,
+     "lod_tris": 27188,
+     "dev": {
+      "mean_m": 0.02559356711783039,
+      "p95_m": 0.06846066042780874,
+      "max_m": 0.3594297170639038
+     }
+    },
+    "CR2_Turf_Cap": {
+     "native_tris": 49040,
+     "lod_tris": 3922,
+     "dev": {
+      "mean_m": 0.01430129064243207,
+      "p95_m": 0.04451203197240826,
+      "max_m": 0.3197961449623108
+     }
+    },
+    "CR2_SeaStack_00": {
+     "native_tris": 5616,
+     "lod_tris": 1964,
+     "dev": {
+      "mean_m": 0.019450091238570184,
+      "p95_m": 0.06224375944584605,
+      "max_m": 0.3093867301940918
+     }
+    }
+   },
+   "total_native_tris": 409598,
+   "total_lod_tris": 62074
+  },
+  "lod0_glb": {
+   "path": "CR2_game_LOD0.glb",
+   "sha256": "028bdf754c8064a604eadb89dab47eb5ca447c5764230e906e67660cd9220e40",
+   "bytes": 2777944
+  },
+  "lod0_glb_reimport": {
+   "meshes": 75,
+   "tris": 62074,
+   "match": true
+  }
+ }
+}
