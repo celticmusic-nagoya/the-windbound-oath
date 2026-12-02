@@ -6,6 +6,7 @@ protected worker must supply a fresh, signed, exact-source reopen and separately
 approved profile pin. All output is private; no D4 or art acceptance implied.
 """ 
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -376,6 +377,86 @@ def main():
     source_ok()
     with receipt.open("x", encoding="utf-8") as f:
         json.dump(result, f, indent=2)
+
+
+
+def pack_measurement_pair(pair_dir, pair_pin, exports, profiles, output):
+    """Revalidate both exact-source exports and create a local private ZIP.
+
+    No launch, live restore, transfer, or authority grant. The existing protected
+    worker must supply the reviewed pins and perform private transport separately.
+    Geometry reduction and anatomical landmarks remain unqualified.
+    """
+    pair_dir, output = Path(pair_dir), Path(output)
+    private_directory(pair_dir)
+    private_directory(output.parent)
+    require(set(exports) == set(profiles) == {"standard", "candidate"},
+            "both distinct roles required")
+    require(not os.path.lexists(output), "refuse package replacement")
+    pair_path = pair_dir / "pair-receipt.json"
+    pair_raw = native_package.read_regular(pair_path, 65536)
+    require(digest(pair_raw) == pair_pin, "pair receipt pin mismatch")
+    pair = native_package.unique_json(pair_raw)
+    entries = {"pair-receipt.json": pair_raw}
+    vrm_hashes = {}
+    for role in ("standard", "candidate"):
+        directory = Path(exports[role])
+        private_directory(directory)
+        profile_path, pin = profiles[role]
+        profile_raw = native_package.read_regular(Path(profile_path), 65536)
+        require(digest(profile_raw) == pin, "profile pin mismatch")
+        profile = native_package.unique_json(profile_raw)
+        source, meta = profile_metadata(profile, pair, role, pair_pin)
+        native = pair_dir / (role + ".vroid")
+        check_source(native, native, source, pair["native_members"][role])
+        raw = native_package.read_regular(directory / "measurement.vrm", CAP)
+        actual = verify_export(raw, meta)
+        options = native_package.read_regular(directory / "vrm-options.png", native_package.PNG_CAP)
+        native_package.png_evidence(options)
+        receipt_raw = native_package.read_regular(directory / "export-receipt.json", 65536)
+        receipt = native_package.unique_json(receipt_raw)
+        expected = dict(status="PRIVATE_MEASUREMENT_EXPORT_REVIEW_REQUIRED", role=role,
+            native_sha256=source, pair_receipt_sha256=pair_pin, profile_sha256=pin,
+            head_size=pair["head_size"][role], vrm_sha256=digest(raw), vrm_structure=actual,
+            source_unchanged=True, formal_adoption=False, D4="NOT_ASSESSED",
+            options_status="OBSERVED_DEFAULTS_REDUCTION_UNQUALIFIED",
+            options_sha256=digest(options))
+        require(receipt == expected and receipt["source_unchanged"] is True
+                and receipt["formal_adoption"] is False, "export receipt mismatch")
+        vrm_hashes[role] = digest(raw)
+        entries.update({role + "/measurement.vrm": raw, role + "/vrm-options.png": options,
+                        role + "/export-receipt.json": receipt_raw, role + "/profile.json": profile_raw})
+    require(vrm_hashes["standard"] != vrm_hashes["candidate"], "duplicate VRM bytes")
+    entries["measurement-pair.json"] = json.dumps(dict(
+        status="PRIVATE_VRM_PAIR_REVIEW_REQUIRED", pair_receipt_sha256=pair_pin,
+        vrm_sha256=vrm_hashes, formal_adoption=False, D4="NOT_ASSESSED",
+        reduction="UNQUALIFIED", anatomical_ratio="NOT_MEASURED"),
+        sort_keys=True, allow_nan=False).encode()
+    entries["SHA256SUMS.json"] = json.dumps({n: digest(v) for n, v in entries.items()},
+        sort_keys=True).encode()
+    # Reuse the existing bounded private package limit; no implicit large-file
+    # transfer or fallback to public artifacts.
+    require(sum(map(len, entries.values())) <= native_package.CAP - 65536,
+            "pair exceeds private package budget")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for name, raw in sorted(entries.items()):
+            info = zipfile.ZipInfo(name)
+            info.external_attr = 0o100600 << 16
+            z.writestr(info, raw)
+    package = buf.getvalue()
+    require(len(package) <= native_package.CAP, "package budget")
+    with zipfile.ZipFile(io.BytesIO(package)) as z:
+        require(z.testzip() is None and set(z.namelist()) == set(entries)
+                and all(z.read(n) == v for n, v in entries.items()), "package verification")
+    fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(package)
+        f.flush()
+        os.fsync(f.fileno())
+    require(native_package.read_regular(output, native_package.CAP) == package,
+            "private package readback mismatch")
+    return digest(package)
 
 
 if __name__ == "__main__":

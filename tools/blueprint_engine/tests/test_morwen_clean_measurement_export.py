@@ -74,3 +74,101 @@ class ExportTests(unittest.TestCase):
     def test_export_version_mismatch(self):
         with patch.object(m,"inspect_vrm",return_value=dict(version="0.0",meta=self.meta)):
             with self.assertRaises(SystemExit):m.verify_export(b"synthetic",self.meta)
+
+    def test_version_and_multiline_title(self):
+        for version in ("0.1", "2.16.0"):
+            self.meta["version"] = version
+            self.verify()
+        for version in ("0x1", "0", "0.1.2.3", "0\\x1"):
+            self.meta["version"] = version
+            with self.assertRaises(SystemExit): self.verify()
+        for separator in ("\n", "\r\n", "|"):
+            self.assertTrue(m.exact_title("Body" + separator + "model.vroid"))
+        self.assertFalse(m.exact_title("Body\nmodel.vroid*"))
+
+
+class PairExportPackageTests(unittest.TestCase):
+    def fixture(self, root):
+        import json
+        from PIL import Image
+        pair_dir = root / "pair"
+        pair_dir.mkdir(mode=0o700)
+        pair = dict(status="VERIFIED_PRIVATE_MEASUREMENT_INPUTS_NOT_ADOPTED",
+                    head_size={"standard":0.0,"candidate":.05},
+                    source_sha256={},native_members={})
+        for role in ("standard", "candidate"):
+            raw = native_model(role.encode())
+            (pair_dir / (role + ".vroid")).write_bytes(raw)
+            pair["source_sha256"][role] = m.digest(raw)
+            pair["native_members"][role] = native.native_members(raw)
+        pair_raw = json.dumps(pair).encode()
+        (pair_dir / "pair-receipt.json").write_bytes(pair_raw)
+        pair_pin = m.digest(pair_raw)
+        exports, profiles, structures = {}, {}, {}
+        for role in ("standard", "candidate"):
+            d = root / role
+            d.mkdir(mode=0o700)
+            exports[role] = d
+            meta = dict(m.REQUIRED_PRIVATE,name="Morwen-measure-"+role,version="0.1",authors=["Synthetic"])
+            profile = dict(app_version="2.16.0", source_sha256=pair["source_sha256"][role],
+                           pair_receipt_sha256=pair_pin, role=role, sequence="CLEAN-BODY-MEASUREMENT-v1",
+                           review_state="REVIEWED_PRIVATE_MEASUREMENT_PROFILE",
+                           license_review_ref="synthetic review", expected_meta=meta)
+            p = d / "profile.json"
+            p.write_bytes(json.dumps(profile).encode())
+            pin = m.digest(p.read_bytes())
+            profiles[role] = (p,pin)
+            vrm = ("synthetic-" + role).encode()
+            (d / "measurement.vrm").write_bytes(vrm)
+            structures[vrm] = dict(version="1.0",meta=meta)
+            Image.new("RGB",(1024,768)).save(d / "vrm-options.png")
+            receipt = dict(status="PRIVATE_MEASUREMENT_EXPORT_REVIEW_REQUIRED",role=role,
+                native_sha256=pair["source_sha256"][role],pair_receipt_sha256=pair_pin,
+                profile_sha256=pin,head_size=pair["head_size"][role],vrm_sha256=m.digest(vrm),
+                vrm_structure=structures[vrm],source_unchanged=True,formal_adoption=False,
+                D4="NOT_ASSESSED",options_status="OBSERVED_DEFAULTS_REDUCTION_UNQUALIFIED",
+                options_sha256=m.digest((d/"vrm-options.png").read_bytes()))
+            (d / "export-receipt.json").write_bytes(json.dumps(receipt).encode())
+        return pair_dir,pair_pin,exports,profiles,structures
+
+    def run_case(self, mutation=None):
+        import json, zipfile
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            pair,pin,exports,profiles,structures = self.fixture(root)
+            out = root / "private.zip"
+            if mutation:
+                mutation(pair,exports,profiles,out)
+            with patch.object(m,"inspect_vrm",side_effect=lambda raw: structures[raw]):
+                if mutation:
+                    with self.assertRaises((ValueError,SystemExit)):
+                        m.pack_measurement_pair(pair,pin,exports,profiles,out)
+                    if not out.exists(): return
+                    self.assertEqual(out.read_bytes(),b"protected")
+                else:
+                    digest = m.pack_measurement_pair(pair,pin,exports,profiles,out)
+                    self.assertEqual(m.digest(out.read_bytes()),digest)
+                    self.assertEqual(out.stat().st_mode & 0o077,0)
+                    with zipfile.ZipFile(out) as z:
+                        self.assertIsNone(z.testzip())
+                        hashes=json.loads(z.read("SHA256SUMS.json"))
+                        self.assertEqual(set(z.namelist()),set(hashes)|{"SHA256SUMS.json"})
+                        self.assertTrue(all(m.digest(z.read(n))==v for n,v in hashes.items()))
+                        self.assertFalse(any(n.endswith(".vroid") for n in z.namelist()))
+                        self.assertEqual(json.loads(z.read("measurement-pair.json"))["D4"],"NOT_ASSESSED")
+
+    def test_private_pack(self): self.run_case()
+    def test_existing_package(self):
+        self.run_case(lambda p,e,f,o: o.write_bytes(b"protected"))
+    def test_missing_role(self):
+        self.run_case(lambda p,e,f,o: e.pop("candidate"))
+    def test_swapped_role(self):
+        self.run_case(lambda p,e,f,o: e.update(candidate=e["standard"]))
+    def test_changed_native(self):
+        self.run_case(lambda p,e,f,o: (p/"standard.vroid").write_bytes(native_model(b"changed")))
+    def test_changed_profile(self):
+        self.run_case(lambda p,e,f,o: f["standard"][0].write_bytes(b"{}"))
+    def test_changed_options(self):
+        self.run_case(lambda p,e,f,o: (e["standard"]/"vrm-options.png").write_bytes(b"bad"))
+    def test_changed_receipt(self):
+        self.run_case(lambda p,e,f,o: (e["candidate"]/"export-receipt.json").write_bytes(b"{}"))
