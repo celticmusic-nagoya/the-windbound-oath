@@ -73,6 +73,12 @@ if __name__=='__main__':
         if len(sys.argv)!=4:
             raise ValueError('usage')
         print(classify(observe(sys.argv[1],sys.argv[2]),observe(sys.argv[1],sys.argv[3])))
+    except ValueError as exc:
+        codes={'unbound observation':'BINDING','invalid observation count':'COUNT','invalid observation':'ROW',
+               'invalid coordinates':'COORDINATES','invalid bounds':'BOUNDS','invalid image':'IMAGE',
+               'invalid image dimensions':'DIMENSIONS','observation failed':'PROCESS','usage':'ARGS'}
+        print('PANEL_OBSERVATION_INVALID_'+codes.get(str(exc),'VALUE'),file=sys.stderr)
+        sys.exit(2)
     except Exception:
-        print('PANEL_OBSERVATION_INVALID',file=sys.stderr)
+        print('PANEL_OBSERVATION_INVALID_RUNTIME',file=sys.stderr)
         sys.exit(2)

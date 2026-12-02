@@ -35,9 +35,9 @@ elif n=='swift':
             if shot=='body-before':
                 labels[shot]='Body\nmodel.vroid\n'+('Head Size' if mode=='initial_target' else 'Neck Length' if mode=='below_target' else '' if mode=='wrong_panel' else 'Fem Height')
             elif shot=='body-before-1':
-                labels[shot]='Body\nmodel.vroid\n'+('Fem Height' if mode=='stalled_scroll' else 'Body Size')
+                labels[shot]='Body\nmodel.vroid\n'+('Fem Height' if mode in ('stalled_scroll','adaptive_scroll') else '' if mode=='wrong_panel' else 'Body Size')
             elif shot.startswith('body-before-'):
-                labels[shot]='Body\nmodel.vroid\n'+('Fem Height' if mode=='stalled_scroll' else 'Head Size')
+                labels[shot]='Body\nmodel.vroid\n'+('Fem Height' if mode=='stalled_scroll' or (mode=='adaptive_scroll' and shot=='body-before-2') else '' if mode=='wrong_panel' else 'Head Size')
             print(labels.get(shot,'Body\nmodel.vroid'))
         else: fail()
     elif a[0].endswith('vroid-click.swift'):
@@ -74,7 +74,7 @@ elif n=='clean-body-row':
             sys.exit(7 if mode=='driver_warning_wrong_exit' else 2)
     if mode=='unexpected_locator':
         print('unclassified synthetic failure',file=sys.stderr);sys.exit(7)
-    if (shot in ('body-before-0','body-before-1') and mode!='initial_target') or mode in ('no_row','stalled_scroll','wrong_panel'):
+    if (shot in ('body-before-0','body-before-1') and mode!='initial_target') or mode in ('no_row','stalled_scroll','wrong_panel') or (mode=='adaptive_scroll' and shot=='body-before-2'):
         print('ROW_LABEL_ABSENT',file=sys.stderr);fail()
     if shot=='body-pre-edit' and mode=='stale_value':
         print('0.010 .95 .50');sys.exit(0)
@@ -150,7 +150,7 @@ class BodyShellTests(unittest.TestCase):
                 else:
                     self.assertEqual(saves,[])
                     self.assertEqual(doc.read_bytes(),original)
-                if mode in ('focus_fail','shot_fail','ocr_fail','no_row','short_decimal','unexpected_locator','driver_warning_unknown','driver_warning_duplicate','driver_warning_wrong_exit','stale_value','stale_coordinates'):
+                if mode in ('focus_fail','shot_fail','ocr_fail','no_row','stalled_scroll','wrong_panel','short_decimal','unexpected_locator','driver_warning_unknown','driver_warning_duplicate','driver_warning_wrong_exit','stale_value','stale_coordinates'):
                     self.assertEqual(edits,[])
             if mode in ('focus_recover','focus_fail'):
                 self.assertEqual(sum(a[0]=='osascript' for a in calls),1)
@@ -161,10 +161,16 @@ class BodyShellTests(unittest.TestCase):
             if mode=='below_target': self.assertEqual(scrolls,['2','-2'])
             if mode=='wrong_panel':
                 self.assertEqual(scrolls,[])
-                self.assertEqual((ev/'body-nav-reason.txt').read_text().strip(),'HOLD_NO_BODY_ANCHORS')
+                self.assertEqual((ev/'body-nav-reason.txt').read_text().strip(),'HOLD_RECOVERY_EXHAUSTED')
+                self.assertTrue(any(a[:3]==['two-gui','vroid-shortcut','parameter-panel'] for a in calls))
+                self.assertTrue(any(a[:2]==['two-gui','click-label'] and a[-2:] == ['Body','model.vroid'] for a in calls))
             if mode=='stalled_scroll':
-                self.assertEqual(scrolls,['-2','-4'])
-                self.assertEqual((ev/'body-nav-reason.txt').read_text().strip(),'HOLD_SCROLL_NO_PROGRESS')
+                self.assertEqual(scrolls,['-2','-4','-4'])
+                self.assertEqual((ev/'body-nav-reason.txt').read_text().strip(),'HOLD_RECOVERY_EXHAUSTED')
+                self.assertTrue(any(a[:4]==['two-gui','move','0.80','0.55'] for a in calls))
+            if mode=='adaptive_scroll':
+                self.assertEqual(scrolls,['-2','-4','-4'])
+                self.assertTrue(any(a[:4]==['two-gui','scroll','0.80','0.55'] for a in calls))
             if mode=='unexpected_locator':
                 self.assertEqual((ev/'body-row-reason.txt').read_text().strip(),'ROW_UNEXPECTED_EXIT')
                 self.assertEqual((ev/'body-locator-attempts.tsv').read_text(),'body-before-0\t7\tROW_UNEXPECTED_EXIT\n')
@@ -185,6 +191,7 @@ class BodyShellTests(unittest.TestCase):
     def test_already_visible_no_scroll(self): self.execute('initial_target')
     def test_below_target_scrolls_up(self): self.execute('below_target')
     def test_unknown_panel_no_scroll(self): self.execute('wrong_panel','BODY_HEAD_SIZE_LOCATE')
+    def test_alternate_scroll_recovers(self): self.execute('adaptive_scroll')
     def test_stalled_scroll_bounded(self): self.execute('stalled_scroll','BODY_HEAD_SIZE_LOCATE')
     def test_stale_value_no_mutation(self): self.execute('stale_value','BODY_HEAD_SIZE_EDIT')
     def test_stale_coordinates_no_mutation(self): self.execute('stale_coordinates','BODY_HEAD_SIZE_EDIT')

@@ -384,7 +384,8 @@ def pack_failure_diagnostic(root,document,e,kind):
         if f.exists() or f.is_symlink():
             raw=native.read_regular(f,128)
             need(raw.decode().strip() in ('SCROLL_DOWN_2','SCROLL_UP_2','SCROLL_DOWN_4','SCROLL_UP_4',
-                 'HOLD_NO_BODY_ANCHORS','HOLD_VISIBLE_TARGET','HOLD_TARGET_BETWEEN_ANCHORS','HOLD_SCROLL_NO_PROGRESS'))
+                 'HOLD_NO_BODY_ANCHORS','HOLD_VISIBLE_TARGET','HOLD_TARGET_BETWEEN_ANCHORS','HOLD_SCROLL_NO_PROGRESS',
+                 'ADAPT_HOVER_DOWN', 'ADAPT_HOVER_UP', 'ADAPT_BODY_SHORTCUT', 'ADAPT_BODY_MOUSE', 'ADAPT_PANEL_TOGGLE', 'ADAPT_REOBSERVE', 'ADAPT_CLEAR_HOVER', 'HOLD_RECOVERY_EXHAUSTED', 'HOLD_UNSAFE_SCREEN'))
             out[f.name]=raw
     else:
         f=ev/'camera-observations.tsv'

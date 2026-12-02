@@ -86,14 +86,42 @@ locate() {
 }
 # Infer direction from observed neighbors. External 2.14 labels are hints, not geometry.
 panel_scroll() {
-  local base="$1" index="$2" i shot action ticks
+  local base="$1" index="$2" i shot action ticks current
   local files=()
   for ((i=index; i>=0 && i>=index-2; i--)); do
     if test "$i" = 0; then shot="$base"; else shot="$base-$i"; fi
     files+=("evidence/$shot.txt")
   done
   action=$(python3 "$nav" "${files[@]}") || return 1
+  if test "$index" = 0; then current="$base"; else current="$base-$index"; fi
+  case "$action" in
+    HOLD_*) action=$(python3 "$nav" --recover "$action" "evidence/$current.txt" ${recovery_history[@]+"${recovery_history[@]}"} ) || return 1 ;;
+  esac
   printf '%s\n' "$action" > evidence/body-nav-reason.txt
+  case "$action" in
+    ADAPT_*)
+      recovery_history+=("$action")
+      ensure_focus || return 1
+      case "$action" in
+        ADAPT_HOVER_DOWN|ADAPT_HOVER_UP)
+          # Alternate pointer position and dwell, no clicks on numeric controls.
+          "$gui" move 0.80 0.55 || return 1
+          sleep 2
+          frontmost || return 1
+          ticks=-4; if test "$action" = ADAPT_HOVER_UP; then ticks=4; fi
+          "$gui" scroll 0.80 0.55 "$ticks" 0 || return 1 ;;
+        ADAPT_BODY_SHORTCUT) "$gui" vroid-shortcut body || return 1 ;;
+        ADAPT_BODY_MOUSE)
+          # Existing exact-label click helper, fresh screenshot, editor anchor.
+          "$gui" click-label "evidence/$current.png" Body model.vroid > /dev/null || return 1 ;;
+        ADAPT_PANEL_TOGGLE) "$gui" vroid-shortcut parameter-panel || return 1 ;;
+        ADAPT_REOBSERVE) : ;;
+        ADAPT_CLEAR_HOVER) "$gui" move 0.50 0.18 || return 1 ;;
+        *) return 1 ;;
+      esac
+      sleep 3
+      return 0 ;;
+  esac
   case "$action" in
     SCROLL_DOWN_2) ticks=-2 ;;
     SCROLL_UP_2) ticks=2 ;;
@@ -106,6 +134,7 @@ panel_scroll() {
   sleep 1
 }
 body_panel() {
+  recovery_history=()
   stage BODY_PANEL_FOCUS
   ensure_focus
   "$gui" vroid-shortcut body
@@ -294,6 +323,7 @@ for i in 0 1 2 3 4 5 6 7 8; do
   if test "$i" = 0; then shot=body-reopened-panel; else shot=body-reopened-panel-$i; fi
   stage BODY_REOPEN_VALUE
   if hit=$(locate "$shot"); then break; fi
+  case "$(cat evidence/body-row-reason.txt)" in ROW_IMAGE_INVALID|ROW_VISION_ERROR|ROW_UNEXPECTED_EXIT|ROW_ARGS) exit 1 ;; esac
   if test "$i" = 8; then hit=""; break; fi
   panel_scroll body-reopened-panel "$i" || exit 1
   capture "body-reopened-panel-$((i+1))"

@@ -49,7 +49,34 @@ def choose_scroll(current, previous=(), previous2=()):
         return 'SCROLL_DOWN_4' if above else 'SCROLL_UP_4'
     return 'SCROLL_DOWN_2' if above else 'SCROLL_UP_2'
 
+RECOVERY_ACTIONS = ('ADAPT_HOVER_DOWN', 'ADAPT_HOVER_UP', 'ADAPT_BODY_SHORTCUT', 'ADAPT_BODY_MOUSE', 'ADAPT_PANEL_TOGGLE', 'ADAPT_REOBSERVE', 'ADAPT_CLEAR_HOVER', 'HOLD_RECOVERY_EXHAUSTED', 'HOLD_UNSAFE_SCREEN')
+def recover(reason, current, used):
+    """Only reversible UI navigation; never a parameter edit.
+    A missing observation is not failure of the task. Different recovery
+    mechanisms are attempted once per search, with a fresh capture after each.
+    """
+    lines={normalized(s) for s in current.splitlines()}
+    if ('body' not in lines or 'model.vroid' not in lines
+            or lines.intersection({'cancel','save as','save changes','recently edited','open'})):
+        return 'HOLD_UNSAFE_SCREEN'
+    if reason=='HOLD_SCROLL_NO_PROGRESS':
+        a=anchors(current)
+        direction='ADAPT_HOVER_DOWN' if any(v in ABOVE for v in a) else 'ADAPT_HOVER_UP'
+        options=(direction,'ADAPT_BODY_MOUSE','ADAPT_BODY_SHORTCUT')
+    elif reason=='HOLD_NO_BODY_ANCHORS':
+        options=('ADAPT_BODY_SHORTCUT','ADAPT_BODY_MOUSE')
+        if 'parameters' not in lines and not anchors(current):
+            options+=('ADAPT_PANEL_TOGGLE',)
+    elif reason in ('HOLD_VISIBLE_TARGET','HOLD_TARGET_BETWEEN_ANCHORS'):
+        options=('ADAPT_REOBSERVE','ADAPT_CLEAR_HOVER')
+    else:
+        return reason
+    return next((a for a in options if a not in used),'HOLD_RECOVERY_EXHAUSTED')
+
 def main():
+    if len(sys.argv)>=4 and sys.argv[1]=='--recover':
+        print(recover(sys.argv[2],Path(sys.argv[3]).read_text(encoding='utf-8'),sys.argv[4:]))
+        return
     if len(sys.argv) not in (2,3,4):
         raise SystemExit(2)
     texts=[Path(p).read_text(encoding='utf-8') for p in sys.argv[1:]]
