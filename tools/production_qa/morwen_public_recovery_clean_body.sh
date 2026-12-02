@@ -72,7 +72,10 @@ locate() {
   else
     rc=$?
   fi
-  reason="$(cat evidence/body-row-reason.txt)"
+  # Vision on hosted Apple Silicon may emit this exact driver diagnostic.
+  # Only exit 2 with a single allowlisted reason after removing that line is recoverable.
+  reason="$(sed '/^IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver$/d' evidence/body-row-reason.txt)"
+  if test "$rc" != 2; then reason=ROW_UNEXPECTED_EXIT; fi
   case "$reason" in
     ROW_LABEL_ABSENT|ROW_LABEL_AMBIGUOUS|ROW_VALUE_ABSENT|ROW_VALUE_AMBIGUOUS|ROW_VALUE_OUTSIDE_PROBE_RANGE|ROW_ARGS|ROW_AGREEMENT_FAILED|ROW_IMAGE_INVALID|ROW_VISION_ERROR) ;;
     *) reason=ROW_UNEXPECTED_EXIT ;;

@@ -13,6 +13,11 @@ ROW=Path(sys.argv[1]).resolve()
 ROOT=Path(sys.argv[2]).resolve()
 sys.argv=sys.argv[:1]
 
+# Ignore only the exact observed macOS driver diagnostic, never arbitrary stderr.
+DRIVER_WARNING='IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver'
+def reason_lines(stderr):
+    return [line for line in stderr.splitlines() if line != DRIVER_WARNING]
+
 class RealVisionFixtureTests(unittest.TestCase):
     def run_tool(self,args):
         p=subprocess.run([str(x) for x in args],capture_output=True,text=True,timeout=40)
@@ -35,7 +40,7 @@ class RealVisionFixtureTests(unittest.TestCase):
     def test_dual_scale_unique_target(self):
         p=self.run_tool([ROW,ROOT/"target.png","^Head Size$"])
         self.assert_exit(p,0)
-        self.assertEqual(p.stderr.strip(),"")
+        self.assertEqual(reason_lines(p.stderr),[])
         value,x,y=p.stdout.split()
         self.assertEqual(value,"0.000")
         self.assertTrue(.90<float(x)<1)
@@ -44,13 +49,13 @@ class RealVisionFixtureTests(unittest.TestCase):
     def test_blank_returns_known_reason(self):
         p=self.run_tool([ROW,ROOT/"blank.png","^Head Size$"])
         self.assert_exit(p,2)
-        self.assertEqual(p.stderr.strip(),"ROW_LABEL_ABSENT")
+        self.assertEqual(reason_lines(p.stderr),["ROW_LABEL_ABSENT"])
         self.assertEqual(p.stdout.strip(),"")
 
     def test_wrong_resolution_returns_known_reason(self):
         p=self.run_tool([ROW,ROOT/"wrong-size.png","^Head Size$"])
         self.assert_exit(p,2)
-        self.assertEqual(p.stderr.strip(),"ROW_IMAGE_INVALID")
+        self.assertEqual(reason_lines(p.stderr),["ROW_IMAGE_INVALID"])
 
     def test_actual_viewport_equal(self):
         p=self.run_tool([ROW,"--compare-viewport",ROOT/"blank.png",ROOT/"blank.png"])
