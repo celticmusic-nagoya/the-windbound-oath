@@ -26,6 +26,7 @@ DEST = REPO + "-handoff"
 BASE = "https://api.github.com/repos/" + DEST
 PREFIX = "[MORWEN-CLEAN-MEASUREMENT]"
 CONTRACT_PATH = "reference/production/morwen-clean-measurement-contract.json"
+CONTRACT_BRANCH = "candidate/morwen-measurement-contract-20261202"
 ROLES = ("standard", "candidate")
 
 def need(ok, why):
@@ -93,9 +94,10 @@ def contract_schema(c):
 
 def fetch_contract(api, token, pin):
     private_repo(api,token)
-    ref=api(token,"GET",BASE+"/git/ref/heads/main")
+    ref=api(token,"GET",BASE+"/git/ref/heads/"+CONTRACT_BRANCH)
     revision=ref.get("object",{}).get("sha")
-    need(ref.get("ref")=="refs/heads/main" and sha(revision,40),"private main ref")
+    need(ref.get("ref")=="refs/heads/"+CONTRACT_BRANCH and ref.get("object",{}).get("type")=="commit"
+         and sha(revision,40),"private review branch ref")
     obj=api(token,"GET",BASE+"/contents/"+CONTRACT_PATH+"?ref="+revision)
     need(obj.get("type")=="file" and obj.get("encoding")=="base64" and obj.get("size",0)<=65536,
          "private contract file")
@@ -251,10 +253,55 @@ def preserve(root,e,event):
          and digest(output.read_bytes())==digest_value,"private registration readback")
     print("CLEAN_MEASUREMENT_PRIVATE_BINREG_READBACK_VERIFIED")
 
+
+def review_packet(seed, standard_path, morph_path, output):
+    """Offline, read-only input review prep; never mark a contract reviewed.
+
+    Archive pins come from the non-author source QA seed. Actual source bytes
+    determine the full native fingerprints and exactly serialized pair receipt.
+    The reviewer separately supplies verified author/version/rights and signs
+    off both roles. No native files are copied or GUI launched here.
+    """
+    need(seed.get("schema")=="two.morwen.measurement.seed.v1"
+         and seed.get("review_state")=="PENDING_CONTRACT_REVIEW_NOT_EXECUTABLE"
+         and seed.get("formal_adoption") is False,"pending source seed required")
+    archives=seed["archives"]
+    need(set(archives)=={"standard","morph"},"archive roles")
+    pins={r:{k:v for k,v in a.items() if k not in ("release_id","asset_id")} for r,a in archives.items()}
+    _, receipt=pair.validate_pair(native.read_regular(standard_path,native.CAP),
+                                 native.read_regular(morph_path,native.CAP),pins)
+    pin=digest(encoded(receipt))
+    expected=seed["expected"]
+    for role in ROLES:
+        prefix=expected[role+"_native_sha256_prefix"]
+        need(isinstance(prefix,str) and re.fullmatch("[0-9a-f]{8}",prefix)
+             and receipt["source_sha256"][role].startswith(prefix),"source QA prefix mismatch")
+        need(receipt["head_size"][role]==expected[role+"_head_size"],"source QA probe mismatch")
+    out=Path(output)
+    export.private_directory(out.parent)
+    out.mkdir(mode=0o700,exist_ok=False)
+    write_new(out/"pair-receipt.json",encoded(receipt))
+    profiles={}
+    for role in ROLES:
+        profiles[role]=dict(app_version="2.16.0",source_sha256=receipt["source_sha256"][role],
+            pair_receipt_sha256=pin,role=role,sequence="CLEAN-BODY-MEASUREMENT-v1",
+            review_state="PENDING_PRIVATE_MEASUREMENT_PROFILE",license_review_ref=None,
+            expected_meta=dict(export.REQUIRED_PRIVATE,name="Morwen-measure-"+role,version=None,authors=[]))
+    pending=dict(schema="two.morwen.measurement.contract.v1",review_state="PENDING_CONTRACT_REVIEW_NOT_EXECUTABLE",
+        archives=archives,pair_receipt_sha256=pin,profiles=profiles,
+        profile_sha256={r:digest(encoded(v)) for r,v in profiles.items()})
+    write_new(out/"pending-contract.json",encoded(pending))
+    return pending
+
 def main():
     os.umask(0o077)
-    root=Path(os.environ["RUNNER_TEMP"])/"morwen-clean-measurement"
     step=sys.argv[1]
+    if step=="review-packet":
+        seed,std,morph,out=map(Path,sys.argv[2:])
+        review_packet(native.unique_json(native.read_regular(seed,65536)),std,morph,out)
+        print("CLEAN_MEASUREMENT_REVIEW_PACKET_PENDING")
+        return
+    root=Path(os.environ["RUNNER_TEMP"])/"morwen-clean-measurement"
     if step=="gui":
         gui_roles(root)
     else:

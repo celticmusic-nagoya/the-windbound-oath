@@ -49,3 +49,50 @@ class MeasurementWorkerTests(unittest.TestCase):
         for info in (dict(id=1420925740,private=False,full_name=m.DEST),
                      dict(id=1,private=True,full_name=m.DEST)):
             with self.assertRaises(ValueError):m.private_repo(lambda *a:info,"synthetic")
+
+    def test_review_packet_is_not_executable(self):
+        from pathlib import Path
+        import tempfile
+        from blueprint_engine.tests.test_morwen_body_source_pair import PairTests
+        fixture=PairTests()
+        fixture.setUp()
+        _, receipt=fixture.verify()
+        archives={r:dict(a,release_id=i+10,asset_id=i+20) for i,(r,a) in enumerate(fixture.contract.items())}
+        seed=dict(schema="two.morwen.measurement.seed.v1",review_state="PENDING_CONTRACT_REVIEW_NOT_EXECUTABLE",
+                  formal_adoption=False,archives=archives,
+                  expected={r+"_native_sha256_prefix":v[:8] for r,v in receipt["source_sha256"].items()})
+        seed["expected"].update({r+"_head_size":v for r,v in receipt["head_size"].items()})
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); a=root/"standard.zip"; b=root/"morph.zip"; out=root/"review"
+            a.write_bytes(fixture.std); b.write_bytes(fixture.morph)
+            c=m.review_packet(seed,a,b,out)
+            self.assertEqual(c["pair_receipt_sha256"],m.digest((out/"pair-receipt.json").read_bytes()))
+            self.assertEqual(c["review_state"],"PENDING_CONTRACT_REVIEW_NOT_EXECUTABLE")
+            self.assertEqual(set(p.name for p in out.iterdir()),{"pair-receipt.json","pending-contract.json"})
+            with self.assertRaises(ValueError):m.contract_schema(c)
+            with self.assertRaises(FileExistsError):m.review_packet(seed,a,b,out)
+            seed["expected"]["candidate_native_sha256_prefix"]="f"*8
+            with self.assertRaises(ValueError):m.review_packet(seed,a,b,root/"wrong")
+            self.assertFalse((root/"wrong").exists())
+
+    def test_contract_fetch_immutable_review_branch(self):
+        import base64
+        def pin(k):
+            return dict(sha256=str(k)*64,size=10,run_id=str(k),revision=str(k)*40,release_id=k,asset_id=k+10)
+        profiles={r:{"role":r} for r in m.ROLES}
+        c=dict(schema="two.morwen.measurement.contract.v1",review_state="INDEPENDENTLY_REVIEWED_PRIVATE_MEASUREMENT_INPUTS",
+               archives=dict(standard=pin(1),morph=pin(2)),pair_receipt_sha256="a"*64,
+               profiles=profiles,profile_sha256={r:m.digest(m.encoded(v)) for r,v in profiles.items()})
+        raw=m.encoded(c)
+        calls=[]
+        def api(token,method,url):
+            calls.append(url)
+            if url==m.BASE:return dict(id=1420925740,private=True,full_name=m.DEST)
+            if url==m.BASE+"/git/ref/heads/"+m.CONTRACT_BRANCH:
+                return dict(ref="refs/heads/"+m.CONTRACT_BRANCH,object=dict(type="commit",sha="a"*40))
+            if url==m.BASE+"/contents/"+m.CONTRACT_PATH+"?ref="+"a"*40:
+                return dict(type="file",encoding="base64",content=base64.b64encode(raw).decode(),size=len(raw))
+            raise AssertionError(url)
+        self.assertEqual(m.fetch_contract(api,"synthetic",m.digest(raw)),c)
+        with self.assertRaises(ValueError):m.fetch_contract(api,"synthetic","0"*64)
+        self.assertFalse(any(url.endswith("/heads/main") for url in calls))
