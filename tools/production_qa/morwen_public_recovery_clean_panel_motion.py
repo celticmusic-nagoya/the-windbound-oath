@@ -63,9 +63,13 @@ def observe(tool,path):
     if raw[:8]!=b'\x89PNG\r\n\x1a\n' or raw[12:16]!=b'IHDR' or struct.unpack('>II',raw[16:24])!=(1024,768):
         raise ValueError('invalid image dimensions')
     sha=hashlib.sha256(raw).hexdigest()
-    p=subprocess.run([str(tool),str(path),'.+'],capture_output=True,timeout=40)
-    if p.returncode!=0 or not 0<len(p.stdout)<=128*1024 or hashlib.sha256(path.read_bytes()).hexdigest()!=sha:
+    p=subprocess.run([str(tool),'--panel-anchors',str(path)],capture_output=True,timeout=40)
+    if p.returncode!=0:
         raise ValueError('observation failed')
+    if not 0<len(p.stdout)<=128*1024:
+        raise ValueError('output size')
+    if hashlib.sha256(path.read_bytes()).hexdigest()!=sha:
+        raise ValueError('image changed')
     return positions(json.loads(p.stdout),sha)
 
 if __name__=='__main__':
@@ -76,7 +80,7 @@ if __name__=='__main__':
     except ValueError as exc:
         codes={'unbound observation':'BINDING','invalid observation count':'COUNT','invalid observation':'ROW',
                'invalid coordinates':'COORDINATES','invalid bounds':'BOUNDS','invalid image':'IMAGE',
-               'invalid image dimensions':'DIMENSIONS','observation failed':'PROCESS','usage':'ARGS'}
+               'invalid image dimensions':'DIMENSIONS','observation failed':'PROCESS','output size':'OUTPUT','image changed':'CHANGED','usage':'ARGS'}
         print('PANEL_OBSERVATION_INVALID_'+codes.get(str(exc),'VALUE'),file=sys.stderr)
         sys.exit(2)
     except Exception:

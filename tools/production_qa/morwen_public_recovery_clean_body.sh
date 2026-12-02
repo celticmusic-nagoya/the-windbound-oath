@@ -94,7 +94,7 @@ nav_command() {
   return "$rc"
 }
 panel_scroll() {
-  local base="$1" index="$2" i shot action ticks current
+  local base="$1" index="$2" i shot action ticks current prior motion
   local files=()
   for ((i=index; i>=0 && i>=index-2; i--)); do
     if test "$i" = 0; then shot="$base"; else shot="$base-$i"; fi
@@ -102,6 +102,23 @@ panel_scroll() {
   done
   action=$(python3 "$nav" "${files[@]}") || return 1
   if test "$index" = 0; then current="$base"; else current="$base-$index"; fi
+  # Same labels alone cannot prove that scrolling failed. Compare actual boxes
+  # before escalating, without allowing a coordinate hint to authorize edits.
+  case "$action" in
+    SCROLL_DOWN_4|SCROLL_UP_4|HOLD_SCROLL_NO_PROGRESS)
+      if test "$index" -gt 0; then
+        if test "$index" = 1; then prior="$base"; else prior="$base-$((index-1))"; fi
+        if ! motion=$(python3 "$(dirname "$nav")/morwen_public_recovery_clean_panel_motion.py" "$row" "evidence/$prior.png" "evidence/$current.png" 2>/dev/null); then
+          motion=PANEL_OBSERVATION_INVALID
+        fi
+        case "$motion" in
+          PANEL_ANCHORS_STATIONARY|PANEL_ANCHORS_MOVED_UP|PANEL_ANCHORS_MOVED_DOWN|PANEL_INSUFFICIENT_ANCHORS|PANEL_INCONSISTENT_MOTION|PANEL_MOTION_UNCERTAIN|PANEL_OBSERVATION_INVALID) ;;
+          *) motion=PANEL_OBSERVATION_INVALID ;;
+        esac
+        printf '%s\t%s\n' "$current" "$motion" >> evidence/body-panel-motion.tsv
+        action=$(python3 "$nav" --motion "$action" "evidence/$current.txt" "$motion") || return 1
+      fi ;;
+  esac
   case "$action" in
     HOLD_*) action=$(python3 "$nav" --recover "$action" "evidence/$current.txt" ${recovery_history[@]+"${recovery_history[@]}"} ) || return 1 ;;
   esac

@@ -43,4 +43,17 @@ class AdaptiveRecoveryTests(unittest.TestCase):
     def test_no_repeat_toggle(self):
         self.assertEqual(m.recover('HOLD_NO_BODY_ANCHORS',self.editor,['ADAPT_BODY_SHORTCUT','ADAPT_BODY_MOUSE','ADAPT_PANEL_TOGGLE']),'HOLD_RECOVERY_EXHAUSTED')
 
+class MotionAdjustmentTests(unittest.TestCase):
+    def test_same_labels_real_progress(self):
+        self.assertEqual(m.motion_adjust('HOLD_SCROLL_NO_PROGRESS','Fem Height','PANEL_ANCHORS_MOVED_UP'),'SCROLL_DOWN_2')
+    def test_reverse_search_progress(self):
+        self.assertEqual(m.motion_adjust('SCROLL_UP_4','Head Width','PANEL_ANCHORS_MOVED_DOWN'),'SCROLL_UP_2')
+    def test_wrong_direction(self):
+        self.assertEqual(m.motion_adjust('HOLD_SCROLL_NO_PROGRESS','Fem Height','PANEL_ANCHORS_MOVED_DOWN'),'HOLD_SCROLL_NO_PROGRESS')
+    def test_unknown_motion_never_overrides(self):
+        for reason in ('PANEL_MOTION_UNCERTAIN','PANEL_INSUFFICIENT_ANCHORS','PANEL_OBSERVATION_INVALID'):
+            self.assertEqual(m.motion_adjust('HOLD_SCROLL_NO_PROGRESS','Fem Height',reason),'HOLD_SCROLL_NO_PROGRESS')
+    def test_ambiguous_target_never_overridden(self):
+        self.assertEqual(m.motion_adjust('HOLD_VISIBLE_TARGET','Head Size','PANEL_ANCHORS_MOVED_UP'),'HOLD_VISIBLE_TARGET')
+
 if __name__=='__main__': unittest.main()

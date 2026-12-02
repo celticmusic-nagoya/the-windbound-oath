@@ -400,6 +400,17 @@ def pack_failure_diagnostic(root,document,e,kind):
                 need(len(fields)==3 and re.fullmatch(r'body-(?:before|reopened-panel)(?:-[1-8])?',fields[0])
                      and fields[1] in actions and re.fullmatch(r'(?:0|[1-9][0-9]{0,2})',fields[2]) and int(fields[2])<=255)
             out[f.name]=raw
+        f=ev/'body-panel-motion.tsv'
+        if f.exists() or f.is_symlink():
+            raw=native.read_regular(f,4096)
+            lines=raw.decode().splitlines()
+            need(1<=len(lines)<=16)
+            for line in lines:
+                fields=line.split('\t')
+                need(len(fields)==2 and re.fullmatch(r'body-(?:before|reopened-panel)-[1-8]',fields[0])
+                     and fields[1] in ('PANEL_ANCHORS_STATIONARY','PANEL_ANCHORS_MOVED_UP','PANEL_ANCHORS_MOVED_DOWN',
+                     'PANEL_INSUFFICIENT_ANCHORS','PANEL_INCONSISTENT_MOTION','PANEL_MOTION_UNCERTAIN','PANEL_OBSERVATION_INVALID'))
+            out[f.name]=raw
     else:
         f=ev/'camera-observations.tsv'
         if f.exists() or f.is_symlink():

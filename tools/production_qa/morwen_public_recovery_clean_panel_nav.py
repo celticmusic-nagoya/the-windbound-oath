@@ -73,7 +73,25 @@ def recover(reason, current, used):
         return reason
     return next((a for a in options if a not in used),'HOLD_RECOVERY_EXHAUSTED')
 
+def motion_adjust(action, current, motion):
+    """A consistent displacement can invalidate a label-only stall.
+    Never override ambiguous targets, unsafe editor state or reverse motion.
+    """
+    visible=anchors(current)
+    above=any(v in ABOVE for v in visible)
+    below=any(v in BELOW for v in visible)
+    if action not in ('SCROLL_DOWN_4','SCROLL_UP_4','HOLD_SCROLL_NO_PROGRESS') or TARGET in visible or above==below:
+        return action
+    if above and motion=='PANEL_ANCHORS_MOVED_UP':
+        return 'SCROLL_DOWN_2'
+    if below and motion=='PANEL_ANCHORS_MOVED_DOWN':
+        return 'SCROLL_UP_2'
+    return action
+
 def main():
+    if len(sys.argv)==5 and sys.argv[1]=='--motion':
+        print(motion_adjust(sys.argv[2],Path(sys.argv[3]).read_text(encoding='utf-8'),sys.argv[4]))
+        return
     if len(sys.argv)>=4 and sys.argv[1]=='--recover':
         print(recover(sys.argv[2],Path(sys.argv[3]).read_text(encoding='utf-8'),sys.argv[4:]))
         return

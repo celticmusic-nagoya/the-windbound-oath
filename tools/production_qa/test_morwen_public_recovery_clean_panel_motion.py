@@ -46,6 +46,14 @@ class ActualVision(unittest.TestCase):
         self.check('panel-shift.png','panel-base.png','PANEL_ANCHORS_MOVED_DOWN')
     def test_blank(self):
         self.check('panel-base.png','blank.png','PANEL_INSUFFICIENT_ANCHORS')
+    def test_bound_output(self):
+        import hashlib,json
+        path=ROOT/'panel-base.png'
+        p=subprocess.run([str(TOOL),'--panel-anchors',str(path)],capture_output=True,text=True,timeout=40)
+        self.assertEqual(p.returncode,0,p.stderr[-1024:])
+        data=json.loads(p.stdout)
+        observed=m.positions(data,hashlib.sha256(path.read_bytes()).hexdigest())
+        self.assertGreaterEqual(len(observed),2)
 
 if __name__=='__main__':
     unittest.main(verbosity=2)

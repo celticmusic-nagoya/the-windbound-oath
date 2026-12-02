@@ -3,6 +3,7 @@ import Foundation
 import Vision
 import CoreGraphics
 import ImageIO
+import CryptoKit
 #endif
 
 // The selector is pure and never sends input. Coordinates are in the full display.
@@ -120,6 +121,36 @@ func recognize(_ crop: CGImage,scale: Int,originX: Int,fullWidth: Int) throws ->
     }
     return words
 }
+// Read-only observation mode reuses the qualified cropped Vision pipeline.
+struct PanelBox: Encodable {
+    let label: String
+    let x: Double
+    let y: Double
+    let w: Double
+    let h: Double
+}
+struct PanelObservation: Encodable {
+    let screen_px: [Int]
+    let screenshot_sha256: String
+    let matches: [PanelBox]
+}
+func panelObservation(_ path:String) throws -> PanelObservation {
+    let raw=try Data(contentsOf:URL(fileURLWithPath:path))
+    guard raw.count<=8*1024*1024,
+          let source=CGImageSourceCreateWithData(raw as CFData,nil),
+          let image=CGImageSourceCreateImageAtIndex(source,0,nil),
+          image.width==1024,image.height==768,
+          let crop=image.cropping(to:CGRect(x:614,y:0,width:410,height:768)) else {throw RowFailure.image}
+    let words=try recognize(crop,scale:2,originX:614,fullWidth:1024)
+    // Geometry is only a navigation hint; never a click target or edit authorization.
+    let boxes=words.map { w in
+        PanelBox(label:w.text,x:Double(w.box.midX)*1024,y:(1-Double(w.box.midY))*768,
+                 w:Double(w.box.width)*1024,h:Double(w.box.height)*768)
+    }
+    guard boxes.count<=512 else {throw RowFailure.vision}
+    let sha=SHA256.hash(data:raw).map{String(format:"%02x",$0)}.joined()
+    return PanelObservation(screen_px:[1024,768],screenshot_sha256:sha,matches:boxes)
+}
 func run(_ path: String) throws -> Hit {
     guard let src=CGImageSourceCreateWithURL(URL(fileURLWithPath:path) as CFURL,nil),let image=CGImageSourceCreateImageAtIndex(src,0,nil),image.width==1024,image.height==768 else {throw RowFailure.image}
     let x=614
@@ -134,6 +165,15 @@ func run(_ path: String) throws -> Hit {
 do {
     let a=CommandLine.arguments
     if a.count==2 && a[1]=="--selftest" {try selftest();try viewSelftest();exit(0)}
+    if a.count==3 && a[1]=="--panel-anchors" {
+        #if canImport(Vision)
+        let data=try JSONEncoder().encode(panelObservation(a[2]))
+        FileHandle.standardOutput.write(data)
+        exit(0)
+        #else
+        throw RowFailure.vision
+        #endif
+    }
     if a.count==4 && a[1]=="--compare-viewport" {
         #if canImport(Vision)
         let d=try difference(viewport(a[2]),viewport(a[3]))
