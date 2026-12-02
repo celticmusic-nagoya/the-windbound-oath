@@ -85,6 +85,14 @@ locate() {
   return "$rc"
 }
 # Infer direction from observed neighbors. External 2.14 labels are hints, not geometry.
+# A reversible GUI command can fail without making the document unsafe.
+# The next step is a fresh capture, not an unconditional retry or mutation.
+nav_command() {
+  local rc=0
+  "$@" > /dev/null || rc=$?
+  printf '%s\t%s\t%s\n' "$current" "$action" "$rc" >> evidence/body-nav-actions.tsv
+  return "$rc"
+}
 panel_scroll() {
   local base="$1" index="$2" i shot action ticks current
   local files=()
@@ -105,18 +113,19 @@ panel_scroll() {
       case "$action" in
         ADAPT_HOVER_DOWN|ADAPT_HOVER_UP)
           # Alternate pointer position and dwell, no clicks on numeric controls.
-          "$gui" move 0.80 0.55 || return 1
-          sleep 2
-          frontmost || return 1
-          ticks=-4; if test "$action" = ADAPT_HOVER_UP; then ticks=4; fi
-          "$gui" scroll 0.80 0.55 "$ticks" 0 || return 1 ;;
-        ADAPT_BODY_SHORTCUT) "$gui" vroid-shortcut body || return 1 ;;
+          if nav_command "$gui" move 0.80 0.55; then
+            sleep 2
+            frontmost || return 1
+            ticks=-4; if test "$action" = ADAPT_HOVER_UP; then ticks=4; fi
+            nav_command "$gui" scroll 0.80 0.55 "$ticks" 0 || true
+          fi ;;
+        ADAPT_BODY_SHORTCUT) nav_command "$gui" vroid-shortcut body || true ;;
         ADAPT_BODY_MOUSE)
           # Existing exact-label click helper, fresh screenshot, editor anchor.
-          "$gui" click-label "evidence/$current.png" Body model.vroid > /dev/null || return 1 ;;
-        ADAPT_PANEL_TOGGLE) "$gui" vroid-shortcut parameter-panel || return 1 ;;
-        ADAPT_REOBSERVE) : ;;
-        ADAPT_CLEAR_HOVER) "$gui" move 0.50 0.18 || return 1 ;;
+          nav_command "$gui" click-label "evidence/$current.png" Body model.vroid || true ;;
+        ADAPT_PANEL_TOGGLE) nav_command "$gui" vroid-shortcut parameter-panel || true ;;
+        ADAPT_REOBSERVE) nav_command true ;;
+        ADAPT_CLEAR_HOVER) nav_command "$gui" move 0.50 0.18 || true ;;
         *) return 1 ;;
       esac
       sleep 3
@@ -130,8 +139,8 @@ panel_scroll() {
     *) return 1 ;;
   esac
   ensure_focus || return 1
-  "$gui" scroll 0.89 0.60 "$ticks" 0 || return 1
-  sleep 1
+  nav_command "$gui" scroll 0.89 0.60 "$ticks" 0 || true
+  sleep 2
 }
 body_panel() {
   recovery_history=()

@@ -184,10 +184,10 @@ jobs:
           test "$(git hash-object tools/production_qa/morwen_public_recovery_startup.sh)" = abdb65aeebc9ade3bbebaba7dabb5599d7d1d55c
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_start.sh)" = e3d90daf991b31f34060f3478888a5b04762379e
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_package.py)" = eb9a063442717d52b73139442e96d79f7da2752e
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body.sh)" = 7e1bba03e57f7ba7404fe77a636f7c68282fe272
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body.sh)" = 2c185292a5f1bcbbe0f8117ac1cf8b2015cc8f1f
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_nav.py)" = 94db4e4ea193680678b5f116c93d85ef308cae7c
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = 031af8dd76109cca87b2b6af48cf6722b9e2081d
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_preserve.py)" = df81c6582a82cb7f986e070ab94952ced6bd8dc2
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_preserve.py)" = 42fb7734199203db11bf512f8085e21f67519c4e
           bash -n tools/production_qa/morwen_public_recovery_clean_start.sh
           bash -n tools/production_qa/morwen_public_recovery_clean_body.sh
           swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"

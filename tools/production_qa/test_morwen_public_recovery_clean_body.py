@@ -47,6 +47,7 @@ elif n=='two-gui':
     if a[0]=='scroll' and a[3] in ('-2','2','-4','4'):
         p=root/'scrolls'; v=int(p.read_text())+1 if p.exists() else 1; p.write_text(str(v))
         if v==2 and mode in ('focus_recover','focus_fail'): (root/'focus_lost').touch()
+        if mode=='adaptive_scroll' and v==1: sys.exit(2)
     elif a[0]=='screenshot':
         shot=Path(a[1]).stem
         if shot=='body-before-2' and mode in ('shot_recover','shot_fail'): fail()
@@ -171,6 +172,9 @@ class BodyShellTests(unittest.TestCase):
             if mode=='adaptive_scroll':
                 self.assertEqual(scrolls,['-2','-4','-4'])
                 self.assertTrue(any(a[:4]==['two-gui','scroll','0.80','0.55'] for a in calls))
+                trace=(ev/'body-nav-actions.tsv').read_text().splitlines()
+                self.assertIn('body-before\\tSCROLL_DOWN_2\\t2'.replace('\\t','\t'),trace)
+                self.assertIn('body-before-2\\tADAPT_HOVER_DOWN\\t0'.replace('\\t','\t'),trace)
             if mode=='unexpected_locator':
                 self.assertEqual((ev/'body-row-reason.txt').read_text().strip(),'ROW_UNEXPECTED_EXIT')
                 self.assertEqual((ev/'body-locator-attempts.tsv').read_text(),'body-before-0\t7\tROW_UNEXPECTED_EXIT\n')

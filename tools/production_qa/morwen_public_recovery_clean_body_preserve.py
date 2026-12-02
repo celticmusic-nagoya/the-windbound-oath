@@ -387,6 +387,19 @@ def pack_failure_diagnostic(root,document,e,kind):
                  'HOLD_NO_BODY_ANCHORS','HOLD_VISIBLE_TARGET','HOLD_TARGET_BETWEEN_ANCHORS','HOLD_SCROLL_NO_PROGRESS',
                  'ADAPT_HOVER_DOWN', 'ADAPT_HOVER_UP', 'ADAPT_BODY_SHORTCUT', 'ADAPT_BODY_MOUSE', 'ADAPT_PANEL_TOGGLE', 'ADAPT_REOBSERVE', 'ADAPT_CLEAR_HOVER', 'HOLD_RECOVERY_EXHAUSTED', 'HOLD_UNSAFE_SCREEN'))
             out[f.name]=raw
+        f=ev/'body-nav-actions.tsv'
+        if f.exists() or f.is_symlink():
+            raw=native.read_regular(f,8192)
+            lines=raw.decode().splitlines()
+            need(1<=len(lines)<=32)
+            actions={'SCROLL_DOWN_2','SCROLL_UP_2','SCROLL_DOWN_4','SCROLL_UP_4',
+                     'ADAPT_HOVER_DOWN','ADAPT_HOVER_UP','ADAPT_BODY_SHORTCUT','ADAPT_BODY_MOUSE',
+                     'ADAPT_PANEL_TOGGLE','ADAPT_REOBSERVE','ADAPT_CLEAR_HOVER'}
+            for line in lines:
+                fields=line.split('\t')
+                need(len(fields)==3 and re.fullmatch(r'body-(?:before|reopened-panel)(?:-[1-8])?',fields[0])
+                     and fields[1] in actions and re.fullmatch(r'(?:0|[1-9][0-9]{0,2})',fields[2]) and int(fields[2])<=255)
+            out[f.name]=raw
     else:
         f=ev/'camera-observations.tsv'
         if f.exists() or f.is_symlink():
