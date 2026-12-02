@@ -37,36 +37,7 @@ jobs:
           python3 - <<'PY'
           import pathlib, re, subprocess, tempfile, os
           wf=pathlib.Path('.binreg-tool/.github/workflows/binreg-reusable.yml').read_text()
-          m=re.search(r'(?m)^      - name: Tool self-test\n        run: (.+)
-    timeout-minutes: 20
-    env:
-      GITHUB_TOKEN: ${{ github.token }}
-      SELFTEST_BASE: ${{ github.event.repository.default_branch }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: tools/binary_registry
-          persist-credentials: false
-      - name: Git identity and job-scoped auth
-        run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git config --global commit.gpgsign false
-          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
-      - run: python3 -m unittest tools/binary_registry/test_twoput.py
-      - run: python3 tools/binary_registry/twoput.py probe --repo "$GITHUB_REPOSITORY" --write-test | tee "$RUNNER_TEMP/probe.json"
-      - run: python3 tools/binary_registry/selftest_live.py "$RUNNER_TEMP/selftest.json"
-      - name: Remove binreg test refs (probe-*, selftest-trigger/*, live-* QA branches) left by environments that cannot delete refs
-        if: always()
-        run: |
-          git ls-remote "https://github.com/$GITHUB_REPOSITORY" 'refs/heads/binreg/probe-*' 'refs/heads/binreg/selftest-trigger/*' 'refs/heads/binreg/live-*' | cut -f2 | while read -r ref; do
-            git push -q "https://github.com/$GITHUB_REPOSITORY" ":$ref" && echo "deleted $ref"
-          done
-      - if: always()
-        run: |
-          { echo '### binreg live selftest'; echo '```json'; cat "$RUNNER_TEMP/probe.json" "$RUNNER_TEMP/selftest.json" 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          cat "$RUNNER_TEMP/selftest.json" 2>/dev/null || true
-,wf)
+          m=re.search(r'(?m)^      - name: Tool self-test\n        run: (.+)$',wf)
           assert m, 'Self-test step missing'
           command=m.group(1)
           assert command == 'python3 -m unittest .binreg-tool/tools/binary_registry/test_twoput.py', command
