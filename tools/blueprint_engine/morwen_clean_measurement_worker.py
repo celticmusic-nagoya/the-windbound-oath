@@ -17,11 +17,13 @@ import time
 from blueprint_engine import morwen_body_source_pair as pair
 from blueprint_engine import morwen_clean_measurement_export as export
 from production_qa import morwen_public_recovery_clean_package as native
-from production_qa import morwen_public_recovery_clean_body_preserve as historical
+# Reuse the pinned transport, not the historical source-specific CLI module.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"private-preservation"))
+from release_transport import request
 
-REPO = historical.REPO
-DEST = historical.DEST
-BASE = historical.BASE
+REPO = "celticmusic-nagoya/the-windbound-oath"
+DEST = REPO + "-handoff"
+BASE = "https://api.github.com/repos/" + DEST
 PREFIX = "[MORWEN-CLEAN-MEASUREMENT]"
 CONTRACT_PATH = "reference/production/morwen-clean-measurement-contract.json"
 ROLES = ("standard", "candidate")
@@ -100,7 +102,9 @@ def fetch_contract(api, token, pin):
     raw=base64.b64decode(obj["content"])
     need(0<len(raw)==obj["size"]<=65536 and digest(raw)==pin,"approved contract digest mismatch")
     private_repo(api,token)
-    return contract_schema(native.unique_json(raw))
+    c=contract_schema(native.unique_json(raw))
+    need(raw==encoded(c),"contract must use canonical JSON encoding")
+    return c
 
 def download_archive(api,token,role,a):
     private_repo(api,token)
@@ -147,8 +151,8 @@ def prepare(root,e,event):
     token=e.get("DEST_TOKEN")
     need(bool(token),"existing protected credential required")
     root.mkdir(mode=0o700,exist_ok=False)
-    c=fetch_contract(historical.request,token,pin)
-    stage(root,c,historical.request,token)
+    c=fetch_contract(request,token,pin)
+    stage(root,c,request,token)
     probe=binreg(root,token,["probe","--repo",DEST,"--write-test"],"binreg-probe")
     need(probe.get("checks",{}).get("visibility")=="private"
          and any(x in probe.get("route_order",[]) for x in ("git","api")), "private binreg route unavailable")
@@ -162,7 +166,11 @@ def process_count():
 def gui_roles(root):
     need(sys.platform=="darwin" and os.environ.get("RUNNER_OS")=="macOS"
          and not any(os.environ.get(k) for k in ("DEST_TOKEN","GH_TOKEN","GITHUB_TOKEN")),"token-free GUI required")
-    c=contract_schema(native.unique_json(native.read_regular(root/"contract.json",65536)))
+    raw_contract=native.read_regular(root/"contract.json",65536)
+    event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+    pin=event["head_commit"]["message"].splitlines()[0]
+    need(pin==PREFIX+" "+digest(raw_contract),"GUI contract binding")
+    c=contract_schema(native.unique_json(raw_contract))
     temp=Path(os.environ["RUNNER_TEMP"])
     startup=Path(__file__).resolve().parents[1]/"production_qa/morwen_public_recovery_startup.sh"
     raw=native.read_regular(startup,131072)
@@ -210,11 +218,13 @@ def gui_roles(root):
     print("CLEAN_MEASUREMENT_BOTH_ROLE_EXPORTS_REVIEW_REQUIRED")
 
 def preserve(root,e,event):
-    admission(e,event)
+    pin=admission(e,event)
     token=e.get("DEST_TOKEN")
     need(bool(token),"existing protected credential required")
-    private_repo(historical.request,token)
-    c=contract_schema(native.unique_json(native.read_regular(root/"contract.json",65536)))
+    private_repo(request,token)
+    raw_contract=native.read_regular(root/"contract.json",65536)
+    need(digest(raw_contract)==pin,"preservation contract binding")
+    c=contract_schema(native.unique_json(raw_contract))
     output=root/"Morwen-clean-measurement-pair.zip"
     digest_value=export.pack_measurement_pair(root/"pair",c["pair_receipt_sha256"],
         {r:root/r for r in ROLES},{r:(root/(r+"-profile.json"),c["profile_sha256"][r]) for r in ROLES},output)
