@@ -16,7 +16,6 @@ a=sys.argv[1:]
 root=Path(os.environ['RUNNER_TEMP'])
 mode=os.environ['TEST_MODE']
 ev=Path('evidence')
-stage=(ev/'body-stage.txt').read_text().strip()
 with (root/'commands.jsonl').open('a') as f:
     f.write(json.dumps([n,*a])+ '\n')
 def fail(): sys.exit(2)
@@ -82,6 +81,7 @@ class BodyShellTests(unittest.TestCase):
             env=dict(os.environ,HOME=str(home),RUNNER_TEMP=str(runner),RUNNER_OS='macOS',
                      DEST_TOKEN='',GH_TOKEN='',GITHUB_TOKEN='',TEST_MODE=mode,PATH=str(bin)+os.pathsep+os.environ['PATH'])
             result=subprocess.run(['bash',str(SCRIPT)],cwd=work,env=env,capture_output=True,text=True,timeout=90)
+            self.assertTrue((runner/'commands.jsonl').is_file(),(mode,result.returncode,result.stderr,result.stdout))
             calls=[json.loads(x) for x in (runner/'commands.jsonl').read_text().splitlines()]
             stage=(ev/'body-stage.txt').read_text().strip()
             self.assertEqual((ev/'model.vroid').read_bytes(),original)
