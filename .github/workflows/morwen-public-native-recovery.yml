@@ -146,10 +146,10 @@ jobs:
           test "$(git hash-object tools/production_qa/morwen_public_recovery_startup.sh)" = abdb65aeebc9ade3bbebaba7dabb5599d7d1d55c
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_start.sh)" = e3d90daf991b31f34060f3478888a5b04762379e
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_package.py)" = eb9a063442717d52b73139442e96d79f7da2752e
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body.sh)" = 859da478450bc90d71b3f638d2d809f5ecb4748f
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body.sh)" = 7d2ee299e601f7346eebef58e960cba172cd807e
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_nav.py)" = c54bc31884ef465974bbde4164b36ab2bf51f4ac
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = 5b6d48fd3a2e53a768924fde4459db83b42fb5d2
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_preserve.py)" = 5d1e3af64a9bdff9a74771569a54930c885fc5b6
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = 031af8dd76109cca87b2b6af48cf6722b9e2081d
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_preserve.py)" = caa0ebd2a0b2020bd757f0d22147f590168fee4c
           bash -n tools/production_qa/morwen_public_recovery_clean_start.sh
           bash -n tools/production_qa/morwen_public_recovery_clean_body.sh
           swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"
@@ -221,7 +221,7 @@ jobs:
             exit 1
           fi
           echo CLEAN_QUALIFICATION_NATIVE_SAVE_REOPEN_PASS
-      - name: Actual first body morphology edit, save, reopen and four views
+      - name: Actual first body morphology edit, save and reopen
         id: body_morphology
         shell: bash
         run: |
@@ -266,5 +266,26 @@ jobs:
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
           CANDIDATE_REVISION: ${{ github.sha }}
         run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preserve-locator-diagnostic
+      - name: Observe camera changes only after private native preservation
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/morwen-clean-qualification"
+          if ! bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_public_recovery_clean_body.sh" --observe-camera > camera.log 2>&1; then
+            echo CLEAN_CAMERA_OBSERVATION_BLOCKED_NATIVE_ALREADY_PRESERVED
+            exit 1
+          fi
+          state="$(cat evidence/camera-stage.txt)"
+          case "$state" in
+            HOLD_NO_CHANGE|RETURN_SIMILAR_UNVERIFIED|HOLD_OBSERVATION_BUDGET) printf 'CAMERA_OBSERVATION_STATUS %s\n' "$state" ;;
+            *) exit 1 ;;
+          esac
+      - name: Preserve unclassified camera observation privately
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+          CANDIDATE_REVISION: ${{ github.sha }}
+        run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preserve-camera-observation
   # Historical RESET08 recovery is retained in Git history. Do not dispatch it
   # alongside the director-approved fresh source-free character candidate.

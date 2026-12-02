@@ -293,5 +293,66 @@ class LocatorDiagnosticTests(unittest.TestCase):
         d=json.loads(p.read_text());d['source_zip_sha256']='0'*64;p.write_text(json.dumps(d))
         with self.assertRaises(ValueError): self.pack()
 
+class CameraObservationTests(unittest.TestCase):
+    def setUp(self):
+        import test_morwen_public_recovery_clean_package as fixture
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name)
+        self.root.chmod(0o700)
+        self.ev=self.root/'evidence';self.ev.mkdir()
+        self.doc=self.root/'model.vroid'
+        self.data=fixture.native()
+        self.doc.write_bytes(self.data)
+        (self.ev/'body-candidate.vroid').write_bytes(self.data)
+        (self.ev/'body-stage.txt').write_text('BODY_FIRST_MORPH_SAVED_REOPENED')
+        self.e=dict(GITHUB_RUN_ID='456',CANDIDATE_REVISION='c'*40)
+        (self.root/'morph-private-receipt.json').write_text(json.dumps(dict(
+            scope='PRIVATE_CANDIDATE_READBACK_VERIFIED',stage='morph',run_id='456',
+            revision='c'*40,native_sha256=m.native.sha(self.data),release_id=12,asset_id=34)))
+        (self.ev/'camera-stage.txt').write_text('RETURN_SIMILAR_UNVERIFIED')
+        self.trace=self.ev/'camera-observations.tsv'
+        self.trace.write_text('0\tINITIAL_UNVERIFIED\t0\t0\n1\tCHANGED_DEPARTED\t0.025\t0.025\n2\tRETURN_SIMILAR_UNVERIFIED\t0.025\t0.002\n')
+        for i in range(3):
+            (self.ev/f'camera-view-{i}.png').write_bytes(fixture.png())
+
+    def pack(self):
+        return m.pack_camera_observation(self.root,self.doc,self.e)
+
+    def test_observed_frames_no_angle_claim(self):
+        import io,zipfile
+        raw=self.pack()
+        self.assertEqual(raw,self.pack())
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            self.assertIsNone(z.testzip())
+            self.assertEqual(set(z.namelist()),{'camera-observations.tsv','camera-view-0.png',
+                'camera-view-1.png','camera-view-2.png','receipt.json','SHA256SUMS.json'})
+            d=json.loads(z.read('receipt.json'))
+            self.assertEqual(d['orientation'],'UNCLASSIFIED')
+            self.assertEqual(d['scope'],'OBSERVATION_ONLY')
+            self.assertEqual(d['morph_asset_id'],34)
+            self.assertFalse(d['formal_adoption'])
+
+    def test_fabricated_angle_rejected(self):
+        (self.ev/'camera-stage.txt').write_text('BACK_180_PASS')
+        with self.assertRaises(ValueError): self.pack()
+
+    def test_inconsistent_observation_rejected(self):
+        self.trace.write_text(self.trace.read_text().replace('0.025\t0.002','0.000\t0.002'))
+        with self.assertRaises(ValueError): self.pack()
+
+    def test_mutated_native_rejected(self):
+        self.doc.write_bytes(b'changed')
+        with self.assertRaises(ValueError): self.pack()
+
+    def test_missing_prior_private_receipt_rejected(self):
+        (self.root/'morph-private-receipt.json').unlink()
+        with self.assertRaises(ValueError): self.pack()
+
+    def test_no_change_retains_two_frames(self):
+        self.trace.write_text('0\tINITIAL_UNVERIFIED\t0\t0\n1\tHOLD_NO_CHANGE\t0\t0\n')
+        (self.ev/'camera-stage.txt').write_text('HOLD_NO_CHANGE')
+        self.assertTrue(self.pack())
+
 if __name__=='__main__':
     unittest.main()

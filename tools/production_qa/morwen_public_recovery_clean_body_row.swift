@@ -65,7 +65,34 @@ func selftest() throws {
     print("ROW_SELECTOR_SELFTEST_PASS 9")
 }
 
+// Compare observed RGB pixels; never infer an anatomical angle from a key count.
+func difference(_ a:[UInt8],_ b:[UInt8]) throws -> Double {
+    guard a.count==b.count,!a.isEmpty else {throw RowFailure.image}
+    return Double(zip(a,b).reduce(0){$0+abs(Int($1.0)-Int($1.1))})/Double(a.count)/255
+}
+func viewSelftest() throws {
+    let a=Array(repeating:UInt8(40),count:192)
+    let b=Array(repeating:UInt8(200),count:192)
+    guard try difference(a,a)==0,try difference(a,b)>0.5 else {throw RowFailure.agreement}
+    do {_=try difference(a,[])} catch RowFailure.image {print("VIEW_DIFFERENCE_SELFTEST_PASS 3");return}
+    throw RowFailure.agreement
+}
 #if canImport(Vision)
+func viewport(_ path:String) throws -> [UInt8] {
+    guard let src=CGImageSourceCreateWithURL(URL(fileURLWithPath:path) as CFURL,nil),
+          let img=CGImageSourceCreateImageAtIndex(src,0,nil),img.width==1024,img.height==768,
+          let crop=img.cropping(to:CGRect(x:260,y:150,width:340,height:530)) else {throw RowFailure.image}
+    // Central viewport probe only. This is not a segmentation or pose estimator.
+    var bytes=[UInt8](repeating:0,count:64*96*4)
+    let ok=bytes.withUnsafeMutableBytes { raw -> Bool in
+        guard let ctx=CGContext(data:raw.baseAddress,width:64,height:96,bitsPerComponent:8,bytesPerRow:64*4,
+                  space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue) else {return false}
+        ctx.interpolationQuality = .medium
+        ctx.draw(crop,in:CGRect(x:0,y:0,width:64,height:96));return true
+    }
+    guard ok else {throw RowFailure.image}
+    return bytes.enumerated().compactMap{$0.offset%4==3 ? nil : $0.element}
+}
 func recognize(_ crop: CGImage,scale: Int,originX: Int,fullWidth: Int) throws -> [Word] {
     guard let ctx=CGContext(data:nil,width:crop.width*scale,height:crop.height*scale,bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else {throw RowFailure.image}
     ctx.interpolationQuality = .high
@@ -106,7 +133,16 @@ func run(_ path: String) throws -> Hit {
 
 do {
     let a=CommandLine.arguments
-    if a.count==2 && a[1]=="--selftest" {try selftest();exit(0)}
+    if a.count==2 && a[1]=="--selftest" {try selftest();try viewSelftest();exit(0)}
+    if a.count==4 && a[1]=="--compare-viewport" {
+        #if canImport(Vision)
+        let d=try difference(viewport(a[2]),viewport(a[3]))
+        print(String(format:"%.8f",locale:Locale(identifier:"en_US_POSIX"),d))
+        exit(0)
+        #else
+        throw RowFailure.vision
+        #endif
+    }
     guard a.count==3,a[2]=="^Head Size$" else {throw RowFailure.args}
     #if canImport(Vision)
     let h=try run(a[1])

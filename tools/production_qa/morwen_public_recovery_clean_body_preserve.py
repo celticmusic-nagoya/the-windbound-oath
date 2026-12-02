@@ -3,7 +3,7 @@
 No production lease, canonical pointer, prior native input, public artifact or
 privilege change. The existing protected environment must authorize the job.
 """
-import hashlib,io,json,os,re,sys,zipfile
+import hashlib,io,json,math,os,re,sys,zipfile
 from pathlib import Path
 import morwen_public_recovery_clean_package as native
 
@@ -57,18 +57,17 @@ def pack(root):
     need(morph['status']=='FIRST_NATIVE_MORPH_SAVED_REOPENED_NOT_ADOPTED' and morph['control']=='Head Size'
          and morph['after']>morph['before'] and abs(morph['reopened']-morph['after'])<=.001)
     out={'Morwen-clean-body-first-morph.vroid':b,'fresh-standard-before-morph.vroid':a}
-    for n in ('body-before','body-head-after','body-saved','body-reopened','body-reopened-panel',
-              'body-view-front','body-view-left','body-view-right','body-view-back'):
+    for n in ('body-before','body-pre-edit','body-head-after','body-saved','body-reopened','body-reopened-panel'):
         raw=native.read_regular(ev/(n+'.png'),native.PNG_CAP);native.png_evidence(raw)
         out[n+'.png']=raw
     out['receipt.json']=json.dumps(dict(status='FIRST_NATIVE_MORPH_SAVED_REOPENED_NOT_ADOPTED',
         candidate_sha256=native.sha(b),fresh_standard_sha256=native.sha(a),native_members=mb,
-        source_native=None,source_design='Official Layer0; 6.25 heads target; no calibrated fit yet',
+        source_native=None,restored_from=dict(run=SOURCE_RUN,revision=SOURCE_REVISION,zip_sha256=SOURCE_SHA),source_design='Official Layer0; 6.25 heads target; no calibrated fit yet',
         morph=morph,run_id=os.environ['GITHUB_RUN_ID'],revision=os.environ['CANDIDATE_REVISION'],
         formal_adoption=False,independent_art_qa='NOT_RUN',head_ratio='NOT_MEASURED',
         limitations=['One bounded native Head Size sensitivity edit, not a finished Layer0 body.',
                      'Other body and face controls, hair, apparel and D4 remain pending.',
-                     'Views are editor captures, not calibrated orthographic renders.']),sort_keys=True).encode()
+                     'Native checkpoint preserved before separate camera observation; calibrated views NOT_RUN.']),sort_keys=True).encode()
     out['SHA256SUMS.json']=json.dumps({n:native.sha(x) for n,x in out.items()},sort_keys=True).encode()
     need(sum(map(len,out.values()))<=native.CAP-65536)
     buf=io.BytesIO()
@@ -88,11 +87,12 @@ def publish_clean_body(raw, token, run_id, revision, request_id, api, *, stage='
     need(bool(token) and all(re.fullmatch(r'[1-9][0-9]{0,19}', v) for v in (run_id, request_id))
          and re.fullmatch(r'[0-9a-f]{40}', revision) and 0<len(raw)<=native.CAP)
     digest=native.sha(raw)
-    need(stage in ('standard','morph','locator-diagnostic'))
+    need(stage in ('standard','morph','locator-diagnostic','camera-observation'))
     prefix,name={
         'standard':('morwen-clean-standard-native-run-', 'Morwen-clean-standard-native.zip'),
         'morph':('morwen-clean-body-native-run-', 'Morwen-clean-body-native.zip'),
         'locator-diagnostic':('morwen-clean-locator-diagnostic-run-', 'Morwen-clean-locator-diagnostic.zip'),
+        'camera-observation':('morwen-clean-camera-observation-run-', 'Morwen-clean-camera-observation.zip'),
     }[stage]
     tag=prefix+run_id
     def private():
@@ -241,12 +241,73 @@ def pack_locator_diagnostic(root,document,e):
              and all(z.read(n)==v for n,v in out.items()))
     return raw
 
+def pack_camera_observation(root,document,e):
+    # Preserve only measured observed screens, never assert nominal angle or a completed revolution.
+    ev=root/'evidence'
+    need(root.is_dir() and not root.is_symlink() and root.stat().st_mode&0o077==0 and ev.is_dir() and not ev.is_symlink())
+    need(native.read_regular(ev/'body-stage.txt',128).decode().strip()=='BODY_FIRST_MORPH_SAVED_REOPENED')
+    data=native.read_regular(ev/'body-candidate.vroid',native.MODEL_CAP)
+    need(data==native.read_regular(document,native.MODEL_CAP))
+    marker=native.unique_json(native.read_regular(root/'morph-private-receipt.json',16384))
+    need(marker.get('scope')=='PRIVATE_CANDIDATE_READBACK_VERIFIED' and marker.get('stage')=='morph'
+         and marker.get('run_id')==e['GITHUB_RUN_ID'] and marker.get('revision')==e['CANDIDATE_REVISION']
+         and marker.get('native_sha256')==native.sha(data)
+         and type(marker.get('release_id')) is int and marker['release_id']>0
+         and type(marker.get('asset_id')) is int and marker['asset_id']>0)
+    status=native.read_regular(ev/'camera-stage.txt',128).decode().strip()
+    need(status in ('HOLD_NO_CHANGE','RETURN_SIMILAR_UNVERIFIED','HOLD_OBSERVATION_BUDGET'))
+    trace=native.read_regular(ev/'camera-observations.tsv',16384)
+    lines=trace.decode().splitlines()
+    need(1<=len(lines)<=33 and lines[0]=='0\tINITIAL_UNVERIFIED\t0\t0')
+    out={'camera-observations.tsv':trace}
+    departed=False
+    for i,line in enumerate(lines):
+        fields=line.split('\t')
+        need(len(fields)==4 and fields[0]==str(i))
+        if i:
+            d,o=map(float,fields[2:])
+            need(all(math.isfinite(x) and 0<=x<=1 for x in (d,o)))
+            expected=('HOLD_NO_CHANGE' if d<.004 else 'RETURN_SIMILAR_UNVERIFIED' if departed and o<.006
+                      else 'CHANGED_DEPARTED' if o>=.018 else 'CHANGED')
+            need(fields[1]==expected)
+            if expected=='CHANGED_DEPARTED': departed=True
+            if expected in ('HOLD_NO_CHANGE','RETURN_SIMILAR_UNVERIFIED'):
+                need(i==len(lines)-1 and status==expected)
+        shot=f'camera-view-{i}.png'
+        png=native.read_regular(ev/shot,native.PNG_CAP);native.png_evidence(png)
+        out[shot]=png
+    need((status=='HOLD_OBSERVATION_BUDGET' and lines[-1].split('\t')[1] in ('INITIAL_UNVERIFIED','CHANGED','CHANGED_DEPARTED'))
+         or lines[-1].split('\t')[1]==status)
+    out['receipt.json']=json.dumps(dict(status=status,scope='OBSERVATION_ONLY',orientation='UNCLASSIFIED',
+        run_id=e['GITHUB_RUN_ID'],revision=e['CANDIDATE_REVISION'],native_sha256=native.sha(data),
+        morph_release_id=marker['release_id'],morph_asset_id=marker['asset_id'],frame_count=len(lines),
+        formal_adoption=False,thresholds='PROVISIONAL_VIEWPORT_DIFFERENCE_NOT_POSE_MEASUREMENT'),sort_keys=True).encode()
+    out['SHA256SUMS.json']=json.dumps({n:native.sha(v) for n,v in out.items()},sort_keys=True).encode()
+    need(sum(map(len,out.values()))<=native.CAP-65536)
+    buf=io.BytesIO()
+    with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_STORED) as z:
+        for n in sorted(out):
+            i=zipfile.ZipInfo(n);i.external_attr=0o100600<<16;z.writestr(i,out[n])
+    raw=buf.getvalue()
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        need(len(raw)<=native.CAP and z.testzip() is None and set(z.namelist())==set(out)
+             and all(z.read(n)==v for n,v in out.items()))
+    return raw
+
 def main():
     e=gate()
     if sys.argv[1:] == ['preflight']:
         print('CLEAN_BODY_PRIVATE_DESTINATION_AUTHORIZED');return
     root=Path(e['RUNNER_TEMP'])/'morwen-clean-qualification'
     need(root.is_dir() and not root.is_symlink() and root.stat().st_mode&0o077==0)
+    if sys.argv[1:]==['preserve-camera-observation']:
+        raw=pack_camera_observation(root,Path.home()/'Documents/model.vroid',e)
+        need(raw==pack_camera_observation(root,Path.home()/'Documents/model.vroid',e))
+        result=publish_clean_body(raw,e['DEST_TOKEN'],e['GITHUB_RUN_ID'],e['CANDIDATE_REVISION'],
+                                  '7307351529',request,stage='camera-observation')
+        need(result['scope']=='PRIVATE_CANDIDATE_READBACK_VERIFIED')
+        print('CLEAN_CAMERA_OBSERVATION_PRIVATE_READBACK_VERIFIED')
+        return
     if sys.argv[1:]==['preserve-locator-diagnostic']:
         stage_file=root/'evidence/body-stage.txt'
         if not stage_file.is_file() or stage_file.is_symlink() or stage_file.read_text().strip()!='BODY_HEAD_SIZE_LOCATE':
@@ -293,6 +354,10 @@ def main():
             json.dump(result,f,sort_keys=True)
         print('CLEAN_STANDARD_PRIVATE_READBACK_VERIFIED')
     else:
+        result.update(stage='morph',revision=e['CANDIDATE_REVISION'],
+                      native_sha256=native.sha(native.read_regular(root/'evidence/body-candidate.vroid',native.MODEL_CAP)))
+        with (root/'morph-private-receipt.json').open('x',encoding='utf-8') as f:
+            json.dump(result,f,sort_keys=True)
         print('CLEAN_BODY_PRIVATE_READBACK_VERIFIED')
 
 if __name__=='__main__':
