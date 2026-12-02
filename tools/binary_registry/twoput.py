@@ -508,15 +508,40 @@ def chunk_out(src, outdir, part_size=DEFAULT_PART, b64=False, dest=None):
     return man
 
 
+PART_RE = re.compile(r"part-\d{5}\.(bin|b64)")
+
+
+def contained(root, rel):
+    """Resolve rel under root; refuse absolute paths, traversal and symlinks."""
+    root = pathlib.Path(root).resolve()
+    cand = root / rel
+    if os.path.isabs(str(rel)) or ".." in pathlib.PurePosixPath(str(rel)).parts:
+        raise BinregError("path escapes inbox: %s" % rel)
+    cur = root
+    for part in pathlib.PurePosixPath(str(rel)).parts:
+        cur = cur / part
+        if cur.is_symlink():
+            raise BinregError("symlink refused: %s" % rel)
+    if not str(cand.resolve()).startswith(str(root) + os.sep) and cand.resolve() != root:
+        raise BinregError("path escapes inbox: %s" % rel)
+    return cand
+
+
 def chunk_in(indir, out):
     indir = pathlib.Path(indir)
+    if indir.is_symlink() or (indir / "chunks.json").is_symlink():
+        raise BinregError("symlink refused")
     man = json.loads((indir / "chunks.json").read_text())
     missing, bad = [], []
     h = hashlib.sha256(); total = 0
     tmp = pathlib.Path(str(out) + ".partial")
     with open(tmp, "wb") as fo:
         for p in sorted(man["parts"], key=lambda x: x["n"]):
+            if not PART_RE.fullmatch(str(p.get("file", ""))):
+                raise BinregError("bad part name %r" % p.get("file"))
             fp = indir / p["file"]
+            if fp.is_symlink():
+                raise BinregError("symlink refused: %s" % p["file"])
             if not fp.exists():
                 missing.append(p["n"]); continue
             buf = fp.read_bytes()
@@ -538,7 +563,7 @@ def chunk_in(indir, out):
 # ---------------------------------------------------------------- QA over a git diff
 def qa_tree(root, base, strict=False, visibility="public"):
     root = pathlib.Path(root)
-    changed = run(["git", "diff", "--name-only", "--diff-filter=AM", "%s...HEAD" % base], cwd=root).splitlines()
+    changed = run(["git", "diff", "--name-only", "--no-renames", "--diff-filter=ACMRT", "%s...HEAD" % base], cwd=root).splitlines()
     receipts = {}
     for rp in sorted((root / ".binreg/receipts").glob("*.json")) if (root / ".binreg/receipts").exists() else []:
         r = json.loads(rp.read_text())
@@ -548,8 +573,10 @@ def qa_tree(root, base, strict=False, visibility="public"):
     for path in changed:
         p = root / path
         ext = p.suffix.lower()
-        if path.startswith(".binreg/"):
+        if path.startswith(".binreg/receipts/") and path.endswith(".json"):
             continue
+        if path.startswith(".binreg/"):
+            report["fail"].append({"path": path, "why": "unexpected-file-under-.binreg"}); continue
         if ext in BINARY_EXT and not p.exists():  # sparse/partial checkout: materialize the committed blob
             r = subprocess.run(["git", "cat-file", "blob", "HEAD:" + path], cwd=root, capture_output=True)
             if r.returncode == 0:
@@ -586,7 +613,7 @@ def qa_tree(root, base, strict=False, visibility="public"):
 # ---------------------------------------------------------------- PR / merge
 def open_pr(gh, branch, base, title, body):
     owner = gh.repo.split("/")[0]
-    prs = gh.call("GET", "pulls?state=open&head=%s:%s" % (owner, urllib.parse.quote(branch)))
+    prs = gh.call("GET", "pulls?state=open&head=%s:%s&base=%s" % (owner, urllib.parse.quote(branch), urllib.parse.quote(base)))
     if prs:
         return prs[0]
     return gh.call("POST", "pulls", {"title": title, "head": branch, "base": base, "body": body, "draft": False})
@@ -715,11 +742,15 @@ def inbox_push(req, part_size=DEFAULT_PART, batch_bytes=32 * MiB, log=print, tra
 def intake(root_dir, inbox_dir, repo, visibility, log=print):
     """Run inside Actions checkout of the inbox branch: assemble -> verify -> gate -> request for git route."""
     root = pathlib.Path(root_dir)
-    req = json.loads((root / inbox_dir / "request.json").read_text())
+    inbox_root = contained(root, inbox_dir)
+    req = json.loads(contained(root, pathlib.PurePosixPath(inbox_dir) / "request.json").read_text())
     out = pathlib.Path(tempfile.mkdtemp(prefix="binreg-intake-"))
     for i, f in enumerate(req["files"]):
         target = out / ("f%03d.bin" % i)
-        man = chunk_in(root / f["chunks"], target)
+        cdir = contained(root, f["chunks"])
+        if not str(cdir.resolve()).startswith(str(inbox_root.resolve()) + os.sep):
+            raise BinregError("chunks outside this inbox: %s" % f["chunks"])
+        man = chunk_in(cdir, target)
         size, s256, s1 = file_digests(target)
         if s256 != f["sha256"] or man["final"]["dest"] != f["dest"]:
             raise BinregError("intake sha256/dest mismatch for %s" % f["dest"])
@@ -733,8 +764,9 @@ def intake(root_dir, inbox_dir, repo, visibility, log=print):
     return req
 
 
-def automerge_decision(recs, changed, pr_base, qa_result):
-    """Auto-merge only pure, approved, QA-passed binary registrations into an explicitly named base."""
+def automerge_decision(recs, changed, pr_base, qa_result, receipt_names=None, checked=None, visibility="public"):
+    """Auto-merge only pure, approved, QA-passed binary registrations into an explicitly named base.
+    checked: {path: sha256} of committed bytes measured by QA."""
     if qa_result != "PASS":
         return "HELD_QA_FAIL"
     if not recs or not all(r.get("automerge") for r in recs):
@@ -743,10 +775,22 @@ def automerge_decision(recs, changed, pr_base, qa_result):
         return "HELD_BASE_NOT_EXPLICIT"
     if not all(f.get("approval") == "approved" for r in recs for f in r["files"]):
         return "HELD_NOT_ALL_APPROVED"
-    allowed = {f["dest"] for r in recs for f in r["files"]} | {f.get("pointer") for r in recs for f in r["files"] if f.get("pointer")}
-    extra = [c for c in changed if c not in allowed and not c.startswith(".binreg/receipts/")]
-    if extra:
-        return "HELD_PR_HAS_UNREGISTERED_CHANGES:%d" % len(extra)
+    receipt_names = set(receipt_names or [])
+    entries = {f["dest"]: f for r in recs for f in r["files"]}
+    pointers = {f.get("pointer") for f in entries.values() if f.get("pointer")}
+    checked = checked or {}
+    for c in changed:
+        if c in receipt_names:
+            continue
+        if c in pointers and c.endswith(".json"):
+            continue
+        f = entries.get(c)
+        if f is None or pathlib.PurePosixPath(c).suffix.lower() not in BINARY_EXT:
+            return "HELD_PR_HAS_UNREGISTERED_CHANGES"
+        if gate(dict(f, src=None), visibility):
+            return "HELD_GATE"
+        if checked.get(c) != f.get("sha256"):
+            return "HELD_SHA256_NOT_VERIFIED"
     return "ELIGIBLE"
 
 
@@ -755,7 +799,7 @@ def serve(root, repo, branch, base, visibility, head_sha, log=print):
     gh = GH(repo)
 
     def receipts_vs(b):
-        names = [x for x in run(["git", "diff", "--name-only", "--diff-filter=AM", "origin/%s...HEAD" % b], cwd=root).splitlines()
+        names = [x for x in run(["git", "diff", "--name-only", "--no-renames", "--diff-filter=ACMRT", "origin/%s...HEAD" % b], cwd=root).splitlines()
                  if x.startswith(".binreg/receipts/") and x.endswith(".json")]
         return names, [json.loads(run(["git", "cat-file", "blob", "HEAD:" + x], cwd=root)) for x in names]
     new_receipts, recs = receipts_vs(base)
@@ -779,8 +823,11 @@ def serve(root, repo, branch, base, visibility, head_sha, log=print):
     pr = open_pr(gh, branch, base, recs[-1].get("pr_title") or "binreg: %s" % branch, body)
     out["pr"] = pr["number"]
     gh.call("POST", "issues/%d/comments" % pr["number"], {"body": body + "\n\nhead `%s`" % head_sha})
-    changed = run(["git", "diff", "--name-only", "origin/%s...HEAD" % base], cwd=root).splitlines()
-    out["merge"] = automerge_decision(recs, changed, base, rep["result"])
+    changed = run(["git", "diff", "--name-only", "--no-renames", "origin/%s...HEAD" % base], cwd=root).splitlines()
+    out["merge"] = automerge_decision(recs, changed, base, rep["result"], new_receipts,
+                                      {c["path"]: c["sha256"] for c in rep["checked"]}, visibility)
+    if out["merge"] == "ELIGIBLE" and pr["base"]["ref"] != base:
+        out["merge"] = "HELD_PR_BASE_MISMATCH"
     if out["merge"] == "ELIGIBLE":
         if gh.call("GET", "pulls/%d" % pr["number"])["head"]["sha"] != head_sha:
             out["merge"] = "HELD_HEAD_MOVED"

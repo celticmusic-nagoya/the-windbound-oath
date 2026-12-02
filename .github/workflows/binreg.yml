@@ -13,7 +13,5 @@ concurrency:
   cancel-in-progress: false
 jobs:
   binreg:
-    uses: ./.github/workflows/binreg-reusable.yml
-    with:
-      tool_repository: ${{ github.repository }}
-      tool_ref: ${{ github.event.pull_request.head.sha || github.sha }}
+    # trusted ref: the checker/merger code never comes from the branch being checked
+    uses: celticmusic-nagoya/the-windbound-oath/.github/workflows/binreg-reusable.yml@main
