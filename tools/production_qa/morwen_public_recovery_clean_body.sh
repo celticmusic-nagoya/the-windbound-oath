@@ -8,12 +8,9 @@ test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
 case "$(pwd -P)" in "$RUNNER_TEMP"/morwen-clean-*) ;; *) exit 1;; esac
 gui="$RUNNER_TEMP/two-gui"
 row="$RUNNER_TEMP/clean-body-row"
+nav="$(dirname "${BASH_SOURCE[0]}")/morwen_public_recovery_clean_panel_nav.py"
 doc="$HOME/Documents/model.vroid"
 test -s "$doc"
-cmp "$doc" evidence/model.vroid
-test "$(cat evidence/clean-start-status.txt)" = FRESH_STANDARD_NATIVE_SAVED_REOPENED_REVIEW_REQUIRED
-cp evidence/model.vroid evidence/standard-before-body.vroid
-test ! -e evidence/body-candidate.vroid
 stage() { printf '%s\n' "$1" > evidence/body-stage.txt; }
 frontmost() {
   swift -e 'import AppKit; print(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")' | grep -Fxq net.pixiv.vroid.macosx
@@ -30,11 +27,13 @@ capture() {
   ensure_focus
   stage "CAPTURE_SHOT_$1"
   local png="evidence/$1.png" fallback="evidence/$1-fallback.png"
-  test ! -e "$png" && test ! -L "$png"
+  test ! -e "$png"
+  test ! -L "$png"
   if ! "$gui" screenshot "$png" || ! test -s "$png"; then
     # Distinct qualified native screenshot route, once; never reuse stale bytes.
     stage "CAPTURE_FALLBACK_$1"
-    test ! -e "$fallback" && test ! -L "$fallback"
+    test ! -e "$fallback"
+    test ! -L "$fallback"
     frontmost
     screencapture -x "$fallback"
     test -s "$fallback"
@@ -53,18 +52,115 @@ body_anchor() {
   ! grep -Fxq Cancel "evidence/$1.txt" || exit 1
 }
 locate() {
-  "$row" "evidence/$1.png" '^Head Size$' 2> evidence/body-row-reason.txt
+  local rc=0 reason
+  if "$row" "evidence/$1.png" '^Head Size$' 2> evidence/body-row-reason.txt; then
+    printf '%s\t0\tROW_OK\n' "$1" >> evidence/body-locator-attempts.tsv
+    return 0
+  else
+    rc=$?
+  fi
+  reason="$(cat evidence/body-row-reason.txt)"
+  case "$reason" in
+    ROW_LABEL_ABSENT|ROW_LABEL_AMBIGUOUS|ROW_VALUE_ABSENT|ROW_VALUE_AMBIGUOUS|ROW_VALUE_OUTSIDE_PROBE_RANGE|ROW_ARGS|ROW_AGREEMENT_FAILED|ROW_IMAGE_INVALID|ROW_VISION_ERROR) ;;
+    *) reason=ROW_UNEXPECTED_EXIT ;;
+  esac
+  printf '%s\n' "$reason" > evidence/body-row-reason.txt
+  printf '%s\t%s\t%s\n' "$1" "$rc" "$reason" >> evidence/body-locator-attempts.tsv
+  return "$rc"
+}
+# Infer direction from observed neighbors. External 2.14 labels are hints, not geometry.
+panel_scroll() {
+  local base="$1" index="$2" i shot action ticks
+  local files=()
+  for ((i=index; i>=0 && i>=index-2; i--)); do
+    if test "$i" = 0; then shot="$base"; else shot="$base-$i"; fi
+    files+=("evidence/$shot.txt")
+  done
+  action=$(python3 "$nav" "${files[@]}") || return 1
+  printf '%s\n' "$action" > evidence/body-nav-reason.txt
+  case "$action" in
+    SCROLL_DOWN_2) ticks=-2 ;;
+    SCROLL_UP_2) ticks=2 ;;
+    SCROLL_DOWN_4) ticks=-4 ;;
+    SCROLL_UP_4) ticks=4 ;;
+    *) return 1 ;;
+  esac
+  ensure_focus || return 1
+  "$gui" scroll 0.89 0.60 "$ticks" 0 || return 1
+  sleep 1
 }
 body_panel() {
+  ensure_focus
   "$gui" vroid-shortcut body
   sleep 2
   "$gui" vroid-shortcut front
   sleep 2
-  "$gui" scroll 0.89 0.60 100 0
-  sleep 1
+  # Inspect first: do not scroll a usable panel away.
   capture "$1"
   body_anchor "$1"
 }
+# Observe after one camera operation; return similarity is not a verified angle.
+camera_observe() {
+  cmp "$doc" evidence/body-candidate.vroid
+  test "$(cat evidence/body-stage.txt)" = BODY_FIRST_MORPH_SAVED_REOPENED
+  # Use distinct names, never overwrite the body completion evidence.
+  stage() { printf '%s\n' "$1" > evidence/camera-stage.txt; }
+  test ! -e evidence/camera-observations.tsv
+  test ! -L evidence/camera-observations.tsv
+  capture camera-before-front
+  body_anchor camera-before-front
+  frontmost
+  "$gui" vroid-shortcut front
+  sleep 1
+  capture camera-view-0
+  body_anchor camera-view-0
+  printf '0\tINITIAL_UNVERIFIED\t0\t0\n' > evidence/camera-observations.tsv
+  local i=0 prev=0 departed=0 delta origin decision
+  local started=$SECONDS
+  # Limits are budgets, not pose predictions. No target direction is inferred.
+  while (( i < 32 && SECONDS-started < 240 )); do
+    i=$((i+1))
+    stage CAMERA_MOVE
+    frontmost
+    "$gui" vroid-shortcut turn-left
+    sleep 1
+    capture "camera-view-$i"
+    body_anchor "camera-view-$i"
+    stage CAMERA_COMPARE
+    delta=$("$row" --compare-viewport "evidence/camera-view-$prev.png" "evidence/camera-view-$i.png")
+    origin=$("$row" --compare-viewport evidence/camera-view-0.png "evidence/camera-view-$i.png")
+    decision=$(python3 - "$delta" "$origin" "$departed" <<'PY'
+import math,sys
+d,o=map(float,sys.argv[1:3]); departed=int(sys.argv[3])
+assert all(math.isfinite(x) and 0<=x<=1 for x in (d,o)) and departed in (0,1)
+# Provisional central viewport thresholds: movement evidence only.
+if d<0.004: print("HOLD_NO_CHANGE")
+elif departed and o<0.006: print("RETURN_SIMILAR_UNVERIFIED")
+elif o>=0.018: print("CHANGED_DEPARTED")
+else: print("CHANGED")
+PY
+)
+    printf '%s\t%s\t%s\t%s\n' "$i" "$decision" "$delta" "$origin" >> evidence/camera-observations.tsv
+    case "$decision" in
+      HOLD_NO_CHANGE|RETURN_SIMILAR_UNVERIFIED) stage "$decision"; cmp "$doc" evidence/body-candidate.vroid; return 0 ;;
+      CHANGED_DEPARTED) departed=1 ;;
+      CHANGED) ;;
+      *) exit 1 ;;
+    esac
+    prev=$i
+  done
+  stage HOLD_OBSERVATION_BUDGET
+  cmp "$doc" evidence/body-candidate.vroid
+}
+if test "${1:-}" = --observe-camera; then
+  camera_observe
+  exit 0
+fi
+test "$#" = 0
+cmp "$doc" evidence/model.vroid
+test "$(cat evidence/clean-start-status.txt)" = FRESH_STANDARD_NATIVE_SAVED_REOPENED_REVIEW_REQUIRED
+cp evidence/model.vroid evidence/standard-before-body.vroid
+test ! -e evidence/body-candidate.vroid
 body_panel body-before
 # One bounded numeric sensitivity probe; not a calibrated anatomical correction.
 hit=""
@@ -72,10 +168,9 @@ cp evidence/body-before.png evidence/body-before-0.png
 for i in 0 1 2 3 4 5 6 7 8; do
   stage BODY_HEAD_SIZE_LOCATE
   if hit=$(locate "body-before-$i"); then break; fi
+  case "$(cat evidence/body-row-reason.txt)" in ROW_IMAGE_INVALID|ROW_VISION_ERROR|ROW_UNEXPECTED_EXIT|ROW_ARGS) exit 1 ;; esac
   if test "$i" = 8; then hit=""; break; fi
-  ensure_focus
-  "$gui" scroll 0.89 0.60 -2 0
-  sleep 1
+  panel_scroll body-before "$i" || exit 1
   capture "body-before-$((i+1))"
   body_anchor "body-before-$((i+1))"
 done
@@ -94,12 +189,27 @@ assert v<=1
 print(f'{v:.3f}')
 PY
 )
-# One edit only. If focus changed after locating, discard coordinates rather than click.
+# Re-observe immediately before mutation; a stale location is not authority.
+capture body-pre-edit
+body_anchor body-pre-edit
+stage BODY_HEAD_SIZE_EDIT
+hit=$(locate body-pre-edit)
+read -r fresh fx fy <<< "$hit"
+python3 - "$before" "$x" "$y" "$fresh" "$fx" "$fy" <<'PY'
+import math,sys
+v,x,y,w,a,b=sys.argv[1:]
+assert v==w
+x,y,a,b=map(float,(x,y,a,b))
+assert all(math.isfinite(z) for z in (x,y,a,b))
+assert .90<a<1 and 0<b<1 and abs(a-x)*1024<=6 and abs(b-y)*768<=6
+PY
 frontmost
-"$gui" click "$x" "$y"
+"$gui" click "$fx" "$fy"
 frontmost
 "$gui" key 0 cmd
+frontmost
 "$gui" text "$target"
+frontmost
 "$gui" key 36
 sleep 2
 capture body-head-after
@@ -167,9 +277,7 @@ for i in 0 1 2 3 4 5 6 7 8; do
   stage BODY_REOPEN_VALUE
   if hit=$(locate "$shot"); then break; fi
   if test "$i" = 8; then hit=""; break; fi
-  ensure_focus
-  "$gui" scroll 0.89 0.60 -2 0
-  sleep 1
+  panel_scroll body-reopened-panel "$i" || exit 1
   capture "body-reopened-panel-$((i+1))"
   body_anchor "body-reopened-panel-$((i+1))"
 done
@@ -183,20 +291,6 @@ d=json.loads(p.read_text()); assert abs(float(sys.argv[1])-d['after'])<=.001
 d['reopened']=float(sys.argv[1]); d['status']='FIRST_NATIVE_MORPH_SAVED_REOPENED_NOT_ADOPTED'
 p.write_text(json.dumps(d,indent=2))
 PY
-# Real four views, retained only in the isolated workspace (no raw public output).
-"$gui" vroid-shortcut front
-sleep 1
-capture body-view-front
-for n in 1 2 3; do "$gui" vroid-shortcut turn-left; done
-sleep 1
-capture body-view-left
-"$gui" vroid-shortcut front
-for n in 1 2 3; do "$gui" vroid-shortcut turn-right; done
-sleep 1
-capture body-view-right
-"$gui" vroid-shortcut front
-for n in 1 2 3 4 5 6; do "$gui" vroid-shortcut turn-left; done
-sleep 1
-capture body-view-back
+# Native success is independent of camera observation/angle classification.
 cmp "$doc" evidence/body-candidate.vroid
 stage BODY_FIRST_MORPH_SAVED_REOPENED

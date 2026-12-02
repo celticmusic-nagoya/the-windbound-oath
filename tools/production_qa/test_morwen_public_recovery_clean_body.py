@@ -32,13 +32,19 @@ elif n=='swift':
             labels={'body-save-menu':'Save\nSave As','body-reopen-menu':'Save As\nBack to model selection',
                     'body-home':'Recently Edited\nOpen','body-open':'Documents\nCancel\nmodel.vroid',
                     'body-open-selected':'Documents\nCancel\nmodel.vroid'}
+            if shot=='body-before':
+                labels[shot]='Body\nmodel.vroid\n'+('Head Size' if mode=='initial_target' else 'Neck Length' if mode=='below_target' else '' if mode=='wrong_panel' else 'Fem Height')
+            elif shot=='body-before-1':
+                labels[shot]='Body\nmodel.vroid\n'+('Fem Height' if mode=='stalled_scroll' else 'Body Size')
+            elif shot.startswith('body-before-'):
+                labels[shot]='Body\nmodel.vroid\n'+('Fem Height' if mode=='stalled_scroll' else 'Head Size')
             print(labels.get(shot,'Body\nmodel.vroid'))
         else: fail()
     elif a[0].endswith('vroid-click.swift'):
         with zipfile.ZipFile(Path.home()/'Documents/model.vroid','w') as z: z.writestr('v1model/data.bin',b'edited synthetic')
     elif not a[0].endswith('vroid-clean-home-click.swift'): fail()
 elif n=='two-gui':
-    if a[0]=='scroll' and a[3]=='-2':
+    if a[0]=='scroll' and a[3] in ('-2','2','-4','4'):
         p=root/'scrolls'; v=int(p.read_text())+1 if p.exists() else 1; p.write_text(str(v))
         if v==2 and mode in ('focus_recover','focus_fail'): (root/'focus_lost').touch()
     elif a[0]=='screenshot':
@@ -50,10 +56,23 @@ elif n=='screencapture':
     if mode=='shot_fail': fail()
     Path(a[1]).write_text('alternate synthetic screenshot')
 elif n=='clean-body-row':
+    if a[0]=='--compare-viewport':
+        idx=int(Path(a[2]).stem.rsplit('-',1)[1])
+        previous=int(Path(a[1]).stem.rsplit('-',1)[1])
+        if mode=='camera_no_change': print('0.00000000')
+        elif idx==3 and previous==0: print('0.00200000')
+        else: print('0.02500000')
+        sys.exit(0)
     assert a[1]=='^Head Size$'
     shot=Path(a[0]).stem
-    if shot in ('body-before-0','body-before-1') or mode=='no_row':
+    if mode=='unexpected_locator':
+        print('unclassified synthetic failure',file=sys.stderr);sys.exit(7)
+    if (shot in ('body-before-0','body-before-1') and mode!='initial_target') or mode in ('no_row','stalled_scroll','wrong_panel'):
         print('ROW_LABEL_ABSENT',file=sys.stderr);fail()
+    if shot=='body-pre-edit' and mode=='stale_value':
+        print('0.010 .95 .50');sys.exit(0)
+    if shot=='body-pre-edit' and mode=='stale_coordinates':
+        print('0.000 .97 .50');sys.exit(0)
     if shot=='body-head-after':
         if mode=='readback_missing': print('ROW_VALUE_ABSENT',file=sys.stderr);fail()
         print(('0.020' if mode=='wrong_value' else '0.050')+' .95 .50')
@@ -93,10 +112,29 @@ class BodyShellTests(unittest.TestCase):
                 self.assertEqual(stage,'BODY_FIRST_MORPH_SAVED_REOPENED')
                 self.assertEqual(edits,[['two-gui','text','0.050']])
                 self.assertEqual(len(saves),1)
+                self.assertFalse(any(a[:3] in (['two-gui','vroid-shortcut','turn-left'],['two-gui','vroid-shortcut','turn-right']) for a in calls))
                 self.assertEqual(doc.read_bytes(),(ev/'body-candidate.vroid').read_bytes())
                 self.assertNotEqual(doc.read_bytes(),original)
                 self.assertEqual(json.loads((ev/'body-morph.json').read_text())['reopened'],.05)
-                for name in ('front','left','right','back'): self.assertTrue((ev/f'body-view-{name}.png').is_file())
+                if mode in ('camera_changed','camera_no_change'):
+                    start=len(calls)
+                    camera=subprocess.run(['bash',str(SCRIPT),'--observe-camera'],cwd=work,env=env,capture_output=True,text=True,timeout=90)
+                    self.assertEqual(camera.returncode,0,camera.stderr)
+                    extra=[json.loads(x) for x in (runner/'commands.jsonl').read_text().splitlines()][start:]
+                    self.assertEqual((ev/'body-stage.txt').read_text().strip(),'BODY_FIRST_MORPH_SAVED_REOPENED')
+                    self.assertEqual(doc.read_bytes(),(ev/'body-candidate.vroid').read_bytes())
+                    self.assertFalse(any(a[:2]==['two-gui','text'] for a in extra))
+                    rows=(ev/'camera-observations.tsv').read_text().splitlines()
+                    stop='HOLD_NO_CHANGE' if mode=='camera_no_change' else 'RETURN_SIMILAR_UNVERIFIED'
+                    self.assertEqual((ev/'camera-stage.txt').read_text().strip(),stop)
+                    self.assertEqual(len(rows),2 if mode=='camera_no_change' else 4)
+                    # Assert each real input is followed by a capture and both comparisons before the next input.
+                    indices=[i for i,a in enumerate(extra) if a[:3]==['two-gui','vroid-shortcut','turn-left']]
+                    self.assertEqual(len(indices),len(rows)-1)
+                    for j,i in enumerate(indices):
+                        batch=extra[i+1:indices[j+1] if j+1<len(indices) else len(extra)]
+                        self.assertTrue(any(a[:2]==['two-gui','screenshot'] for a in batch))
+                        self.assertEqual(sum(a[:2]==['clean-body-row','--compare-viewport'] for a in batch),2)
             else:
                 self.assertNotEqual(result.returncode,0,(mode,stage))
                 self.assertEqual(stage,expected)
@@ -105,15 +143,36 @@ class BodyShellTests(unittest.TestCase):
                 else:
                     self.assertEqual(saves,[])
                     self.assertEqual(doc.read_bytes(),original)
-                if mode in ('focus_fail','shot_fail','ocr_fail','no_row','short_decimal'):
+                if mode in ('focus_fail','shot_fail','ocr_fail','no_row','short_decimal','unexpected_locator','stale_value','stale_coordinates'):
                     self.assertEqual(edits,[])
             if mode in ('focus_recover','focus_fail'):
                 self.assertEqual(sum(a[0]=='osascript' for a in calls),1)
             if mode in ('shot_recover','shot_fail'):
                 self.assertEqual(sum(a[0]=='screencapture' for a in calls),1)
+            scrolls=[a[4] for a in calls if a[:2]==['two-gui','scroll']]
+            if mode=='initial_target': self.assertEqual(scrolls,[])
+            if mode=='below_target': self.assertEqual(scrolls,['2','-2'])
+            if mode=='wrong_panel':
+                self.assertEqual(scrolls,[])
+                self.assertEqual((ev/'body-nav-reason.txt').read_text().strip(),'HOLD_NO_BODY_ANCHORS')
+            if mode=='stalled_scroll':
+                self.assertEqual(scrolls,['-2','-4'])
+                self.assertEqual((ev/'body-nav-reason.txt').read_text().strip(),'HOLD_SCROLL_NO_PROGRESS')
+            if mode=='unexpected_locator':
+                self.assertEqual((ev/'body-row-reason.txt').read_text().strip(),'ROW_UNEXPECTED_EXIT')
+                self.assertEqual((ev/'body-locator-attempts.tsv').read_text(),'body-before-0\t7\tROW_UNEXPECTED_EXIT\n')
             if mode=='readback_missing':
                 self.assertEqual((ev/'body-row-reason.txt').read_text().strip(),'ROW_VALUE_ABSENT')
 
+    def test_unexpected_locator_stops_before_scroll(self): self.execute('unexpected_locator','BODY_HEAD_SIZE_LOCATE')
+    def test_already_visible_no_scroll(self): self.execute('initial_target')
+    def test_below_target_scrolls_up(self): self.execute('below_target')
+    def test_unknown_panel_no_scroll(self): self.execute('wrong_panel','BODY_HEAD_SIZE_LOCATE')
+    def test_stalled_scroll_bounded(self): self.execute('stalled_scroll','BODY_HEAD_SIZE_LOCATE')
+    def test_stale_value_no_mutation(self): self.execute('stale_value','BODY_HEAD_SIZE_EDIT')
+    def test_stale_coordinates_no_mutation(self): self.execute('stale_coordinates','BODY_HEAD_SIZE_EDIT')
+    def test_camera_feedback(self): self.execute('camera_changed')
+    def test_camera_no_change_stops(self): self.execute('camera_no_change')
     def test_complete_once(self): self.execute('ok')
     def test_focus_recovered(self): self.execute('focus_recover')
     def test_focus_still_lost(self): self.execute('focus_fail','CAPTURE_FOCUS_body-before-2')
