@@ -354,5 +354,92 @@ class CameraObservationTests(unittest.TestCase):
         (self.ev/'camera-stage.txt').write_text('HOLD_NO_CHANGE')
         self.assertTrue(self.pack())
 
+class FailureDiagnosticTests(unittest.TestCase):
+    def setUp(self):
+        import test_morwen_public_recovery_clean_package as fixture
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name);self.root.chmod(0o700)
+        self.ev=self.root/'evidence';self.ev.mkdir()
+        self.doc=self.root/'model.vroid';self.original=fixture.native()
+        self.doc.write_bytes(self.original)
+        for n in ('model.vroid','standard-before-body.vroid'):
+            (self.ev/n).write_bytes(self.original)
+        self.e=dict(GITHUB_RUN_ID='456',CANDIDATE_REVISION='c'*40)
+        (self.root/'standard-private-receipt.json').write_text(json.dumps(dict(
+            scope='PRIVATE_CANDIDATE_READBACK_VERIFIED',stage='standard',run_id='456',revision='c'*40,
+            native_sha256=m.native.sha(self.original),source_run=m.SOURCE_RUN,
+            source_revision=m.SOURCE_REVISION,source_zip_sha256=m.SOURCE_SHA)))
+        self.journal=self.ev/'verified-captures.jsonl'
+        self.png=fixture.png()
+        self.capture('body-before')
+        self.capture('body-pre-edit')
+        (self.ev/'unrelated.png').write_bytes(self.png)
+
+    def capture(self,n):
+        (self.ev/(n+'.png')).write_bytes(self.png)
+        txt=b'SYNTHETIC OCR'
+        (self.ev/(n+'.txt')).write_bytes(txt)
+        with self.journal.open('a') as f:
+            f.write(json.dumps(dict(shot=n,png=m.native.sha(self.png),ocr=m.native.sha(txt)))+'\n')
+
+    def package(self,stage,kind='body'):
+        import io,zipfile
+        (self.ev/(kind+'-stage.txt')).write_text(stage)
+        a=m.pack_failure_diagnostic(self.root,self.doc,self.e,kind)
+        self.assertEqual(a,m.pack_failure_diagnostic(self.root,self.doc,self.e,kind))
+        with zipfile.ZipFile(io.BytesIO(a)) as z:
+            self.assertIsNone(z.testzip())
+            self.assertFalse(any(n.endswith('.vroid') for n in z.namelist()))
+            return json.loads(z.read('receipt.json')),set(z.namelist())
+
+    def test_preedit_failure(self):
+        d,n=self.package('BODY_HEAD_SIZE_EDIT')
+        self.assertTrue(d['local_disk_matches_checkpoint'])
+        self.assertIn('body-pre-edit.png',n)
+        self.assertNotIn('unrelated.png',n)
+
+    def test_anchor_failure(self):
+        self.capture('body-before-1')
+        d,n=self.package('CAPTURE_CHECK_body-before-1')
+        self.assertIn('body-before-1.png',n)
+
+    def test_readback_failure(self):
+        self.capture('body-head-after')
+        d,n=self.package('BODY_HEAD_SIZE_READBACK')
+        self.assertIn('body-head-after.png',n)
+        self.assertEqual(d['in_memory_edit_state'],'UNVERIFIED_DO_NOT_REUSE')
+
+    def test_partial_capture_not_included(self):
+        (self.ev/'body-before-1.png').write_bytes(self.png)
+        d,n=self.package('CAPTURE_POST_FOCUS_body-before-1')
+        self.assertNotIn('body-before-1.png',n)
+
+    def test_wrong_stage(self):
+        with self.assertRaises(ValueError): self.package('UNRECOGNIZED')
+
+    def test_hash_mismatch(self):
+        (self.ev/'body-pre-edit.txt').write_text('changed')
+        with self.assertRaises(ValueError): self.package('BODY_HEAD_SIZE_EDIT')
+
+    def test_changed_local_disk_is_quarantined_not_exported(self):
+        self.doc.write_bytes(b'ambiguous local bytes')
+        d,n=self.package('BODY_SAVE')
+        self.assertFalse(d['local_disk_matches_checkpoint'])
+
+    def test_camera_failure_retains_verified_frames(self):
+        (self.ev/'body-candidate.vroid').write_bytes(self.original)
+        (self.ev/'body-stage.txt').write_text('BODY_FIRST_MORPH_SAVED_REOPENED')
+        (self.root/'morph-private-receipt.json').write_text(json.dumps(dict(
+            scope='PRIVATE_CANDIDATE_READBACK_VERIFIED',stage='morph',run_id='456',revision='c'*40,
+            native_sha256=m.native.sha(self.original),release_id=12,asset_id=34)))
+        self.capture('camera-view-0')
+        self.capture('camera-view-1')
+        d,n=self.package('CAMERA_COMPARE','camera')
+        self.assertEqual(d['orientation'],'UNCLASSIFIED')
+        self.assertEqual(d['morph_reference']['asset_id'],34)
+        self.assertIn('camera-view-1.png',n)
+        self.assertNotIn('body-before.png',n)
+
 if __name__=='__main__':
     unittest.main()

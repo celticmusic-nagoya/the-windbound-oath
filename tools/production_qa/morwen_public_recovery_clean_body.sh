@@ -44,6 +44,19 @@ capture() {
   stage "CAPTURE_OCR_$1"
   swift -e 'import Vision; import Foundation; let r = VNRecognizeTextRequest(); try VNImageRequestHandler(url:URL(fileURLWithPath:CommandLine.arguments[1])).perform([r]); for o in r.results ?? [] { print(o.topCandidates(1).first?.string ?? "") }' "$png" > "evidence/$1.txt"
   test -s "evidence/$1.txt"
+  # Journal only captures that passed post-focus and OCR. Never include raw logs.
+  python3 - "$1" <<'PY'
+import hashlib,json,pathlib,re,sys
+n=sys.argv[1]
+assert re.fullmatch(r'(body|camera)-[a-z0-9-]+',n)
+ev=pathlib.Path('evidence')
+def digest(p):
+    assert p.is_file() and not p.is_symlink() and 0<p.stat().st_size<=8*1024*1024
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+record=dict(shot=n,png=digest(ev/(n+'.png')),ocr=digest(ev/(n+'.txt')))
+with (ev/'verified-captures.jsonl').open('a',encoding='utf-8') as f:
+    f.write(json.dumps(record,sort_keys=True)+'\n')
+PY
 }
 body_anchor() {
   stage "CAPTURE_CHECK_$1"
@@ -90,6 +103,7 @@ panel_scroll() {
   sleep 1
 }
 body_panel() {
+  stage BODY_PANEL_FOCUS
   ensure_focus
   "$gui" vroid-shortcut body
   sleep 2
@@ -105,6 +119,7 @@ camera_observe() {
   test "$(cat evidence/body-stage.txt)" = BODY_FIRST_MORPH_SAVED_REOPENED
   # Use distinct names, never overwrite the body completion evidence.
   stage() { printf '%s\n' "$1" > evidence/camera-stage.txt; }
+  stage CAMERA_START
   test ! -e evidence/camera-observations.tsv
   test ! -L evidence/camera-observations.tsv
   capture camera-before-front
