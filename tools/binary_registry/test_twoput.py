@@ -93,6 +93,44 @@ class T1(unittest.TestCase):
         self.assertEqual((self.d / "e2.bin").read_bytes(), b"")
 
 
+class Merge(unittest.TestCase):
+    def test_automerge_decision(self):
+        f = {"dest": "a/x.png", "approval": "approved", "approval_ref": "r", "rights": "own", "sha256": "S"}
+        r = {"automerge": True, "base": "main", "files": [f]}
+        RN, CK = [".binreg/receipts/r.json"], {"a/x.png": "S"}
+        D = lambda recs, ch, qa="PASS", ck=CK: T.automerge_decision(recs, ch, "main", qa, RN, ck, "public")
+        self.assertEqual(D([r], ["a/x.png", ".binreg/receipts/r.json"]), "ELIGIBLE")
+        self.assertEqual(D([r], ["a/x.png"], "FAIL"), "HELD_QA_FAIL")
+        self.assertEqual(D([dict(r, base=None)], ["a/x.png"]), "HELD_BASE_NOT_EXPLICIT")
+        self.assertEqual(D([dict(r, base="feat")], ["a/x.png"]), "HELD_BASE_NOT_EXPLICIT")
+        self.assertEqual(D([r], ["a/x.png", ".github/workflows/w.yml"]), "HELD_PR_HAS_UNREGISTERED_CHANGES")
+        self.assertEqual(D([dict(r, files=[dict(f, approval="candidate")])], ["a/x.png"]), "HELD_NOT_ALL_APPROVED")
+        self.assertEqual(D([dict(r, automerge=False)], ["a/x.png"]), "NOT_REQUESTED")
+        code = dict(f, dest="js/game.js")  # receipt listing code must never auto-merge
+        self.assertEqual(D([dict(r, files=[code])], ["js/game.js"], ck={"js/game.js": "S"}), "HELD_PR_HAS_UNREGISTERED_CHANGES")
+        self.assertEqual(D([r], ["a/x.png", ".binreg/receipts/x.vroid"]), "HELD_PR_HAS_UNREGISTERED_CHANGES")
+        self.assertEqual(D([r], ["a/x.png"], ck={"a/x.png": "OTHER"}), "HELD_SHA256_NOT_VERIFIED")
+        nat = dict(f, dest="a/m.blend")
+        self.assertEqual(D([dict(r, files=[nat])], ["a/m.blend"], ck={"a/m.blend": "S"}), "HELD_GATE")
+
+    def test_chunk_paths_contained(self):
+        d = pathlib.Path(tempfile.mkdtemp())
+        (d / "in").mkdir()
+        with self.assertRaises(T.BinregError):
+            T.contained(d / "in", "../etc")
+        with self.assertRaises(T.BinregError):
+            T.contained(d / "in", "/etc")
+        os.symlink("/etc", d / "in" / "lnk")
+        with self.assertRaises(T.BinregError):
+            T.contained(d / "in", "lnk/passwd")
+        src = d / "x.bin"; src.write_bytes(b"abc")
+        man = T.chunk_out(src, d / "c", 2)
+        man["parts"][0]["file"] = "../x.bin"
+        (d / "c" / "chunks.json").write_text(json.dumps(man))
+        with self.assertRaisesRegex(T.BinregError, "bad part name"):
+            T.chunk_in(d / "c", d / "o.bin")
+
+
 class GitRoute(unittest.TestCase):
     def setUp(self):
         self.d = pathlib.Path(tempfile.mkdtemp())
@@ -142,6 +180,10 @@ class GitRoute(unittest.TestCase):
         r = T.qa_tree(wc, "origin/main", strict=True)
         self.assertEqual(r["result"], "FAIL")
         self.assertIn("receipt-sha256-mismatch", json.dumps(r))
+        subprocess.check_call(["git", "-C", str(wc), "mv", "assets/ok.png", "assets/renamed.png"])
+        subprocess.check_call(["git", "-C", str(wc), "commit", "-qm", "c"])
+        r = T.qa_tree(wc, "origin/main", strict=True)
+        self.assertIn("assets/renamed.png", json.dumps(r))  # renames are not skipped
 
 
 if __name__ == "__main__":

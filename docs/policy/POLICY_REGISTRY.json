@@ -29,7 +29,8 @@
     "docs/policy/CROSS_AGENT_OWNERSHIP_AND_QUOTA_FALLBACK_20261123.md",
     "docs/policy/MANDATORY_PREWORK_RULE_RECONCILIATION_20261123.md",
     "docs/policy/CROSS_AI_PROGRESS_AND_MAIN_SYNC_20261123.md",
-    "docs/policy/CROSS_DOMAIN_BLUEPRINT_COMPLETION_GATES_20261123.md"
+    "docs/policy/CROSS_DOMAIN_BLUEPRINT_COMPLETION_GATES_20261123.md",
+    "docs/policy/BINARY_REGISTRATION_AUTOMATION_V1_20261202.md"
   ],
   "superseded": [
     "docs/design/FIELD_HD_PIXEL_OFFICIAL_PIPELINE.md",
@@ -432,5 +433,33 @@
     "preserve_existing_asset_specific_lease_and_approval_boundaries": true,
     "rights_privacy_platform_permissions_quality_cost_gates_retained": true,
     "runtime_enforcement": "POLICY_ONLY_NOT_UNIVERSALLY_VERIFIED"
+  },
+  "binary_registration": {
+    "decision_id": "BINREG-AUTOMATION-20261202",
+    "approved": "2026-12-02",
+    "scope": "all_celticmusic-nagoya_production_repositories_all_agents",
+    "authority": "AGENTS.md#binary-registration-automation-2026-12-02",
+    "policy": "docs/policy/BINARY_REGISTRATION_AUTOMATION_V1_20261202.md",
+    "tool": "tools/binary_registry/twoput.py",
+    "reusable_workflow": ".github/workflows/binreg-reusable.yml",
+    "skill": "docs/agents/skills/binary-registration/SKILL.md",
+    "route_priority": [
+      "git",
+      "api",
+      "inbox",
+      "release",
+      "manual_last_resort"
+    ],
+    "manual_upload": "LAST_RESORT_AFTER_PROBE_FAILURE",
+    "public_repo_requires": [
+      "approval in {approved, studio-wip-authorized}",
+      "approval_ref",
+      "rights"
+    ],
+    "native_originals_public": "BLOCKED_WITHOUT_SEPARATE_APPROVAL",
+    "integrity": "SHA256_AND_GIT_BLOB_BEFORE_AND_READBACK_AFTER",
+    "automerge": "ONLY_APPROVED_QA_PASS_EXPLICIT_BASE_RECEIPT_ONLY_DIFF",
+    "git_lfs": "NOT_USED_COST",
+    "credentials": "NEVER_EXPOSED_NO_NEW_PERMISSIONS"
   }
 }
