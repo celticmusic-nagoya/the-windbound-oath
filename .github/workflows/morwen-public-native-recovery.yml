@@ -105,7 +105,7 @@ jobs:
       github.actor_id == '315379131' &&
       github.run_attempt == 1 &&
       vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true' &&
-      startsWith(github.event.head_commit.message, '[MORWEN-CLEAN-BODY-C20]')
+      startsWith(github.event.head_commit.message, '[MORWEN-CLEAN-RESUME-C25]')
     needs: test
     runs-on: macos-15
     timeout-minutes: 45
@@ -136,7 +136,7 @@ jobs:
           test "$(git hash-object tools/private-preservation/release_transport.py)" = a9c2d1a28e649b76608129636b294f6e2b45c97a
           test "$(git hash-object tools/production_qa/transfer_private_release.py)" = c669351c168ae6605ad3e127c6d140dcaa891e4a
           test "$(git hash-object tools/production_qa/morwen_public_recovery_startup.sh)" = abdb65aeebc9ade3bbebaba7dabb5599d7d1d55c
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_start.sh)" = a152fb24e94e470398bd27ad8ea907f277ecd9ad
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_start.sh)" = e3d90daf991b31f34060f3478888a5b04762379e
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_package.py)" = eb9a063442717d52b73139442e96d79f7da2752e
           bash -n tools/production_qa/morwen_public_recovery_clean_start.sh
           swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"
@@ -169,7 +169,15 @@ jobs:
             hdiutil detach "$RUNNER_TEMP/vroid-mount"
           ) > install.log 2>&1 || { echo CLEAN_QUALIFICATION_INSTALL_BLOCKED; exit 1; }
           echo CLEAN_QUALIFICATION_SIGNED_INSTALL_PASS
-      - name: Actual VRoid New Fem Save Reopen (disposable standard document)
+      - name: Restore exact verified new standard checkpoint
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+          CANDIDATE_REVISION: ${{ github.sha }}
+        run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py restore-standard
+      - name: Actual VRoid checkpoint reopen (exact verified fresh standard)
+        env:
+          MORWEN_RESUME_STANDARD: '1'
         shell: bash
         run: |
           set -euo pipefail
@@ -184,7 +192,7 @@ jobs:
             if test -f evidence/qualification-stage.txt; then
               stage="$(cat evidence/qualification-stage.txt)"
               case "$stage" in
-                STARTUP_PREFIX|INPUT_ACCESS|DISPLAY_SIZE|HOME_READY_ANCHOR|HOME_REOPEN_ANCHOR|HOME_New|HOME_Open|FOCUS_clean-*|CAPTURE_clean-*|OCR_clean-*|CHECK_clean-*)
+                STARTUP_PREFIX|INPUT_ACCESS|DISPLAY_SIZE|HOME_READY_ANCHOR|HOME_REOPEN_ANCHOR|RESTORE_CHECKPOINT|HOME_New|HOME_Open|FOCUS_clean-*|CAPTURE_clean-*|OCR_clean-*|CHECK_clean-*)
                   if [[ "$stage" =~ ^[A-Za-z_]+[a-z0-9-]*$ ]]; then printf 'STOP_STAGE %s\n' "$stage"; fi ;;
               esac
             fi
@@ -198,12 +206,6 @@ jobs:
             exit 1
           fi
           echo CLEAN_QUALIFICATION_NATIVE_SAVE_REOPEN_PASS
-      - name: Preserve new standard native before morphology
-        env:
-          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
-          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-          CANDIDATE_REVISION: ${{ github.sha }}
-        run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preserve-standard
       - name: Actual first body morphology edit, save, reopen and four views
         shell: bash
         run: |
@@ -217,6 +219,12 @@ jobs:
               stage="$(cat evidence/body-stage.txt)"
               case "$stage" in
                 BODY_HEAD_SIZE_LOCATE|BODY_HEAD_SIZE_EDIT|BODY_SAVE|BODY_REOPEN|CAPTURE_body-*) printf 'BODY_STOP_STAGE %s\n' "$stage" ;;
+              esac
+            fi
+            if test -f evidence/body-row-reason.txt; then
+              reason="$(cat evidence/body-row-reason.txt)"
+              case "$reason" in
+                ROW_LABEL_ABSENT|ROW_LABEL_AMBIGUOUS|ROW_VALUE_ABSENT|ROW_VALUE_AMBIGUOUS|ROW_VALUE_OUTSIDE_PROBE_RANGE|ROW_ARGS) printf 'BODY_LOCATOR_REASON %s\n' "$reason" ;;
               esac
             fi
             echo CLEAN_BODY_NATIVE_EDIT_BLOCKED

@@ -125,6 +125,20 @@ class CleanTransportTests(unittest.TestCase):
         self.assertEqual(state['private_reads'],0)
         self.assertEqual(state['mutations'],[])
 
+    def test_restore_wrong_bytes_rejected(self):
+        with self.assertRaises(ValueError):
+            m.restore_bytes(b'wrong checkpoint')
+
+    def test_restore_source_identity_rejected_before_binary(self):
+        def api(token,method,url,**kw):
+            if url==m.BASE:
+                return dict(full_name=m.DEST,private=True,id=1420925740)
+            return dict(id=m.SOURCE_RELEASE+1,tag_name=m.SOURCE_TAG,draft=False,prerelease=True)
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):
+                m.restore_standard(Path(d),dict(DEST_TOKEN='SYNTHETIC'),api)
+            self.assertEqual(list(Path(d).iterdir()),[])
+
     def test_existing_release_no_mutation(self):
         raw,state,api=self.fake(existing=True)
         with self.assertRaises(ValueError): self.invoke(raw,api)
