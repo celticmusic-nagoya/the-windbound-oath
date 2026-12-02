@@ -317,12 +317,12 @@ def receipt_path(req):
 
 
 def make_receipt(req, rid, transport, repo, visibility):
-    return {"schema": SCHEMA, "id": rid, "repo": repo, "visibility": visibility, "branch": req["branch"],
+    return {"schema": SCHEMA, "id": rid, "repo": repo, "visibility": visibility, "branch": req["branch"], "base": req.get("base"),
             "transport": transport, "agent": req.get("agent", os.environ.get("BINREG_AGENT", "unknown")),
             "task": req.get("task", ""), "automerge": bool(req.get("pr", {}).get("automerge")),
             "pr_title": req.get("pr", {}).get("title"), "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "files": [{k: f.get(k) for k in ("dest", "size", "sha256", "git_blob", "approval", "approval_ref", "rights",
-                                             "public_native_approval_ref", "source", "release_url") if f.get(k) is not None}
+                                             "public_native_approval_ref", "source", "release_url", "pointer") if f.get(k) is not None}
                       for f in req["files"]]}
 
 
@@ -637,6 +637,7 @@ def do_push(req, transport="auto", open_pull=True, log=print, remote=None):
             pointer = {"schema": SCHEMA, "kind": "release-pointer", "tag": tag, "asset": name, "asset_id": asset["id"],
                        "size": f["size"], "sha256": f["sha256"], "draft": rel.get("draft")}
             pp = f.get("pointer") or "assets/.binreg-release/%s/%s.json" % (tag, name)
+            f["pointer"] = pp
             items.append((pp, json.dumps(pointer, indent=1).encode() + b"\n"))
             log("  R release asset %s %s" % (name, "uploaded" if new else "already present"))
         else:
@@ -734,13 +735,38 @@ def intake(root_dir, inbox_dir, repo, visibility, log=print):
     return req
 
 
+def automerge_decision(recs, changed, pr_base, qa_result):
+    """Auto-merge only pure, approved, QA-passed binary registrations into an explicitly named base."""
+    if qa_result != "PASS":
+        return "HELD_QA_FAIL"
+    if not recs or not all(r.get("automerge") for r in recs):
+        return "NOT_REQUESTED"
+    if not all(r.get("base") == pr_base for r in recs):
+        return "HELD_BASE_NOT_EXPLICIT"
+    if not all(f.get("approval") == "approved" for r in recs for f in r["files"]):
+        return "HELD_NOT_ALL_APPROVED"
+    allowed = {f["dest"] for r in recs for f in r["files"]} | {f.get("pointer") for r in recs for f in r["files"] if f.get("pointer")}
+    extra = [c for c in changed if c not in allowed and not c.startswith(".binreg/receipts/")]
+    if extra:
+        return "HELD_PR_HAS_UNREGISTERED_CHANGES:%d" % len(extra)
+    return "ELIGIBLE"
+
+
 def serve(root, repo, branch, base, visibility, head_sha, log=print):
     """Actions side: QA the branch, open/refresh PR with the report, auto-merge when every new receipt allows it."""
     gh = GH(repo)
+
+    def receipts_vs(b):
+        names = [x for x in run(["git", "diff", "--name-only", "--diff-filter=AM", "origin/%s...HEAD" % b], cwd=root).splitlines()
+                 if x.startswith(".binreg/receipts/") and x.endswith(".json")]
+        return names, [json.loads(run(["git", "cat-file", "blob", "HEAD:" + x], cwd=root)) for x in names]
+    new_receipts, recs = receipts_vs(base)
+    want_base = next((r.get("base") for r in reversed(recs) if r.get("base")), None)
+    if want_base and want_base != base:  # receipt targets another integration branch (e.g. a feature PR)
+        run(["git", "fetch", "-q", "--filter=blob:none", "origin", "+refs/heads/%s:refs/remotes/origin/%s" % (want_base, want_base)], cwd=root)
+        base = want_base
+        new_receipts, recs = receipts_vs(base)
     rep = qa_tree(root, "origin/" + base, strict=False, visibility=visibility)
-    new_receipts = [x for x in run(["git", "diff", "--name-only", "--diff-filter=AM", "origin/%s...HEAD" % base], cwd=root).splitlines()
-                    if x.startswith(".binreg/receipts/") and x.endswith(".json")]
-    recs = [json.loads((pathlib.Path(root) / x).read_text()) for x in new_receipts]
     lines = ["### binreg QA: **%s**" % rep["result"], "", "| file | size | sha256 | receipt |", "|---|---:|---|---|"]
     for c in rep["checked"]:
         lines.append("| `%s` | %d | `%s` | %s |" % (c["path"], c["size"], c["sha256"][:16], c.get("receipt", "-")))
@@ -755,18 +781,13 @@ def serve(root, repo, branch, base, visibility, head_sha, log=print):
     pr = open_pr(gh, branch, base, recs[-1].get("pr_title") or "binreg: %s" % branch, body)
     out["pr"] = pr["number"]
     gh.call("POST", "issues/%d/comments" % pr["number"], {"body": body + "\n\nhead `%s`" % head_sha})
-    want = all(r.get("automerge") for r in recs)
-    approved = all(f.get("approval") == "approved" for r in recs for f in r["files"])
-    if rep["result"] != "PASS":
-        out["merge"] = "HELD_QA_FAIL"
-    elif not want:
-        out["merge"] = "NOT_REQUESTED"
-    elif not approved:
-        out["merge"] = "HELD_NOT_ALL_APPROVED"
-    elif gh.call("GET", "pulls/%d" % pr["number"])["head"]["sha"] != head_sha:
-        out["merge"] = "HELD_HEAD_MOVED"
-    else:
-        out["merge"] = merge_pr(gh, pr["number"], head_sha).get("sha")
+    changed = run(["git", "diff", "--name-only", "origin/%s...HEAD" % base], cwd=root).splitlines()
+    out["merge"] = automerge_decision(recs, changed, base, rep["result"])
+    if out["merge"] == "ELIGIBLE":
+        if gh.call("GET", "pulls/%d" % pr["number"])["head"]["sha"] != head_sha:
+            out["merge"] = "HELD_HEAD_MOVED"
+        else:
+            out["merge"] = merge_pr(gh, pr["number"], head_sha).get("sha")
     return out, rep
 
 

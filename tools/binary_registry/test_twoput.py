@@ -93,6 +93,20 @@ class T1(unittest.TestCase):
         self.assertEqual((self.d / "e2.bin").read_bytes(), b"")
 
 
+class Merge(unittest.TestCase):
+    def test_automerge_decision(self):
+        f = {"dest": "a/x.png", "approval": "approved"}
+        r = {"automerge": True, "base": "main", "files": [f]}
+        D = T.automerge_decision
+        self.assertEqual(D([r], ["a/x.png", ".binreg/receipts/r.json"], "main", "PASS"), "ELIGIBLE")
+        self.assertEqual(D([r], ["a/x.png"], "main", "FAIL"), "HELD_QA_FAIL")
+        self.assertEqual(D([dict(r, base=None)], ["a/x.png"], "main", "PASS"), "HELD_BASE_NOT_EXPLICIT")
+        self.assertEqual(D([dict(r, base="feat")], ["a/x.png"], "main", "PASS"), "HELD_BASE_NOT_EXPLICIT")
+        self.assertTrue(D([r], ["a/x.png", ".github/workflows/w.yml"], "main", "PASS").startswith("HELD_PR_HAS_UNREGISTERED"))
+        self.assertEqual(D([dict(r, files=[dict(f, approval="candidate")])], ["a/x.png"], "main", "PASS"), "HELD_NOT_ALL_APPROVED")
+        self.assertEqual(D([dict(r, automerge=False)], ["a/x.png"], "main", "PASS"), "NOT_REQUESTED")
+
+
 class GitRoute(unittest.TestCase):
     def setUp(self):
         self.d = pathlib.Path(tempfile.mkdtemp())
