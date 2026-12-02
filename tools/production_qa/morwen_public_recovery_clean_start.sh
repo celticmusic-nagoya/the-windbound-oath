@@ -132,6 +132,42 @@ fi
 stage HOME_READY_ANCHOR
 if ! contains clean-home-ready 'Sample Models' && ! contains clean-home-ready 'Recently Edited'; then exit 1; fi
 no_legacy_files
+if test "${MORWEN_RESUME_STANDARD:-}" = 1; then
+  stage RESTORE_CHECKPOINT
+  python3 - "$source_file" <<'PY'
+import hashlib,json,pathlib,sys
+p=pathlib.Path(sys.argv[1])
+r=pathlib.Path('restored-standard.bin')
+m=json.loads(pathlib.Path('standard-private-receipt.json').read_text())
+assert m['source_run']=='46773558308' and m['stage']=='standard'
+assert r.is_file() and not r.is_symlink() and not p.exists() and not p.is_symlink()
+data=r.read_bytes()
+assert hashlib.sha256(data).hexdigest()==m['native_sha256']
+for dest in (p,pathlib.Path('evidence/model.vroid')):
+    with dest.open('xb') as f: f.write(data)
+    assert dest.read_bytes()==data
+PY
+  home_click clean-home-ready Open
+  sleep 4
+  capture clean-open-dialog
+  contains clean-open-dialog Documents
+  contains clean-open-dialog Cancel
+  "$gui" click-label evidence/clean-open-dialog.png model.vroid Cancel
+  sleep 2
+  capture clean-open-selected
+  contains clean-open-selected model.vroid
+  contains clean-open-selected Cancel
+  "$gui" key 36
+  sleep 35
+  capture clean-reopened-editor
+  contains clean-reopened-editor model.vroid
+  label clean-reopened-editor 'Face Sets'
+  ! contains clean-reopened-editor 'model.vroid*' || exit 1
+  ! contains clean-reopened-editor Cancel || exit 1
+  cmp "$source_file" evidence/model.vroid
+  printf '%s\n' FRESH_STANDARD_NATIVE_SAVED_REOPENED_REVIEW_REQUIRED > evidence/clean-start-status.txt
+  exit 0
+fi
 home_click clean-home-ready New
 sleep 15
 capture clean-base-choice

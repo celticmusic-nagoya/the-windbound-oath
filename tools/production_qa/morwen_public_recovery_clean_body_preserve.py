@@ -13,7 +13,7 @@ from release_transport import request, TransportError
 REPO='celticmusic-nagoya/the-windbound-oath'
 DEST=REPO+'-handoff'
 BASE='https://api.github.com/repos/'+DEST
-ACTIVATION='[MORWEN-CLEAN-BODY-C20]'
+ACTIVATION='[MORWEN-CLEAN-RESUME-C25]'
 def need(ok):
     if not ok: raise ValueError('blocked')
 
@@ -132,12 +132,73 @@ def publish_clean_body(raw, token, run_id, revision, request_id, api, *, stage='
     return dict(scope='PRIVATE_CANDIDATE_READBACK_VERIFIED',release_id=rid,asset_id=aid,
                 sha256=digest,bytes=len(raw),run_id=run_id,request_id=request_id,adoption='NOT_ADOPTED')
 
+# Immutable newly created standard, preserved by C24 before the failed morph.
+SOURCE_RUN='46773558308'
+SOURCE_REVISION='ca1a24dd49de2b77f6cc54a45f63fc22a8dea0ab'
+SOURCE_RELEASE=465626733
+SOURCE_ASSET=819811711
+SOURCE_SIZE=7399695
+SOURCE_SHA='41caf4f88807a3d6402bbd850f9fd165798c09449be9625702325ddd09f8837b'
+SOURCE_TAG='morwen-clean-standard-native-run-'+SOURCE_RUN
+SOURCE_NAME='Morwen-clean-standard-native.zip'
+
+def restore_bytes(raw):
+    need(len(raw)==SOURCE_SIZE and native.sha(raw)==SOURCE_SHA)
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        infos=z.infolist()
+        names={'Morwen-clean-standard-not-adopted.vroid','receipt.json','SHA256SUMS.json'}
+        names.update(n+ext for n in native.STAGES for ext in ('.png','.txt'))
+        need(len(infos)==len(names) and set(z.namelist())==names
+             and all(not i.is_dir() and not i.flag_bits&1 for i in infos)
+             and sum(i.file_size for i in infos)<=native.CAP and z.testzip() is None)
+        hashes=native.unique_json(z.read('SHA256SUMS.json'))
+        need(set(hashes)==names-{'SHA256SUMS.json'}
+             and all(native.sha(z.read(n))==v for n,v in hashes.items()))
+        receipt=native.unique_json(z.read('receipt.json'))
+        data=z.read('Morwen-clean-standard-not-adopted.vroid')
+        need(receipt['status']==native.STATUS and receipt['run_id']==SOURCE_RUN
+             and receipt['revision']==SOURCE_REVISION and receipt['source_native'] is None
+             and receipt['formal_adoption'] is False
+             and receipt['native_sha256']==native.sha(data)
+             and receipt['native_members']==native.native_members(data))
+    return data
+
+def restore_standard(root,e,api):
+    token=e['DEST_TOKEN']
+    repo=api(token,'GET',BASE)
+    need(repo.get('full_name')==DEST and repo.get('private') is True and repo.get('id')==1420925740)
+    release=api(token,'GET',BASE+'/releases/tags/'+SOURCE_TAG)
+    need(release.get('id')==SOURCE_RELEASE and release.get('tag_name')==SOURCE_TAG
+         and release.get('draft') is False and release.get('prerelease') is True)
+    assets=release.get('assets',[])
+    need(len(assets)==1)
+    a=assets[0]
+    need(a.get('id')==SOURCE_ASSET and a.get('name')==SOURCE_NAME
+         and a.get('size')==SOURCE_SIZE and a.get('state')=='uploaded'
+         and a.get('digest')=='sha256:'+SOURCE_SHA)
+    raw=api(token,'GET',BASE+'/releases/assets/'+str(SOURCE_ASSET),binary=True,limit=SOURCE_SIZE)
+    data=restore_bytes(raw)
+    p=root/'restored-standard.bin'
+    marker=root/'standard-private-receipt.json'
+    need(not p.exists() and not p.is_symlink() and not marker.exists() and not marker.is_symlink())
+    with p.open('xb') as f: f.write(data)
+    need(p.read_bytes()==data)
+    with marker.open('x',encoding='utf-8') as f:
+        json.dump(dict(scope='PRIVATE_CANDIDATE_READBACK_VERIFIED',stage='standard',
+                       run_id=e['GITHUB_RUN_ID'],revision=e['CANDIDATE_REVISION'],
+                       native_sha256=native.sha(data),source_run=SOURCE_RUN,
+                       source_revision=SOURCE_REVISION,source_zip_sha256=SOURCE_SHA),f,sort_keys=True)
+    print('CLEAN_STANDARD_EXACT_RESTORE_VERIFIED')
+
 def main():
     e=gate()
     if sys.argv[1:] == ['preflight']:
         print('CLEAN_BODY_PRIVATE_DESTINATION_AUTHORIZED');return
     root=Path(e['RUNNER_TEMP'])/'morwen-clean-qualification'
     need(root.is_dir() and not root.is_symlink() and root.stat().st_mode&0o077==0)
+    if sys.argv[1:]==['restore-standard']:
+        restore_standard(root,e,request)
+        return
     if sys.argv[1:]==['preserve-standard']:
         # This already-qualified pack() verifies the source-free save/reopen.
         # Persist it before attempting any new, unqualified morphology edit.

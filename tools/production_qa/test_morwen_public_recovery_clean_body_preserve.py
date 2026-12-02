@@ -125,6 +125,20 @@ class CleanTransportTests(unittest.TestCase):
         self.assertEqual(state['private_reads'],0)
         self.assertEqual(state['mutations'],[])
 
+    def test_restore_wrong_bytes_rejected(self):
+        with self.assertRaises(ValueError):
+            m.restore_bytes(b'wrong checkpoint')
+
+    def test_restore_source_identity_rejected_before_binary(self):
+        def api(token,method,url,**kw):
+            if url==m.BASE:
+                return dict(full_name=m.DEST,private=True,id=1420925740)
+            return dict(id=m.SOURCE_RELEASE+1,tag_name=m.SOURCE_TAG,draft=False,prerelease=True)
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):
+                m.restore_standard(Path(d),dict(DEST_TOKEN='SYNTHETIC'),api)
+            self.assertEqual(list(Path(d).iterdir()),[])
+
     def test_existing_release_no_mutation(self):
         raw,state,api=self.fake(existing=True)
         with self.assertRaises(ValueError): self.invoke(raw,api)
@@ -144,6 +158,65 @@ class CleanTransportTests(unittest.TestCase):
         raw,state,api=self.fake(public_at=2)
         with self.assertRaises(ValueError): self.invoke(raw,api)
         self.assertEqual(state['mutations'],[])
+
+class RestoreCheckpointTests(unittest.TestCase):
+    def setUp(self):
+        import test_morwen_public_recovery_clean_package as fixture
+        self.fixture=fixture.CleanPackageTests()
+        self.fixture.setUp()
+        self.addCleanup(self.fixture.doCleanups)
+        self.raw=self.fixture.pack()
+        self.root=self.fixture.root/'restore'
+        self.root.mkdir()
+        self.env=dict(DEST_TOKEN='SYNTHETIC',GITHUB_RUN_ID='456',CANDIDATE_REVISION='c'*40)
+        self.constants=dict(SOURCE_SIZE=len(self.raw),SOURCE_SHA=m.native.sha(self.raw),
+                            SOURCE_RUN='123',SOURCE_REVISION='a'*40)
+
+    def api(self,asset_changes=None):
+        def call(token,method,url,**kw):
+            self.assertEqual((token,method),('SYNTHETIC','GET'))
+            if url==m.BASE: return dict(full_name=m.DEST,private=True,id=1420925740)
+            if url==m.BASE+'/releases/tags/'+m.SOURCE_TAG:
+                asset=dict(id=m.SOURCE_ASSET,name=m.SOURCE_NAME,size=m.SOURCE_SIZE,
+                           state='uploaded',digest='sha256:'+m.SOURCE_SHA)
+                asset.update(asset_changes or {})
+                return dict(id=m.SOURCE_RELEASE,tag_name=m.SOURCE_TAG,draft=False,prerelease=True,assets=[asset])
+            if url==m.BASE+'/releases/assets/'+str(m.SOURCE_ASSET):
+                self.assertEqual(kw,dict(binary=True,limit=len(self.raw)))
+                return self.raw
+            self.fail('unexpected request')
+        return call
+
+    def test_restore_and_receipt(self):
+        with patch.multiple(m,**self.constants):
+            m.restore_standard(self.root,self.env,self.api())
+        self.assertEqual((self.root/'restored-standard.bin').read_bytes(),self.fixture.doc.read_bytes())
+        receipt=json.loads((self.root/'standard-private-receipt.json').read_text())
+        self.assertEqual(receipt['source_run'],'123')
+        self.assertEqual(receipt['source_revision'],'a'*40)
+        self.assertEqual(receipt['source_zip_sha256'],self.constants['SOURCE_SHA'])
+        self.assertEqual(receipt['native_sha256'],m.native.sha(self.fixture.doc.read_bytes()))
+        self.assertEqual(receipt['run_id'],'456')
+        self.assertEqual(receipt['revision'],'c'*40)
+
+    def test_asset_metadata_mismatch(self):
+        for field,value in dict(digest='sha256:'+'0'*64,size=1,name='other.zip',id=1,state='new').items():
+            with self.subTest(field=field),patch.multiple(m,**self.constants):
+                with self.assertRaises(ValueError):
+                    m.restore_standard(self.root,self.env,self.api({field:value}))
+                self.assertEqual(list(self.root.iterdir()),[])
+
+    def test_receipt_source_mismatch(self):
+        for field,value in dict(SOURCE_RUN='999',SOURCE_REVISION='b'*40).items():
+            with self.subTest(field=field),patch.multiple(m,**{**self.constants,field:value}):
+                with self.assertRaises(ValueError): m.restore_bytes(self.raw)
+
+    def test_existing_output_unchanged(self):
+        p=self.root/'restored-standard.bin';p.write_bytes(b'existing')
+        with patch.multiple(m,**self.constants):
+            with self.assertRaises(ValueError): m.restore_standard(self.root,self.env,self.api())
+        self.assertEqual(p.read_bytes(),b'existing')
+        self.assertFalse((self.root/'standard-private-receipt.json').exists())
 
 if __name__=='__main__':
     unittest.main()
