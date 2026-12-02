@@ -70,7 +70,7 @@ def profile_metadata(profile, pair, role, pair_pin):
                 "private permission profile mismatch: " + key)
     require(meta["name"] == "Morwen-measure-" + role, "role-specific export name required")
     require(isinstance(meta["version"],str) and
-            re.fullmatch(r"[0-9]+(?:\\.[0-9]+){1,2}", meta["version"]) is not None,
+            re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", meta["version"]) is not None,
             "reviewed version required")
     authors = meta["authors"]
     require(isinstance(authors, list) and len(authors) == 1 and isinstance(authors[0], str)
@@ -93,7 +93,7 @@ def check_source(path, staged, source, expected_members):
 
 
 def exact_title(text):
-    parts = [x.strip() for x in re.split(r"[|\\n]", text)]
+    parts = [x.strip() for x in re.split(r"[|\r\n]", text)]
     return "VRoid Studio 2.16.0 - model.vroid" in parts or "model.vroid" in parts
 
 
