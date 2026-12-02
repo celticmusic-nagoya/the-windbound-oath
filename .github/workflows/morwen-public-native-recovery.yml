@@ -414,20 +414,46 @@ jobs:
             hdiutil detach "$RUNNER_TEMP/vroid-mount"
           ) > install.log 2>&1 || { echo CLEAN_QUALIFICATION_INSTALL_BLOCKED; exit 1; }
           echo CLEAN_QUALIFICATION_SIGNED_INSTALL_PASS
-      - name: Restore reopen and export two clean roles without credentials
-        id: measurement_gui
+      - name: Restore reopen and export standard without credentials
+        id: gui_standard
         shell: bash
         run: |
           set -euo pipefail
           umask 077
-          "$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker gui
-      - name: Package and register the verified pair privately
+          "$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker gui standard
+      - name: Preserve standard privately before any further GUI work
+        id: preserve_standard
         env:
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker preserve'
+        run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker preserve-role standard'
+      - name: Recover standard registration once without launching VRoid
+        if: failure() && steps.preserve_standard.outcome == 'failure'
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+        run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker recover-role standard'
+      - name: Restore reopen and export candidate without credentials
+        id: gui_candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          "$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker gui candidate
+      - name: Preserve candidate privately before any further GUI work
+        id: preserve_candidate
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+        run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker preserve-role candidate'
+      - name: Recover candidate registration once without launching VRoid
+        if: failure() && steps.preserve_candidate.outcome == 'failure'
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+        run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker recover-role candidate'
       - name: Preserve bounded observed GUI failure evidence privately
-        if: failure() && steps.measurement_gui.outcome == 'failure'
+        if: failure() && (steps.gui_standard.outcome == 'failure' || steps.gui_candidate.outcome == 'failure')
         env:
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}

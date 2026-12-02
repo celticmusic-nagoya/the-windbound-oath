@@ -197,3 +197,31 @@ class MeasurementWorkerTests(unittest.TestCase):
             with self.assertRaises(ValueError): m.fetch_review_packet(p,pin,root/"bad",api,"synthetic")
             self.assertFalse((root/"bad").exists())
             self.assertEqual(set(x.name for x in root.iterdir()),{"seed.json","review"})
+
+    def test_role_transfer_chunks_and_reconstruction(self):
+        from pathlib import Path
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            p=root/"role.zip"
+            p.write_bytes(b"x"*33*1024*1024)
+            pin=m.digest(p.read_bytes())
+            with patch.object(m.registry,"API_MAX",32*1024*1024):
+                rows=m.registration_files(root,p,pin,"api","1","standard")
+                self.assertEqual(len(rows),3)
+                self.assertEqual(rows,m.registration_files(root,p,pin,"api","1","standard"))
+                rows[0][0].write_bytes(b"wrong")
+                with self.assertRaises((ValueError,m.registry.BinregError)):
+                    m.registration_files(root,p,pin,"api","1","standard")
+
+    def test_registration_readback_exact_all_parts(self):
+        from pathlib import Path
+        files=[(Path("a"),"a","a"*64,10),(Path("b"),"b","b"*64,20)]
+        req={"branch":"asset/test"}
+        good=dict(visibility="private",branch=req["branch"],status="REGISTERED",
+                  readback=[dict(dest=d,sha256=h,size=n,ok=True) for _,d,h,n in files])
+        m.verify_registration(good,files,req)
+        for bad in (dict(good,visibility="public"),dict(good,readback=good["readback"][:1]),
+                    dict(good,readback=[dict(good["readback"][0],sha256="c"*64),good["readback"][1]])):
+            with self.assertRaises(ValueError):m.verify_registration(bad,files,req)

@@ -280,3 +280,22 @@ class ExportCompletionTests(unittest.TestCase):
             p.write_bytes(struct.pack("<4sII",b"glTF",2,m.CAP+1))
             with self.assertRaisesRegex(SystemExit,"invalid VRM container header"):
                 m.wait_verified_export(p,{},attempts=2,pause=lambda _:None)
+
+class RolePackageTests(unittest.TestCase):
+    fixture = PairExportPackageTests.fixture
+    def test_single_role_survives_missing_other_role(self):
+        import json, zipfile
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            pair,pin,exports,profiles,structures=self.fixture(root)
+            (exports["candidate"]/"measurement.vrm").unlink()
+            out=root/"standard.zip"
+            with patch.object(m,"inspect_vrm",side_effect=lambda raw: structures[raw]):
+                a=m.pack_measurement_role(pair,pin,"standard",exports["standard"],profiles["standard"],out)
+                b=m.pack_measurement_role(pair,pin,"standard",exports["standard"],profiles["standard"],root/"repeat.zip")
+            self.assertEqual(a,b)
+            self.assertEqual(out.read_bytes(),(root/"repeat.zip").read_bytes())
+            with zipfile.ZipFile(out) as z:
+                self.assertEqual(set(json.loads(z.read("measurement-role.json"))["vrm_sha256"]),{"standard"})
+                self.assertFalse(any(n.startswith("candidate/") for n in z.namelist()))
+                self.assertEqual(z.testzip(),None)

@@ -17,6 +17,7 @@ import tempfile
 import io
 import zipfile
 
+from binary_registry import twoput as registry
 from blueprint_engine import morwen_body_source_pair as pair
 from blueprint_engine import morwen_clean_measurement_export as export
 from production_qa import morwen_public_recovery_clean_package as native
@@ -168,7 +169,8 @@ def process_count():
         'import AppKit; print(NSRunningApplication.runningApplications(withBundleIdentifier: "net.pixiv.vroid.macosx").count)'],text=True)
     return int(text.strip())
 
-def gui_roles(root):
+def gui_roles(root, role):
+    need(role in ROLES,"exact role required")
     need(sys.platform=="darwin" and os.environ.get("RUNNER_OS")=="macOS"
          and not any(os.environ.get(k) for k in ("DEST_TOKEN","GH_TOKEN","GITHUB_TOKEN")),"token-free GUI required")
     raw_contract=native.read_regular(root/"contract.json",65536)
@@ -183,10 +185,15 @@ def gui_roles(root):
     marker=b"# Preserve immutable input before attempting any GUI action."
     need(raw.count(marker)==1,"startup boundary")
     prefix=root/"startup.sh"
-    write_new(prefix,raw.split(marker)[0])
+    if os.path.lexists(prefix):
+        need(native.read_regular(prefix,131072)==raw.split(marker)[0],"startup prefix changed")
+    else:
+        write_new(prefix,raw.split(marker)[0])
     document=Path.home()/"Documents/model.vroid"
     gui=temp/"two-gui"
-    for role in ROLES:
+    if role=="candidate":
+        need(native.read_regular(root/"standard-registered",64)==b"VERIFIED","standard private registration required")
+    for role in (role,):
         need(process_count()==0 and not os.path.lexists(document),"fresh app session required")
         session=root/(role+"-session")
         session.mkdir(mode=0o700)
@@ -224,46 +231,152 @@ def gui_roles(root):
         document.rename(retired)
         export.check_source(retired,root/"pair"/(role+".vroid"),data["source_sha256"][role],data["native_members"][role])
         write_new(session/"quit-verified",b"VERIFIED")
-    print("CLEAN_MEASUREMENT_BOTH_ROLE_EXPORTS_REVIEW_REQUIRED")
+    print("CLEAN_MEASUREMENT_ROLE_EXPORT_REVIEW_REQUIRED",role)
 
-def preserve(root,e,event):
+def private_contract(root,e,event):
     pin=admission(e,event)
     token=e.get("DEST_TOKEN")
     need(bool(token),"existing protected credential required")
     private_repo(request,token)
-    raw_contract=native.read_regular(root/"contract.json",65536)
-    need(digest(raw_contract)==pin,"preservation contract binding")
-    c=contract_schema(native.unique_json(raw_contract))
-    output=root/"Morwen-clean-measurement-pair.zip"
-    digest_value=export.pack_measurement_pair(root/"pair",c["pair_receipt_sha256"],
-        {r:root/r for r in ROLES},{r:(root/(r+"-profile.json"),c["profile_sha256"][r]) for r in ROLES},output)
-    register_private_package(root,e,token,output,digest_value,"pair")
-    print("CLEAN_MEASUREMENT_PRIVATE_BINREG_READBACK_VERIFIED")
+    raw=native.read_regular(root/"contract.json",65536)
+    need(digest(raw)==pin,"preservation contract binding")
+    return contract_schema(native.unique_json(raw)),token
 
-def register_private_package(root,e,token,output,digest_value,kind):
-    need(kind in ("pair","failure"),"registration scope")
+def preserve_role(root,e,event,role, recovery=False):
+    need(role in ROLES,"exact role required")
+    c,token=private_contract(root,e,event)
+    need(native.read_regular(root/(role+"-session")/"quit-verified",32)==b"VERIFIED",
+         "completed source-checked session required")
+    output=root/("Morwen-clean-measurement-"+role+".zip")
+    # A recovery revalidates the exact successful local export and compares a
+    # newly built deterministic package before using the original package bytes.
+    if os.path.lexists(output):
+        need(recovery,"existing role package")
+        check=root/("revalidated-"+role+".zip")
+        pin=export.pack_measurement_role(root/"pair",c["pair_receipt_sha256"],role,
+            root/role,(root/(role+"-profile.json"),c["profile_sha256"][role]),check)
+        need(digest(native.read_regular(output,export.ROLE_PACKAGE_CAP))==pin,
+             "role package differs on recovery")
+    else:
+        pin=export.pack_measurement_role(root/"pair",c["pair_receipt_sha256"],role,
+            root/role,(root/(role+"-profile.json"),c["profile_sha256"][role]),output)
+    register_private_package(root,e,token,output,pin,role,recovery=recovery)
+    marker=root/(role+"-registered")
+    if os.path.lexists(marker):
+        need(recovery and native.read_regular(marker,64)==b"VERIFIED","registration marker mismatch")
+    else:
+        write_new(marker,b"VERIFIED")
+    print("CLEAN_MEASUREMENT_ROLE_PRIVATE_READBACK_VERIFIED",role)
+
+def registration_files(root,output,digest_value,route,run,kind):
+    raw=native.read_regular(output,export.ROLE_PACKAGE_CAP)
+    need(digest(raw)==digest_value,"registration source mismatch")
+    dest="assets/candidates/morwen-measurement/"+run+"/"+output.name
+    if route=="git" or len(raw)<=registry.API_MAX:
+        return [(output,dest,digest_value,len(raw))]
+    # Use the existing binreg chunk format. Each part and the manifest are
+    # registered with ordinary private API readback; no new inbox Action needed.
+    chunks=root/("chunks-"+kind)
+    if not os.path.lexists(chunks):
+        chunks.mkdir(mode=0o700)
+        registry.chunk_out(output,chunks,part_size=32*1024*1024,dest=dest)
+    export.private_directory(chunks)
+    manifest=native.unique_json(native.read_regular(chunks/"chunks.json",65536))
+    need(manifest["final"]["sha256"]==digest_value and manifest["final"]["size"]==len(raw)
+         and manifest["final"]["dest"]==dest and manifest["encoding"]=="raw","chunk identity")
+    # Reassemble in an exclusive scratch location; verify final SHA before transfer.
+    with tempfile.TemporaryDirectory(prefix=".assemble-",dir=root) as d:
+        restored=Path(d)/"role.zip"
+        registry.chunk_in(chunks,restored)
+        need(digest(native.read_regular(restored,export.ROLE_PACKAGE_CAP))==digest_value,"chunk reconstruction")
+    files=[]
+    for part in manifest["parts"]:
+        name=part["file"]
+        need(re.fullmatch(r"part-[0-9]{5}\\.bin",name) is not None,"chunk filename")
+        payload=native.read_regular(chunks/name,registry.API_MAX)
+        need(digest(payload)==part["sha256"] and len(payload)==part["size"],"chunk pin")
+        files.append((chunks/name,dest+".parts/"+name,part["sha256"],len(payload)))
+    manifest_raw=native.read_regular(chunks/"chunks.json",65536)
+    files.append((chunks/"chunks.json",dest+".parts/chunks.json",digest(manifest_raw),len(manifest_raw)))
+    return files
+
+def verify_registration(result,files,req):
+    expected={d:(h,n) for _,d,h,n in files}
+    rows=result.get("readback",[])
+    need(result.get("visibility")=="private" and result.get("branch")==req["branch"]
+         and result.get("status") in ("REGISTERED","ALREADY_REGISTERED")
+         and len(rows)==len(expected) and {x.get("dest") for x in rows}==set(expected)
+         and all(x.get("ok") is True and (x.get("sha256"),x.get("size"))==expected[x["dest"]] for x in rows),
+         "private registration readback")
+
+def recover_receipt(root,token,req_path,req,route,files):
+    # binreg can commit data before its receipt commit. Resume only when all
+    # exact registered files already read back; use its existing receipt writer.
+    # Keep credentials confined to this process (not the GUI) and use exact branch.
+    old={k:os.environ.get(k) for k in ("GITHUB_TOKEN","GH_TOKEN")}
+    os.environ["GITHUB_TOKEN"]=token
+    os.environ.pop("GH_TOKEN",None)
+    try:
+        full=registry.load_request(req_path)
+        gh=registry.GH(DEST)
+        need(gh.visibility()[0]=="private","private receipt destination")
+        result=dict(visibility="private",branch=req["branch"],status="ALREADY_REGISTERED",
+                    readback=registry.verify_api(gh,req["branch"],full["files"]))
+        verify_registration(result,files,req)
+        rid,path=registry.receipt_path(full)
+        tip=gh.ref_sha(req["branch"])
+        need(sha(tip,40),"receipt branch tip")
+        obj=gh.call("GET","contents/"+path+"?ref="+tip,ok404=True)
+        if obj is None:
+            receipt=registry.make_receipt(full,rid,route,DEST,"private")
+            raw=(json.dumps(receipt,indent=1,ensure_ascii=False)+"\\n").encode()
+            registry.commit_items(gh,route,"main",req["branch"],[(path,raw)],"binreg: recover verified role receipt",log=lambda _:None)
+            tip=gh.ref_sha(req["branch"])
+            obj=gh.call("GET","contents/"+path+"?ref="+tip)
+        saved=native.unique_json(base64.b64decode(obj["content"],validate=False))
+        need(saved.get("id")==rid and saved.get("visibility")=="private"
+             and saved.get("repo")==DEST and saved.get("branch")==req["branch"]
+             and saved.get("automerge") is False
+             and {(f["dest"],f["sha256"],f["size"]) for f in saved["files"]}==
+                 {(d,h,n) for _,d,h,n in files},"receipt recovery mismatch")
+        verify_registration(dict(visibility="private",branch=req["branch"],status="ALREADY_REGISTERED",
+            readback=registry.verify_api(gh,req["branch"],full["files"])),files,req)
+    finally:
+        for k,v in old.items():
+            if v is None: os.environ.pop(k,None)
+            else: os.environ[k]=v
+
+def register_private_package(root,e,token,output,digest_value,kind,recovery=False):
+    need(kind in (*ROLES,"failure"),"registration scope")
     private_repo(request,token)
     probe=native.unique_json(native.read_regular(root/"binreg-probe.json",262144))
     need(probe.get("checks",{}).get("visibility")=="private","private probe required")
     routes=probe.get("route_order",[])
-    # No unqualified large API upload/inbox fallback. Preserve the bound and
-    # require a separately qualified route if this actual output exceeds it.
-    route="git" if "git" in routes else "api" if "api" in routes and output.stat().st_size<=40*1024*1024 else None
-    need(route is not None,"private registration route/size unqualified")
+    route="git" if "git" in routes else "api" if "api" in routes else None
+    # On a git transport failure switch to API only if it was independently
+    # probed and the previous request used a single unsplit API-sized file.
+    if recovery and route=="git" and "api" in routes and output.stat().st_size<=registry.API_MAX:
+        route="api"
+    need(route is not None,"private registration route unavailable")
     run=e["GITHUB_RUN_ID"]
-    req=dict(schema="binreg/1",repo=DEST,base="main",branch="asset/morwen-measurement-"+run,
+    files=registration_files(root,output,digest_value,route,run,kind)
+    req=dict(schema="binreg/1",repo=DEST,base="main",branch="asset/morwen-measurement-"+run+"-"+kind,
              agent="chatgpt",task="morwen-clean-measurement-"+run+"-"+kind,message="Register private clean VRM measurement "+kind,
-             pr=dict(open=True,automerge=False,title="Private Morwen measurement candidate"),
-             files=[dict(src=output.name,dest="assets/candidates/morwen-measurement/"+run+"/"+output.name,
+             pr=dict(open=True,automerge=False,title="Private Morwen measurement "+kind),
+             files=[dict(src=str(p.relative_to(root)),dest=d,sha256=h,
                          approval="candidate-private",approval_ref="Protected reviewed measurement run "+run,
-                         rights="Private measurement only; no public distribution or formal adoption")])
+                         rights="Private measurement only; no public distribution or formal adoption") for p,d,h,n in files])
     req_path=root/("binreg-"+kind+"-request.json")
-    write_new(req_path,encoded(req))
-    result=binreg(root,token,["push",str(req_path),"--transport",route],"binreg-"+kind+"-result")
-    rows=result.get("readback",[])
-    need(result.get("visibility")=="private" and result.get("status")=="REGISTERED"
-         and result.get("receipt") and len(rows)==1 and rows[0].get("ok") is True
-         and digest(output.read_bytes())==digest_value,"private registration readback")
+    if os.path.lexists(req_path):
+        need(recovery and native.read_regular(req_path,65536)==encoded(req),"registration request mismatch")
+    else:
+        write_new(req_path,encoded(req))
+    suffix="-recover" if recovery else ""
+    result=binreg(root,token,["push",str(req_path),"--transport",route],"binreg-"+kind+suffix+"-result")
+    verify_registration(result,files,req)
+    if result["status"]=="ALREADY_REGISTERED" or not result.get("receipt"):
+        recover_receipt(root,token,req_path,req,route,files)
+    need(digest(native.read_regular(output,export.ROLE_PACKAGE_CAP))==digest_value,"local package changed")
 
 # Only bounded fixed-name full-frame evidence. No native/VRM data, raw logs,
 # OCR, profile contents, arbitrary paths or credentials.
@@ -451,11 +564,12 @@ def main():
         return
     root=Path(os.environ["RUNNER_TEMP"])/"morwen-clean-measurement"
     if step=="gui":
-        gui_roles(root)
+        gui_roles(root,sys.argv[2])
     else:
         event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
         if step=="prepare": prepare(root,os.environ,event)
-        elif step=="preserve": preserve(root,os.environ,event)
+        elif step in ("preserve-role","recover-role"):
+            preserve_role(root,os.environ,event,sys.argv[2],recovery=step=="recover-role")
         elif step=="preserve-failure": preserve_failure(root,os.environ,event)
         else: raise ValueError("unknown step")
 

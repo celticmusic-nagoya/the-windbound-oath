@@ -504,7 +504,7 @@ def main():
 
 
 
-def pack_measurement_pair(pair_dir, pair_pin, exports, profiles, output):
+def _pack_measurement(pair_dir, pair_pin, exports, profiles, output, roles, budget):
     """Revalidate both exact-source exports and create a local private ZIP.
 
     No launch, live restore, transfer, or authority grant. The existing protected
@@ -514,8 +514,8 @@ def pack_measurement_pair(pair_dir, pair_pin, exports, profiles, output):
     pair_dir, output = Path(pair_dir), Path(output)
     private_directory(pair_dir)
     private_directory(output.parent)
-    require(set(exports) == set(profiles) == {"standard", "candidate"},
-            "both distinct roles required")
+    require(set(roles) <= {"standard", "candidate"} and len(roles) in (1, 2)
+            and set(exports) == set(profiles) == set(roles), "exact export roles required")
     require(not os.path.lexists(output), "refuse package replacement")
     pair_path = pair_dir / "pair-receipt.json"
     pair_raw = native_package.read_regular(pair_path, 65536)
@@ -523,7 +523,7 @@ def pack_measurement_pair(pair_dir, pair_pin, exports, profiles, output):
     pair = native_package.unique_json(pair_raw)
     entries = {"pair-receipt.json": pair_raw}
     vrm_hashes = {}
-    for role in ("standard", "candidate"):
+    for role in roles:
         directory = Path(exports[role])
         private_directory(directory)
         profile_path, pin = profiles[role]
@@ -557,9 +557,11 @@ def pack_measurement_pair(pair_dir, pair_pin, exports, profiles, output):
                         role + "/export-receipt.json": receipt_raw, role + "/profile.json": profile_raw,
                         role + "/measurement-reopened-editor.png": reopen_png,
                         role + "/measurement-reopened-editor.txt": reopen_ocr})
-    require(vrm_hashes["standard"] != vrm_hashes["candidate"], "duplicate VRM bytes")
-    entries["measurement-pair.json"] = json.dumps(dict(
-        status="PRIVATE_VRM_PAIR_REVIEW_REQUIRED", pair_receipt_sha256=pair_pin,
+    if len(roles) == 2:
+        require(vrm_hashes["standard"] != vrm_hashes["candidate"], "duplicate VRM bytes")
+    label = "measurement-pair.json" if len(roles) == 2 else "measurement-role.json"
+    entries[label] = json.dumps(dict(
+        status="PRIVATE_VRM_PAIR_REVIEW_REQUIRED" if len(roles) == 2 else "PRIVATE_VRM_ROLE_REVIEW_REQUIRED", pair_receipt_sha256=pair_pin,
         vrm_sha256=vrm_hashes, formal_adoption=False, D4="NOT_ASSESSED",
         reduction="UNQUALIFIED", anatomical_ratio="NOT_MEASURED"),
         sort_keys=True, allow_nan=False).encode()
@@ -567,8 +569,8 @@ def pack_measurement_pair(pair_dir, pair_pin, exports, profiles, output):
         sort_keys=True).encode()
     # Reuse the existing bounded private package limit; no implicit large-file
     # transfer or fallback to public artifacts.
-    require(sum(map(len, entries.values())) <= native_package.CAP - 65536,
-            "pair exceeds private package budget")
+    require(sum(map(len, entries.values())) <= budget - 65536,
+            "export exceeds private package budget")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
         for name, raw in sorted(entries.items()):
@@ -576,7 +578,7 @@ def pack_measurement_pair(pair_dir, pair_pin, exports, profiles, output):
             info.external_attr = 0o100600 << 16
             z.writestr(info, raw)
     package = buf.getvalue()
-    require(len(package) <= native_package.CAP, "package budget")
+    require(len(package) <= budget, "package budget")
     with zipfile.ZipFile(io.BytesIO(package)) as z:
         require(z.testzip() is None and set(z.namelist()) == set(entries)
                 and all(z.read(n) == v for n, v in entries.items()), "package verification")
@@ -585,9 +587,21 @@ def pack_measurement_pair(pair_dir, pair_pin, exports, profiles, output):
         f.write(package)
         f.flush()
         os.fsync(f.fileno())
-    require(native_package.read_regular(output, native_package.CAP) == package,
+    require(native_package.read_regular(output, budget) == package,
             "private package readback mismatch")
     return digest(package)
+
+
+ROLE_PACKAGE_CAP = CAP + 2 * native_package.PNG_CAP + 1024 * 1024
+
+def pack_measurement_pair(pair_dir, pair_pin, exports, profiles, output):
+    return _pack_measurement(pair_dir, pair_pin, exports, profiles, output,
+                             ("standard", "candidate"), native_package.CAP)
+
+def pack_measurement_role(pair_dir, pair_pin, role, directory, profile, output):
+    require(role in ("standard", "candidate"), "exact role required")
+    return _pack_measurement(pair_dir, pair_pin, {role: directory}, {role: profile}, output,
+                             (role,), ROLE_PACKAGE_CAP)
 
 
 if __name__ == "__main__":
