@@ -259,11 +259,12 @@ try{
  const pin={file:'synthetic.ogg',sha:createHash('sha256').update(tone).digest('hex'),bytes:tone.length,title:'Direct synthetic tone',loop:false};
  const directPage=await browser.newPage({viewport:{width:390,height:844}});
  const committedCatalog=JSON.parse(actualScript.match(/^const directCatalog=(\[[^\n]*\]);$/m)[1]);
- assert.equal(committedCatalog.length,10);
- assert.equal(new Set(committedCatalog.map(t=>t.file)).size,10);
+ assert.equal(committedCatalog.length,11);
+ assert.equal(new Set(committedCatalog.map(t=>t.file)).size,11);
  for(const t of committedCatalog){const bytes=await readFile(join('music-preview',t.file));assert.equal(bytes.length,t.bytes);assert.equal(createHash('sha256').update(bytes).digest('hex'),t.sha);assert.equal(bytes.subarray(0,4).toString(),'OggS');}
  const creditBytes=await readFile(join('music-preview','CREDITS-D09-D18.txt'));
- assert.equal(creditBytes.length,4236);assert.equal(createHash('sha256').update(creditBytes).digest('hex'),'d2baed48bc053272faaa89cb5dba48467a8232a0c9f6d46c7707155f7706b3a2');
+ assert.equal(creditBytes.length,4958);assert.equal(createHash('sha256').update(creditBytes).digest('hex'),'79915aa376230346673ed09f9519e768b46a2a7204005e3a95f9f0511ca2b02a');
+ const harpPreview=committedCatalog.find(t=>t.file==='D18-R02-B.ogg');assert.equal(harpPreview.sha,'94b9a920e90e43ea991f45544584417b7b8f670d02388216596633246d8b09a8');assert.equal(harpPreview.loop,false);assert.ok(creditBytes.toString().includes('Versilian Community Sample Library (VCSL), CC0 1.0'));
  for(const t of committedCatalog.filter(t=>t.credit))assert.ok(creditBytes.toString().includes(t.title+' — by Yuki Vael'));
  assert.ok(committedCatalog.every(t=>t.credit==='by Yuki Vael'));
  const liveBrowser=await chromium.launch();
