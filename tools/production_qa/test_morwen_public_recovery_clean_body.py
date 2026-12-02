@@ -58,6 +58,10 @@ elif n=='swift':
             if shot=='body-before' or shot.startswith('body-before-'):
                 label=search_label()
                 if label is not None: labels[shot]='Body\nmodel.vroid\n'+label
+            if shot=='body-pre-edit' and mode=='modal_preedit':
+                labels[shot]='Body\nmodel.vroid\nHead Size\nSave As'
+            if shot=='body-pre-edit' and mode=='wrong_doc_preedit':
+                labels[shot]='Body\nmodel.vroid.backup\nHead Size'
             print(labels.get(shot,'Body\nmodel.vroid'))
         else: fail()
     elif a[0].endswith('vroid-click.swift'):
@@ -190,7 +194,7 @@ class BodyShellTests(unittest.TestCase):
                 else:
                     self.assertEqual(saves,[])
                     self.assertEqual(doc.read_bytes(),original)
-                if mode in ('focus_fail','shot_fail','ocr_fail','no_row','stalled_scroll','wrong_panel','modal_scroll','short_decimal','unexpected_locator','driver_warning_unknown','driver_warning_duplicate','driver_warning_wrong_exit','stale_value','stale_coordinates'):
+                if mode in ('focus_fail','shot_fail','ocr_fail','no_row','stalled_scroll','wrong_panel','modal_scroll','modal_preedit','wrong_doc_preedit','short_decimal','unexpected_locator','driver_warning_unknown','driver_warning_duplicate','driver_warning_wrong_exit','stale_value','stale_coordinates'):
                     self.assertEqual(edits,[])
             if mode in ('focus_recover','focus_fail'):
                 self.assertEqual(sum(a[0]=='osascript' for a in calls),1)
@@ -232,6 +236,11 @@ class BodyShellTests(unittest.TestCase):
             if mode=='modal_scroll':
                 self.assertEqual(scrolls,[])
                 self.assertEqual((ev/'body-nav-reason.txt').read_text().strip(),'HOLD_UNSAFE_SCREEN')
+            if mode in ('modal_preedit','wrong_doc_preedit'):
+                self.assertFalse(any(a[:2]==['two-gui','click'] for a in calls))
+                self.assertFalse(any(a[:2]==['two-gui','key'] for a in calls))
+                self.assertFalse(any(a[:2]==['clean-body-row','evidence/body-pre-edit.png'] for a in calls))
+                self.assertTrue((ev/'body-pre-edit.png').is_file())
             if mode=='unexpected_locator':
                 self.assertEqual((ev/'body-row-reason.txt').read_text().strip(),'ROW_UNEXPECTED_EXIT')
                 self.assertEqual((ev/'body-locator-attempts.tsv').read_text(),'body-before-0\t7\tROW_UNEXPECTED_EXIT\n')
@@ -259,6 +268,8 @@ class BodyShellTests(unittest.TestCase):
     def test_actual_shell_panel_toggle_recovers(self): self.execute('panel_recover')
     def test_modal_during_search_no_scroll(self): self.execute('modal_scroll','BODY_HEAD_SIZE_LOCATE')
     def test_stalled_scroll_bounded(self): self.execute('stalled_scroll','BODY_HEAD_SIZE_LOCATE')
+    def test_modal_after_target_found_no_mutation(self): self.execute('modal_preedit','BODY_HEAD_SIZE_EDIT')
+    def test_wrong_document_after_target_found_no_mutation(self): self.execute('wrong_doc_preedit','BODY_HEAD_SIZE_EDIT')
     def test_stale_value_no_mutation(self): self.execute('stale_value','BODY_HEAD_SIZE_EDIT')
     def test_stale_coordinates_no_mutation(self): self.execute('stale_coordinates','BODY_HEAD_SIZE_EDIT')
     def test_camera_feedback(self): self.execute('camera_changed')

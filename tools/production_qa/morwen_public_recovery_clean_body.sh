@@ -270,6 +270,9 @@ PY
 capture body-pre-edit
 body_anchor body-pre-edit
 stage BODY_HEAD_SIZE_EDIT
+# A successful row locator is not evidence that the editor has no modal.
+# This guard precedes the first click and any parameter mutation.
+python3 "$nav" --editor-safe evidence/body-pre-edit.txt
 hit=$(locate body-pre-edit)
 read -r fresh fx fy <<< "$hit"
 python3 - "$before" "$x" "$y" "$fresh" "$fx" "$fy" <<'PY'
