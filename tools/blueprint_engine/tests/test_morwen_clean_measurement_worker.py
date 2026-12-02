@@ -238,22 +238,27 @@ class MeasurementWorkerTests(unittest.TestCase):
                 pr=dict(open=False,automerge=False),files=[dict(src=p.name,dest=files[0][1],
                     sha256=h,approval="candidate-private",rights="synthetic")])
             rp=root/"request.json"; rp.write_bytes(m.encoded(req))
-            writes=[]; store={}; valid=[True]
+            writes=[]; store={}; valid=[True]; tip=["a"*40]; reads=[]
             class FakeGH:
                 def __init__(self,repo): self.repo=repo
                 def visibility(self): return ("private","main",{})
-                def ref_sha(self,ref): return "a"*40
+                def ref_sha(self,ref): return tip[0]
                 def call(self,method,path,**kwargs):
+                    self.assert_pinned = path.endswith("?ref="+tip[0])
+                    if not self.assert_pinned: raise AssertionError("receipt ref not pinned")
                     if not store: return None
                     return {"content":base64.b64encode(next(iter(store.values()))).decode()}
-            def readback(gh,branch,entries):
-                return [dict(dest=files[0][1],sha256=h if valid[0] else "0"*64,size=n,ok=valid[0])]
-            def commit(gh,route,base,branch,items,message,**kwargs):
-                writes.append((branch,items[0][0]))
-                store.update(items)
-                return ("b"*40,"a"*40)
+            def readback(gh,revision,entries):
+                reads.append(revision)
+                return [dict(dest=files[0][1],sha256=h if valid[0] else "0"*64,size=n,ok=valid[0],commit=revision)]
+            def commit(gh,branch,parent,path,raw):
+                self.assertEqual(parent,tip[0])
+                writes.append((branch,path))
+                store[path]=raw
+                tip[0]="b"*40
+                return tip[0]
             before={k:os.environ.get(k) for k in ("GITHUB_TOKEN","GH_TOKEN")}
-            with patch.object(m.registry,"GH",FakeGH),patch.object(m.registry,"verify_api",readback),patch.object(m.registry,"commit_items",commit):
+            with patch.object(m.registry,"GH",FakeGH),patch.object(m.registry,"verify_api",readback),patch.object(m,"write_receipt_at_tip",commit):
                 valid[0]=False
                 with self.assertRaises(ValueError): m.recover_receipt(root,"synthetic",rp,req,"api",files)
                 self.assertEqual(writes,[])
@@ -263,4 +268,46 @@ class MeasurementWorkerTests(unittest.TestCase):
                 self.assertEqual(json.loads(next(iter(store.values())))["files"][0]["sha256"],h)
                 m.recover_receipt(root,"synthetic",rp,req,"api",files)
                 self.assertEqual(len(writes),1)
+            self.assertEqual(reads,["a"*40,"a"*40,"b"*40,"b"*40])
             self.assertEqual({k:os.environ.get(k) for k in before},before)
+
+    def test_chunk_interruption_can_retry_without_final_partial(self):
+        from pathlib import Path
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); p=root/"role.zip"
+            p.write_bytes(b"x"*33*1024*1024)
+            pin=m.digest(p.read_bytes())
+            def interrupted(src,out,**kwargs):
+                (out/"part-00001.bin").write_bytes(b"partial")
+                raise OSError("synthetic interruption")
+            with patch.object(m.registry,"API_MAX",32*1024*1024):
+                with patch.object(m.registry,"chunk_out",interrupted):
+                    with self.assertRaises(OSError):
+                        m.registration_files(root,p,pin,"api","1","standard")
+                self.assertFalse((root/"chunks-standard").exists())
+                self.assertEqual(set(root.iterdir()),{p})
+                self.assertEqual(len(m.registration_files(root,p,pin,"api","1","standard")),3)
+
+    def test_receipt_recovery_rejects_readback_from_other_commit(self):
+        from pathlib import Path
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            p=root/"role.zip"; p.write_bytes(b"data")
+            h=m.digest(p.read_bytes())
+            req=dict(schema="binreg/1",repo=m.DEST,base="main",branch="asset/test",
+                     pr=dict(open=False,automerge=False),
+                     files=[dict(src=p.name,dest="assets/test.zip",sha256=h,approval="candidate-private",rights="synthetic")])
+            rp=root/"request.json"; rp.write_bytes(m.encoded(req))
+            class FakeGH:
+                def __init__(self,repo): pass
+                def visibility(self): return ("private","main",{})
+                def ref_sha(self,ref): return "a"*40
+            rows=[dict(dest="assets/test.zip",sha256=h,size=4,ok=True,commit="b"*40)]
+            with patch.object(m.registry,"GH",FakeGH),patch.object(m.registry,"verify_api",return_value=rows),patch.object(m,"write_receipt_at_tip") as writer:
+                with self.assertRaisesRegex(ValueError,"readback commit mismatch"):
+                    m.recover_receipt(root,"synthetic",rp,req,"api",[(p,"assets/test.zip",h,4)])
+                writer.assert_not_called()

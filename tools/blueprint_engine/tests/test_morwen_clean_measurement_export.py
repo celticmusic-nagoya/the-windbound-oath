@@ -299,3 +299,31 @@ class RolePackageTests(unittest.TestCase):
                 self.assertEqual(set(json.loads(z.read("measurement-role.json"))["vrm_sha256"]),{"standard"})
                 self.assertFalse(any(n.startswith("candidate/") for n in z.namelist()))
                 self.assertEqual(z.testzip(),None)
+
+    def test_interrupted_package_not_published_and_retry(self):
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            pair,pin,exports,profiles,structures=self.fixture(root)
+            out=root/"standard.zip"
+            args=(pair,pin,"standard",exports["standard"],profiles["standard"],out)
+            with patch.object(m,"inspect_vrm",side_effect=lambda raw: structures[raw]):
+                with patch.object(m.os,"fsync",side_effect=OSError("synthetic interruption")):
+                    with self.assertRaises(OSError): m.pack_measurement_role(*args)
+                self.assertFalse(out.exists())
+                self.assertFalse(any(x.name.startswith(".package-") for x in root.iterdir()))
+                self.assertEqual(m.pack_measurement_role(*args),m.digest(out.read_bytes()))
+
+    def test_incomplete_package_is_not_success(self):
+        import json, zipfile
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            pair,pin,exports,profiles,structures=self.fixture(root)
+            out=root/"incomplete.zip"
+            with patch.object(m,"inspect_vrm",side_effect=lambda raw: structures[raw]):
+                m.pack_measurement_role(pair,pin,"standard",exports["standard"],profiles["standard"],out,incomplete=True)
+            with zipfile.ZipFile(out) as z:
+                info=json.loads(z.read("measurement-role.json"))
+                self.assertEqual(info["status"],"PRIVATE_VRM_INCOMPLETE_SESSION_EVIDENCE_ONLY")
+                self.assertEqual(info["session_status"],"QUIT_SOURCE_GATE_NOT_PASSED")
+                self.assertFalse(info["formal_adoption"])

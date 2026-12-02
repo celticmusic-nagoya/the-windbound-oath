@@ -268,37 +268,46 @@ def preserve_role(root,e,event,role, recovery=False):
         write_new(marker,b"VERIFIED")
     print("CLEAN_MEASUREMENT_ROLE_PRIVATE_READBACK_VERIFIED",role)
 
+def validate_chunks(root,chunks,dest,digest_value,size):
+    export.private_directory(chunks)
+    manifest=native.unique_json(native.read_regular(chunks/"chunks.json",65536))
+    need(manifest["final"]["sha256"]==digest_value and manifest["final"]["size"]==size
+         and manifest["final"]["dest"]==dest and manifest["encoding"]=="raw","chunk identity")
+    parts=manifest["parts"]
+    need(isinstance(parts,list) and 1<=len(parts)<=3
+         and [p["n"] for p in parts]==list(range(1,len(parts)+1))
+         and all(p["file"]=="part-%05d.bin"%p["n"] for p in parts),"chunk inventory")
+    files=[]
+    for part in parts:
+        name=part["file"]
+        payload=native.read_regular(chunks/name,registry.API_MAX)
+        need(digest(payload)==part["sha256"] and len(payload)==part["size"],"chunk pin")
+        files.append((chunks/name,dest+".parts/"+name,part["sha256"],len(payload)))
+    with tempfile.TemporaryDirectory(prefix=".assemble-",dir=root) as d:
+        restored=Path(d)/"role.zip"
+        registry.chunk_in(chunks,restored)
+        need(digest(native.read_regular(restored,export.ROLE_PACKAGE_CAP))==digest_value,"chunk reconstruction")
+    manifest_raw=native.read_regular(chunks/"chunks.json",65536)
+    files.append((chunks/"chunks.json",dest+".parts/chunks.json",digest(manifest_raw),len(manifest_raw)))
+    return files
+
 def registration_files(root,output,digest_value,route,run,kind):
     raw=native.read_regular(output,export.ROLE_PACKAGE_CAP)
     need(digest(raw)==digest_value,"registration source mismatch")
     dest="assets/candidates/morwen-measurement/"+run+"/"+output.name
     if route=="git" or len(raw)<=registry.API_MAX:
         return [(output,dest,digest_value,len(raw))]
-    # Use the existing binreg chunk format. Each part and the manifest are
-    # registered with ordinary private API readback; no new inbox Action needed.
     chunks=root/("chunks-"+kind)
     if not os.path.lexists(chunks):
-        chunks.mkdir(mode=0o700)
-        registry.chunk_out(output,chunks,part_size=32*1024*1024,dest=dest)
-    export.private_directory(chunks)
-    manifest=native.unique_json(native.read_regular(chunks/"chunks.json",65536))
-    need(manifest["final"]["sha256"]==digest_value and manifest["final"]["size"]==len(raw)
-         and manifest["final"]["dest"]==dest and manifest["encoding"]=="raw","chunk identity")
-    # Reassemble in an exclusive scratch location; verify final SHA before transfer.
-    with tempfile.TemporaryDirectory(prefix=".assemble-",dir=root) as d:
-        restored=Path(d)/"role.zip"
-        registry.chunk_in(chunks,restored)
-        need(digest(native.read_regular(restored,export.ROLE_PACKAGE_CAP))==digest_value,"chunk reconstruction")
-    files=[]
-    for part in manifest["parts"]:
-        name=part["file"]
-        need(re.fullmatch(r"part-[0-9]{5}\.bin",name) is not None,"chunk filename")
-        payload=native.read_regular(chunks/name,registry.API_MAX)
-        need(digest(payload)==part["sha256"] and len(payload)==part["size"],"chunk pin")
-        files.append((chunks/name,dest+".parts/"+name,part["sha256"],len(payload)))
-    manifest_raw=native.read_regular(chunks/"chunks.json",65536)
-    files.append((chunks/"chunks.json",dest+".parts/chunks.json",digest(manifest_raw),len(manifest_raw)))
-    return files
+        with tempfile.TemporaryDirectory(prefix=".chunks-",dir=root) as d:
+            pending=Path(d)/"parts"
+            pending.mkdir(mode=0o700)
+            registry.chunk_out(output,pending,part_size=32*1024*1024,dest=dest)
+            validate_chunks(root,pending,dest,digest_value,len(raw))
+            # Single worker, private directory. Never publish incomplete chunks.
+            need(not os.path.lexists(chunks),"chunk publication conflict")
+            pending.rename(chunks)
+    return validate_chunks(root,chunks,dest,digest_value,len(raw))
 
 def verify_registration(result,files,req):
     expected={d:(h,n) for _,d,h,n in files}
@@ -309,10 +318,20 @@ def verify_registration(result,files,req):
          and all(x.get("ok") is True and (x.get("sha256"),x.get("size"))==expected[x["dest"]] for x in rows),
          "private registration readback")
 
+def write_receipt_at_tip(gh,branch,tip,path,raw):
+    need(gh.ref_sha(branch)==tip,"receipt branch moved")
+    tree=gh.call("GET","git/commits/"+tip)["tree"]["sha"]
+    _,_,blob=registry.bytes_digests(raw)
+    got=gh.call("POST","git/blobs",{"content":base64.b64encode(raw).decode(),"encoding":"base64"})["sha"]
+    need(got==blob,"receipt blob mismatch")
+    new_tree=gh.call("POST","git/trees",{"base_tree":tree,"tree":[{"path":path,"mode":"100644","type":"blob","sha":blob}]})["sha"]
+    commit=gh.call("POST","git/commits",{"message":"binreg: recover verified role receipt","tree":new_tree,"parents":[tip]})["sha"]
+    need(sha(commit,40) and gh.ref_sha(branch)==tip,"receipt branch moved")
+    # Non-force: a concurrent different child cannot be overwritten.
+    gh.call("PATCH","git/refs/heads/"+branch,{"sha":commit,"force":False})
+    return commit
+
 def recover_receipt(root,token,req_path,req,route,files):
-    # binreg can commit data before its receipt commit. Resume only when all
-    # exact registered files already read back; use its existing receipt writer.
-    # Keep credentials confined to this process (not the GUI) and use exact branch.
     old={k:os.environ.get(k) for k in ("GITHUB_TOKEN","GH_TOKEN")}
     os.environ["GITHUB_TOKEN"]=token
     os.environ.pop("GH_TOKEN",None)
@@ -320,34 +339,42 @@ def recover_receipt(root,token,req_path,req,route,files):
         full=registry.load_request(req_path)
         gh=registry.GH(DEST)
         need(gh.visibility()[0]=="private","private receipt destination")
-        result=dict(visibility="private",branch=req["branch"],status="ALREADY_REGISTERED",
-                    readback=registry.verify_api(gh,req["branch"],full["files"]))
-        verify_registration(result,files,req)
         rid,path=registry.receipt_path(full)
-        tip=gh.ref_sha(req["branch"])
-        need(sha(tip,40),"receipt branch tip")
-        obj=gh.call("GET","contents/"+path+"?ref="+tip,ok404=True)
-        if obj is None:
-            receipt=registry.make_receipt(full,rid,route,DEST,"private")
-            raw=(json.dumps(receipt,indent=1,ensure_ascii=False)+"\n").encode()
-            registry.commit_items(gh,route,"main",req["branch"],[(path,raw)],"binreg: recover verified role receipt",log=lambda _:None)
+        for attempt in range(2):
             tip=gh.ref_sha(req["branch"])
-            obj=gh.call("GET","contents/"+path+"?ref="+tip)
-        saved=native.unique_json(base64.b64decode(obj["content"],validate=False))
-        need(saved.get("id")==rid and saved.get("visibility")=="private"
-             and saved.get("repo")==DEST and saved.get("branch")==req["branch"]
-             and saved.get("automerge") is False
-             and {(f["dest"],f["sha256"],f["size"]) for f in saved["files"]}==
-                 {(d,h,n) for _,d,h,n in files},"receipt recovery mismatch")
-        verify_registration(dict(visibility="private",branch=req["branch"],status="ALREADY_REGISTERED",
-            readback=registry.verify_api(gh,req["branch"],full["files"])),files,req)
+            need(sha(tip,40),"receipt branch tip")
+            rows=registry.verify_api(gh,tip,full["files"])
+            need(all(row.get("commit")==tip for row in rows),"readback commit mismatch")
+            verify_registration(dict(visibility="private",branch=req["branch"],status="ALREADY_REGISTERED",
+                                     readback=rows),files,req)
+            obj=gh.call("GET","contents/"+path+"?ref="+tip,ok404=True)
+            if obj is None:
+                need(attempt==0,"receipt missing after bounded recovery")
+                receipt=registry.make_receipt(full,rid,route,DEST,"private")
+                raw=(json.dumps(receipt,indent=1,ensure_ascii=False)+"\n").encode()
+                try:
+                    write_receipt_at_tip(gh,req["branch"],tip,path,raw)
+                except (ValueError,registry.BinregError):
+                    # Recheck only if the observed ref actually changed.
+                    need(gh.ref_sha(req["branch"])!=tip,"receipt write failed without ref change")
+                continue
+            saved=native.unique_json(base64.b64decode(obj["content"],validate=False))
+            need(saved.get("id")==rid and saved.get("visibility")=="private"
+                 and saved.get("repo")==DEST and saved.get("branch")==req["branch"]
+                 and saved.get("automerge") is False
+                 and len(saved["files"])==len(files)
+                 and {(f["dest"],f["sha256"],f["size"]) for f in saved["files"]}==
+                     {(d,h,n) for _,d,h,n in files},"receipt recovery mismatch")
+            need(gh.ref_sha(req["branch"])==tip,"receipt branch moved after verification")
+            return tip
+        raise ValueError("receipt recovery exhausted")
     finally:
         for k,v in old.items():
             if v is None: os.environ.pop(k,None)
             else: os.environ[k]=v
 
 def register_private_package(root,e,token,output,digest_value,kind,recovery=False):
-    need(kind in (*ROLES,"failure"),"registration scope")
+    need(kind in (*ROLES,"failure","standard-incomplete","candidate-incomplete"),"registration scope")
     private_repo(request,token)
     probe=native.unique_json(native.read_regular(root/"binreg-probe.json",262144))
     need(probe.get("checks",{}).get("visibility")=="private","private probe required")
@@ -446,6 +473,21 @@ def failure_package(root,output,contract_pin,run,revision):
              and all(z.read(n)==v for n,v in entries.items()),"diagnostic readback")
     write_new(output,raw)
     return digest(raw)
+
+def preserve_incomplete_role(root,e,event,role):
+    need(role in ROLES,"exact role required")
+    c,token=private_contract(root,e,event)
+    session=root/(role+"-session")
+    if not os.path.lexists(session/"export-returned"):
+        print("CLEAN_MEASUREMENT_NO_COMPLETED_EXPORT_TO_PRESERVE",role)
+        return
+    need(native.read_regular(session/"export-returned",32)==b"RETURNED"
+         and not os.path.lexists(session/"quit-verified"),"incomplete session required")
+    output=root/("Morwen-clean-measurement-"+role+"-incomplete.zip")
+    pin=export.pack_measurement_role(root/"pair",c["pair_receipt_sha256"],role,
+         root/role,(root/(role+"-profile.json"),c["profile_sha256"][role]),output,incomplete=True)
+    register_private_package(root,e,token,output,pin,role+"-incomplete")
+    print("CLEAN_MEASUREMENT_INCOMPLETE_EXPORT_PRIVATE_EVIDENCE_ONLY",role)
 
 def preserve_failure(root,e,event):
     pin=admission(e,event)
@@ -570,6 +612,7 @@ def main():
         if step=="prepare": prepare(root,os.environ,event)
         elif step in ("preserve-role","recover-role"):
             preserve_role(root,os.environ,event,sys.argv[2],recovery=step=="recover-role")
+        elif step=="preserve-incomplete": preserve_incomplete_role(root,os.environ,event,sys.argv[2])
         elif step=="preserve-failure": preserve_failure(root,os.environ,event)
         else: raise ValueError("unknown step")
 

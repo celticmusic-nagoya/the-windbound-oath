@@ -423,18 +423,21 @@ jobs:
           "$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker gui standard
       - name: Preserve standard privately before any further GUI work
         id: preserve_standard
+        continue-on-error: true
         env:
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
         run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker preserve-role standard'
       - name: Recover standard registration once without launching VRoid
-        if: failure() && steps.preserve_standard.outcome == 'failure'
+        id: recover_standard
+        if: ${{ !cancelled() && steps.preserve_standard.outcome == 'failure' }}
         env:
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
         run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker recover-role standard'
       - name: Restore reopen and export candidate without credentials
         id: gui_candidate
+        if: ${{ !cancelled() && steps.gui_standard.outcome == 'success' && (steps.preserve_standard.outcome == 'success' || steps.recover_standard.outcome == 'success') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -442,19 +445,43 @@ jobs:
           "$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker gui candidate
       - name: Preserve candidate privately before any further GUI work
         id: preserve_candidate
+        if: ${{ !cancelled() && steps.gui_candidate.outcome == 'success' }}
+        continue-on-error: true
         env:
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
         run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker preserve-role candidate'
       - name: Recover candidate registration once without launching VRoid
-        if: failure() && steps.preserve_candidate.outcome == 'failure'
+        id: recover_candidate
+        if: ${{ !cancelled() && steps.preserve_candidate.outcome == 'failure' }}
         env:
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
         run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker recover-role candidate'
+      - name: Preserve verified standard export as incomplete session evidence only
+        if: ${{ !cancelled() && steps.gui_standard.outcome == 'failure' }}
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+        run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker preserve-incomplete standard'
+      - name: Preserve verified candidate export as incomplete session evidence only
+        if: ${{ !cancelled() && steps.gui_candidate.outcome == 'failure' }}
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+        run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker preserve-incomplete candidate'
       - name: Preserve bounded observed GUI failure evidence privately
-        if: failure() && (steps.gui_standard.outcome == 'failure' || steps.gui_candidate.outcome == 'failure')
+        if: ${{ !cancelled() && (steps.gui_standard.outcome == 'failure' || steps.gui_candidate.outcome == 'failure') }}
         env:
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
         run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker preserve-failure'
+      - name: Require both completed private registrations
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/morwen-clean-measurement"
+          test "$(cat "$root/standard-registered")" = VERIFIED
+          test "$(cat "$root/candidate-registered")" = VERIFIED
+          echo CLEAN_MEASUREMENT_BOTH_ROLES_PRIVATE_READBACK_VERIFIED

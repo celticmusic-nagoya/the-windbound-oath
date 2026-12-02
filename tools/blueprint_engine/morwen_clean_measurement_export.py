@@ -16,6 +16,7 @@ import stat
 import struct
 import sys
 import time
+import tempfile
 import zipfile
 from PIL import Image
 from production_qa.import_vrm_transfer import inspect_vrm
@@ -504,7 +505,7 @@ def main():
 
 
 
-def _pack_measurement(pair_dir, pair_pin, exports, profiles, output, roles, budget):
+def _pack_measurement(pair_dir, pair_pin, exports, profiles, output, roles, budget, incomplete=False):
     """Revalidate both exact-source exports and create a local private ZIP.
 
     No launch, live restore, transfer, or authority grant. The existing protected
@@ -517,6 +518,7 @@ def _pack_measurement(pair_dir, pair_pin, exports, profiles, output, roles, budg
     require(set(roles) <= {"standard", "candidate"} and len(roles) in (1, 2)
             and set(exports) == set(profiles) == set(roles), "exact export roles required")
     require(not os.path.lexists(output), "refuse package replacement")
+    require(not incomplete or len(roles) == 1, "incomplete evidence is single role only")
     pair_path = pair_dir / "pair-receipt.json"
     pair_raw = native_package.read_regular(pair_path, 65536)
     require(digest(pair_raw) == pair_pin, "pair receipt pin mismatch")
@@ -561,7 +563,10 @@ def _pack_measurement(pair_dir, pair_pin, exports, profiles, output, roles, budg
         require(vrm_hashes["standard"] != vrm_hashes["candidate"], "duplicate VRM bytes")
     label = "measurement-pair.json" if len(roles) == 2 else "measurement-role.json"
     entries[label] = json.dumps(dict(
-        status="PRIVATE_VRM_PAIR_REVIEW_REQUIRED" if len(roles) == 2 else "PRIVATE_VRM_ROLE_REVIEW_REQUIRED", pair_receipt_sha256=pair_pin,
+        status=("PRIVATE_VRM_INCOMPLETE_SESSION_EVIDENCE_ONLY" if incomplete else
+                "PRIVATE_VRM_PAIR_REVIEW_REQUIRED" if len(roles) == 2 else "PRIVATE_VRM_ROLE_REVIEW_REQUIRED"),
+        session_status="QUIT_SOURCE_GATE_NOT_PASSED" if incomplete else "EXPORT_ONLY_REVIEW_REQUIRED",
+        pair_receipt_sha256=pair_pin,
         vrm_sha256=vrm_hashes, formal_adoption=False, D4="NOT_ASSESSED",
         reduction="UNQUALIFIED", anatomical_ratio="NOT_MEASURED"),
         sort_keys=True, allow_nan=False).encode()
@@ -582,13 +587,19 @@ def _pack_measurement(pair_dir, pair_pin, exports, profiles, output, roles, budg
     with zipfile.ZipFile(io.BytesIO(package)) as z:
         require(z.testzip() is None and set(z.namelist()) == set(entries)
                 and all(z.read(n) == v for n, v in entries.items()), "package verification")
-    fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "wb") as f:
-        f.write(package)
-        f.flush()
-        os.fsync(f.fileno())
+    with tempfile.TemporaryDirectory(prefix=".package-", dir=output.parent) as scratch:
+        pending = Path(scratch) / "package.zip"
+        fd = os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(package)
+            f.flush()
+            os.fsync(f.fileno())
+        require(native_package.read_regular(pending, budget) == package,
+                "private package readback mismatch")
+        # Atomic exclusive publication; an incomplete write is never the final ZIP.
+        os.link(pending, output)
     require(native_package.read_regular(output, budget) == package,
-            "private package readback mismatch")
+            "published private package readback mismatch")
     return digest(package)
 
 
@@ -598,10 +609,10 @@ def pack_measurement_pair(pair_dir, pair_pin, exports, profiles, output):
     return _pack_measurement(pair_dir, pair_pin, exports, profiles, output,
                              ("standard", "candidate"), native_package.CAP)
 
-def pack_measurement_role(pair_dir, pair_pin, role, directory, profile, output):
+def pack_measurement_role(pair_dir, pair_pin, role, directory, profile, output, *, incomplete=False):
     require(role in ("standard", "candidate"), "exact role required")
     return _pack_measurement(pair_dir, pair_pin, {role: directory}, {role: profile}, output,
-                             (role,), ROLE_PACKAGE_CAP)
+                             (role,), ROLE_PACKAGE_CAP, incomplete=incomplete)
 
 
 if __name__ == "__main__":
