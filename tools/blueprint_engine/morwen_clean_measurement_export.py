@@ -1,0 +1,382 @@
+"""Clean-pair VRM export adapter, derived from pinned qualified GUI sequence
+vrm_export_session.sh blob d87d369c5bd7114a0f21afaeaed6e76e5709257c.
+The historical source-bound worker remains unchanged. This adapter does NOT
+launch, retrieve credentials, publish, or grant execution authority. A reviewed
+protected worker must supply a fresh, signed, exact-source reopen and separately
+approved profile pin. All output is private; no D4 or art acceptance implied.
+""" 
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+import zipfile
+from PIL import Image
+from production_qa.import_vrm_transfer import inspect_vrm
+from production_qa import morwen_public_recovery_clean_package as native_package
+
+CAP = 64 * 1024 * 1024
+
+REQUIRED_PRIVATE = {"avatarPermission": "onlyAuthor", "commercialUsage": "personalNonProfit",
+                    "allowRedistribution": False, "modification": "allowModification",
+                    "creditNotation": "required", "allowExcessivelyViolentUsage": False,
+                    "allowExcessivelySexualUsage": False, "allowPoliticalOrReligiousUsage": False,
+                    "allowAntisocialOrHateUsage": False}
+
+
+def require(ok, why):
+    if not ok:
+        raise SystemExit(why)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def read_pinned_json(path, expected):
+    require(re.fullmatch(r"[0-9a-f]{64}", expected) is not None, "invalid external JSON pin")
+    data = native_package.read_regular(path, 65536)
+    require(digest(data) == expected, "reviewed JSON pin mismatch")
+    return native_package.unique_json(data)
+
+
+def profile_metadata(profile, pair, role, pair_pin):
+    require(role in ("standard", "candidate"), "invalid source role")
+    require(pair.get("status") == "VERIFIED_PRIVATE_MEASUREMENT_INPUTS_NOT_ADOPTED"
+            and pair.get("head_size") == {"standard": 0.0, "candidate": .05}
+            and set(pair.get("source_sha256", {})) == {"standard", "candidate"}
+            and all(isinstance(x, str) and re.fullmatch(r"[0-9a-f]{64}", x)
+                    for x in pair["source_sha256"].values())
+            and pair["source_sha256"]["standard"] != pair["source_sha256"]["candidate"],
+            "verified distinct pair required")
+    source = pair["source_sha256"][role]
+    require(profile.get("app_version") == "2.16.0"
+            and profile.get("source_sha256") == source
+            and profile.get("pair_receipt_sha256") == pair_pin
+            and profile.get("role") == role
+            and profile.get("sequence") == "CLEAN-BODY-MEASUREMENT-v1"
+            and profile.get("review_state") == "REVIEWED_PRIVATE_MEASUREMENT_PROFILE"
+            and isinstance(profile.get("license_review_ref"), str)
+            and bool(profile["license_review_ref"].strip()),
+            "exact source-bound reviewed measurement profile required")
+    meta = profile.get("expected_meta", {})
+    require(set(meta) == set(REQUIRED_PRIVATE) | {"name", "version", "authors"},
+            "exact private metadata schema required")
+    for key, value in REQUIRED_PRIVATE.items():
+        require(type(meta.get(key)) is type(value) and meta[key] == value,
+                "private permission profile mismatch: " + key)
+    require(meta["name"] == "Morwen-measure-" + role, "role-specific export name required")
+    require(isinstance(meta["version"],str) and
+            re.fullmatch(r"[0-9]+(?:\\.[0-9]+){1,2}", meta["version"]) is not None,
+            "reviewed version required")
+    authors = meta["authors"]
+    require(isinstance(authors, list) and len(authors) == 1 and isinstance(authors[0], str)
+            and re.fullmatch(r"[A-Za-z0-9_. -]{1,64}", authors[0]) is not None,
+            "one reviewed author required")
+    return source, meta
+
+
+def private_directory(path):
+    require(path.is_dir() and not path.is_symlink() and path.stat().st_mode & 0o077 == 0,
+            "owner-only directory required")
+
+
+def check_source(path, staged, source, expected_members):
+    live = native_package.read_regular(path, native_package.MODEL_CAP)
+    original = native_package.read_regular(staged, native_package.MODEL_CAP)
+    require(live == original and digest(live) == source
+            and native_package.native_members(live) == expected_members,
+            "live native does not match verified staged source")
+
+
+def exact_title(text):
+    parts = [x.strip() for x in re.split(r"[|\\n]", text)]
+    return "VRoid Studio 2.16.0 - model.vroid" in parts or "model.vroid" in parts
+
+
+def verify_export(raw, meta):
+    require(0 < len(raw) <= CAP, "export size")
+    actual = inspect_vrm(raw)
+    require(actual["version"] == "1.0" and
+            all(type(actual["meta"].get(k)) is type(v) and actual["meta"][k] == v
+                for k,v in meta.items()), "export metadata differs from reviewed private profile")
+    return actual
+
+
+
+def blue(image, x, y):
+    r, g, b = image.getpixel((x, y))[:3]
+    return r < 50 and 100 <= g <= 210 and b > 220
+
+
+def state_ok(image, text, anchors):
+    require(image.size == (1024, 768), "unqualified display dimensions")
+    require(exact_title(text),
+            "source editor title not verified")
+    require(all(anchor.casefold() in text.casefold() for anchor in anchors), "unexpected dialog state")
+
+
+METADATA_FIELDS = (
+    ("name", 451, (267, 429, 743, 473)),
+    ("version", 545, (267, 523, 743, 567)),
+    ("creator", 639, (267, 617, 743, 663)),
+)
+DIALOG_BOX = (250, 65, 760, 675)
+
+
+def dialog_flags(image, text):
+    anchors = ("VRM Settings", "Avatar Name", "Version", "Creators")
+    return (image.size == (1024, 768), exact_title(text),
+            tuple(a.casefold() in text.casefold() for a in anchors))
+
+
+def field_matches(ocr, value):
+    return ocr.strip() == value
+
+
+def blank_field(image):
+    # The observed empty fields are near-uniform light gray. Do not append
+    # to text that Vision cannot read.
+    for low, high in image.getextrema():
+        if low < 235 or high - low > 10:
+            return False
+    return True
+
+
+def enter_empty_field(y, value):
+    # Reuse the input event sequence observed in successful run 44733016182.
+    # Wait for focus before emitting a single Unicode key-down event.
+    script = """
+import CoreGraphics
+import Foundation
+let display = CGDisplayBounds(CGMainDisplayID())
+let source = CGEventSource(stateID: .combinedSessionState)
+let env = ProcessInfo.processInfo.environment
+guard let row = env["MORWEN_INPUT_ROW"], let y = Double(row),
+      let value = env["MORWEN_INPUT_VALUE"] else { exit(1) }
+let point = CGPoint(x: display.minX + 500 * display.width / 1024,
+                    y: display.minY + CGFloat(y) * display.height / 768)
+for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+    guard let event = CGEvent(mouseEventSource: source, mouseType: kind,
+                              mouseCursorPosition: point, mouseButton: .left) else { exit(1) }
+    event.post(tap: .cgSessionEventTap)
+    usleep(200000)
+}
+guard let key = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true) else { exit(1) }
+let utf16 = Array(value.utf16)
+utf16.withUnsafeBufferPointer {
+    key.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: $0.baseAddress)
+}
+key.post(tap: .cgSessionEventTap)
+usleep(400000)
+"""
+    environment = dict(os.environ, MORWEN_INPUT_ROW=str(y), MORWEN_INPUT_VALUE=value)
+    return subprocess.run(["swift", "-e", script], env=environment,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def write_diagnostic(private_dir, field, phase, flags, dialog, dialog_ocr, crop, field_ocr, source):
+    path = private_dir / "Morwen-metadata-diagnostic.zip"
+    with path.open("xb") as output, zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("diagnostic.json", json.dumps(dict(field=field, phase=phase,
+                         dimensions=flags[0], title=flags[1], anchors=flags[2],
+                         source_sha256=source)))
+        archive.writestr("dialog.png", dialog.read_bytes())
+        archive.writestr("dialog.txt", dialog_ocr)
+        if crop is not None:
+            archive.writestr("field.png", crop.read_bytes())
+            archive.writestr("field.txt", field_ocr)
+
+
+def main():
+    # A future reviewed protected worker must bind these pins and independently
+    # verify exact native reopen. This script is not a launch/authorization gate.
+    gui, native, out, profile_path, profile_pin, pair_dir, pair_pin, role = sys.argv[1:]
+    require(sys.platform == "darwin" and os.environ.get("GITHUB_ACTIONS") == "true"
+            and os.environ.get("RUNNER_OS") == "macOS"
+            and not any(os.environ.get(k) for k in ("DEST_TOKEN","GH_TOKEN","GITHUB_TOKEN")),
+            "isolated token-free macOS worker required")
+    native, out, pair_dir = map(Path, (native, out, pair_dir))
+    private_directory(pair_dir)
+    private_directory(out.parent)
+    require(native == Path.home() / "Documents" / "model.vroid", "unexpected live document")
+    pair = read_pinned_json(pair_dir/"pair-receipt.json", pair_pin)
+    profile = read_pinned_json(Path(profile_path), profile_pin)
+    source, meta = profile_metadata(profile, pair, role, pair_pin)
+    original = pair_dir/(role+".vroid")
+    members = pair["native_members"][role]
+    docs = native.parent
+    require(docs.is_dir() and not docs.is_symlink(), "unqualified Documents directory")
+    staged = docs / (meta["name"] + ".vrm")
+    target = out / "measurement.vrm"
+    receipt = out / "export-receipt.json"
+    require(not os.path.lexists(staged) and not os.path.lexists(out), "refuse output replacement")
+    def source_ok():
+        check_source(native, original, source, members)
+    def frontmost():
+        value = subprocess.check_output(["swift","-e",
+            'import AppKit; print(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")'],
+            text=True).strip()
+        require(value == "net.pixiv.vroid.macosx", "VRoid is not frontmost")
+    def send(*args):
+        frontmost()
+        subprocess.run([gui, *map(str, args)], check=True)
+    source_ok()
+    out.mkdir(mode=0o700, exist_ok=False)
+    private_dir = out
+    def click(x, y):
+        send("click", x / 1024, y / 768)
+    def ocr(path):
+        return subprocess.check_output([gui, "ocr", str(path)], text=True)
+    def diagnostic_ocr(path):
+        try:
+            return ocr(path)
+        except subprocess.CalledProcessError:
+            return ""
+    def observe(name, read_ocr=ocr):
+        path = out / (name + ".png")
+        send("screenshot", path)
+        text = read_ocr(path)
+        path.with_suffix(".txt").write_text(text)
+        with Image.open(path) as im:
+            im = im.convert("RGB")
+        return path, text, im
+    def shot(name, *anchors):
+        path, text, im = observe(name)
+        state_ok(im, text, anchors)
+        return path, text, im
+    def metadata_state(text, im):
+        # Never log raw private OCR or click through an unknown modal.
+        anchors = ("VRM Settings", "Export Format", "VRM1.0", "Avatar Name", "Creators")
+        title = exact_title(text)
+        present = [a.casefold() in text.casefold() for a in anchors]
+        options = (all(a in text for a in ("Export as VRM", "Export Info", "Reduce Polygons", "Reduce Materials", "Reduce Bones"))
+                   and [s.strip() for s in text.split("|")].count("Export") == 1)
+        qualified = title and im.size == (1024, 768)
+        if qualified and all(present):
+            return "METADATA", present
+        if qualified and not any(present) and options and all(blue(im,x,250) for x in (780,820,930,970)):
+            return "OPTIONS_STILL_VISIBLE", present
+        return "UNRECOGNIZED", present
+    def await_metadata():
+        # The first run stopped after the options click. Observe before deciding
+        # whether a different, historically verified button locator is safe.
+        for phase in range(2):
+            states = []
+            for attempt in range(5):
+                time.sleep(3)
+                _, text, im = observe(f"vrm-metadata-{phase}-{attempt}")
+                state, present = metadata_state(text, im)
+                states.append(state)
+                print("VRM_METADATA_OBSERVATION", phase, attempt, state,
+                      "anchors", "".join("1" if v else "0" for v in present), flush=True)
+                if state == "METADATA":
+                    return im
+            if phase == 0 and states == ["OPTIONS_STILL_VISIBLE"] * 5:
+                source_ok()
+                # Historical 1024x768 options screen: blue button x743..1008 y236..264.
+                # Four blue samples + unique exact OCR label + no metadata anchors required.
+                click(876, 250)
+            else:
+                break
+        raise SystemExit("VRM_METADATA_NOT_VERIFIED_NO_FURTHER_INPUT")
+    source_ok()
+    # Do not repeat the cropped perspective capture sequence: measurement uses
+    # separate orthographic mesh evidence. Preserve the observed export options.
+    _, editor_text, im = shot("export-editor", "Face", "Hairstyle", "Body", "Outfit")
+    require(not any(x in editor_text for x in ("model.vroid*", "Save As:", "Cancel", "Recently Edited")),
+            "dirty or modal editor")
+    click(927, 77)
+    time.sleep(5)
+    p, _, _ = shot("export-menu", "Export as VRM", "Upload to VRoid Hub")
+    send("click-label", p, "Export as VRM", "Export as VRM")
+    time.sleep(10)
+    p, t, _ = shot("vrm-options", "Export as VRM", "Export Info", "Reduce Polygons", "Reduce Materials", "Reduce Bones")
+    require("VRM Settings" not in t and [s.strip() for s in t.split("|")].count("Export") == 1,
+            "options Export is not unique")
+    send("click-label", p, "Export", "Export Info")
+    im = await_metadata()
+    require(blue(im, 286, 189), "VRM1.0 selection not verified")
+    values = dict(name=meta["name"], version=meta["version"], creator=meta["authors"][0])
+    dialog = out / "metadata-dialog.png"
+    im.crop(DIALOG_BOX).save(dialog)
+    for field, y, region in METADATA_FIELDS:
+        for phase in ("before", "after"):
+            input_sent = True
+            if phase == "after" and not already_matches:
+                frontmost()
+                input_sent = enter_empty_field(y, values[field])
+                if input_sent:
+                    # Blur on the non-interactive Avatar Information heading.
+                    click(320, 273)
+                    time.sleep(0.7)
+            _, text, im = observe(f"metadata-{field}-{phase}", diagnostic_ocr)
+            flags = dialog_flags(im, text)
+            ready = flags[0] and flags[1] and all(flags[2]) and blue(im, 286, 189)
+            crop = None
+            field_ocr = ""
+            matched = False
+            if ready:
+                im.crop(DIALOG_BOX).save(dialog)
+                crop = out / f"metadata-{field}-{phase}-roi.png"
+                field_image = im.crop(region)
+                field_image.save(crop)
+                field_ocr = diagnostic_ocr(crop)
+                already_matches = field_matches(field_ocr, values[field])
+                matched = input_sent and (already_matches or
+                                           (phase == "before" and not field_ocr.strip() and blank_field(field_image)))
+            print("VRM_METADATA_FIELD", field, phase, "dimensions", int(flags[0]),
+                  "title", int(flags[1]), "anchors", "".join(str(int(v)) for v in flags[2]),
+                  "input", int(input_sent), "match", int(matched), flush=True)
+            if not matched:
+                if dialog.is_file():
+                    write_diagnostic(private_dir, field, phase, flags, dialog,
+                                     diagnostic_ocr(dialog), crop, field_ocr, source)
+                raise SystemExit(f"VRM_METADATA_FIELD_{field.upper()}_{phase.upper()}_BLOCKED")
+    for _ in range(12):
+        send("scroll", 650 / 1024, 650 / 768, -12, 0)
+        time.sleep(0.15)
+    time.sleep(2)
+    p, _, _ = shot("vrm-metadata-bottom", "VRM Settings", "Redistribution", "Alterations allowed", "Attribution")
+    send("click-label", p, "Alterations allowed", "Redistribution")
+    time.sleep(2)
+    _, _, im = shot("vrm-permissions", "VRM Settings", "Redistribution", "Alterations allowed", "Attribution", "Export", "Back")
+    require(all(blue(im, x, y) for x, y in ((275, 148), (275, 290), (275, 395), (400, 594))),
+            "private permission selections or foreground Export not verified")
+    source_ok()
+    click(505, 594)
+    time.sleep(8)
+    p, t, _ = shot("vrm-native-save", "Save As:", "Where:", meta["name"], "Documents", "Cancel", "Save")
+    require("Replace" not in t and not os.path.lexists(staged), "unexpected overwrite dialog or existing file")
+    send("click-label", p, "Save", "Save As:")
+    for _ in range(30):
+        if staged.is_file() and not staged.is_symlink() and staged.stat().st_size > 0:
+            break
+        time.sleep(2)
+    require(staged.is_file() and not staged.is_symlink(), "expected new VRM missing")
+    source_ok()
+    data = native_package.read_regular(staged, CAP)
+    actual = verify_export(data, meta)
+    result = dict(status="PRIVATE_MEASUREMENT_EXPORT_REVIEW_REQUIRED", role=role,
+        native_sha256=source, pair_receipt_sha256=pair_pin, profile_sha256=profile_pin,
+        head_size=pair["head_size"][role], vrm_sha256=digest(data), vrm_structure=actual,
+        source_unchanged=True, formal_adoption=False, D4="NOT_ASSESSED",
+        options_status="OBSERVED_DEFAULTS_REDUCTION_UNQUALIFIED",
+        options_sha256=digest((out/"vrm-options.png").read_bytes()))
+    # Do not infer that geometry reduction was disabled or that anatomical
+    # skin survives. Independent review of the options and geometry is required.
+    with target.open("xb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    require(digest(native_package.read_regular(target, CAP)) == result["vrm_sha256"], "private copy mismatch")
+    source_ok()
+    with receipt.open("x", encoding="utf-8") as f:
+        json.dump(result, f, indent=2)
+
+
+if __name__ == "__main__":
+    main()
