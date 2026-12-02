@@ -400,6 +400,21 @@ class FailureDiagnosticTests(unittest.TestCase):
         self.assertIn('body-locator-attempts.tsv',n)
         self.assertIn('body-nav-reason.txt',n)
 
+    def test_adaptive_action_and_motion_trace_retained(self):
+        (self.ev/'body-nav-actions.tsv').write_text('body-before\tSCROLL_DOWN_2\t2\nbody-before-1\tADAPT_HOVER_DOWN\t0\n')
+        (self.ev/'body-panel-motion.tsv').write_text('body-before-1\tPANEL_ANCHORS_MOVED_UP\n')
+        d,n=self.package('BODY_HEAD_SIZE_LOCATE')
+        self.assertIn('body-nav-actions.tsv',n)
+        self.assertIn('body-panel-motion.tsv',n)
+
+    def test_unapproved_motion_rejected(self):
+        (self.ev/'body-panel-motion.tsv').write_text('body-before-1\tRAW_SCREEN_TEXT\n')
+        with self.assertRaises(ValueError): self.package('BODY_HEAD_SIZE_LOCATE')
+
+    def test_invalid_adaptive_command_exit_rejected(self):
+        (self.ev/'body-nav-actions.tsv').write_text('body-before\tADAPT_BODY_MOUSE\t256\n')
+        with self.assertRaises(ValueError): self.package('BODY_HEAD_SIZE_LOCATE')
+
     def test_raw_locator_error_rejected(self):
         (self.ev/'body-locator-attempts.tsv').write_text('body-before-0\t134\tUNSANITIZED\n')
         with self.assertRaises(ValueError): self.package('BODY_HEAD_SIZE_LOCATE')

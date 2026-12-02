@@ -85,15 +85,74 @@ locate() {
   return "$rc"
 }
 # Infer direction from observed neighbors. External 2.14 labels are hints, not geometry.
+# A reversible GUI command can fail without making the document unsafe.
+# The next step is a fresh capture, not an unconditional retry or mutation.
+nav_command() {
+  local rc=0
+  "$@" > /dev/null || rc=$?
+  printf '%s\t%s\t%s\n' "$current" "$action" "$rc" >> evidence/body-nav-actions.tsv
+  return "$rc"
+}
 panel_scroll() {
-  local base="$1" index="$2" i shot action ticks
+  local base="$1" index="$2" i shot action ticks current prior motion
   local files=()
   for ((i=index; i>=0 && i>=index-2; i--)); do
     if test "$i" = 0; then shot="$base"; else shot="$base-$i"; fi
     files+=("evidence/$shot.txt")
   done
   action=$(python3 "$nav" "${files[@]}") || return 1
+  if test "$index" = 0; then current="$base"; else current="$base-$index"; fi
+  if ! python3 "$nav" --editor-safe "evidence/$current.txt"; then
+    printf '%s\n' HOLD_UNSAFE_SCREEN > evidence/body-nav-reason.txt
+    return 1
+  fi
+  # Same labels alone cannot prove that scrolling failed. Compare actual boxes
+  # before escalating, without allowing a coordinate hint to authorize edits.
+  case "$action" in
+    SCROLL_DOWN_4|SCROLL_UP_4|HOLD_SCROLL_NO_PROGRESS)
+      if test "$index" -gt 0; then
+        if test "$index" = 1; then prior="$base"; else prior="$base-$((index-1))"; fi
+        if ! motion=$(python3 "$(dirname "$nav")/morwen_public_recovery_clean_panel_motion.py" "$row" "evidence/$prior.png" "evidence/$current.png" 2>/dev/null); then
+          motion=PANEL_OBSERVATION_INVALID
+        fi
+        case "$motion" in
+          PANEL_ANCHORS_STATIONARY|PANEL_ANCHORS_MOVED_UP|PANEL_ANCHORS_MOVED_DOWN|PANEL_INSUFFICIENT_ANCHORS|PANEL_INCONSISTENT_MOTION|PANEL_MOTION_UNCERTAIN|PANEL_OBSERVATION_INVALID) ;;
+          *) motion=PANEL_OBSERVATION_INVALID ;;
+        esac
+        printf '%s\t%s\n' "$current" "$motion" >> evidence/body-panel-motion.tsv
+        action=$(python3 "$nav" --motion "$action" "evidence/$current.txt" "$motion") || return 1
+      fi ;;
+  esac
+  case "$action" in
+    HOLD_*) action=$(python3 "$nav" --recover "$action" "evidence/$current.txt" ${recovery_history[@]+"${recovery_history[@]}"} ) || return 1 ;;
+  esac
   printf '%s\n' "$action" > evidence/body-nav-reason.txt
+  case "$action" in
+    ADAPT_*)
+      recovery_history+=("$action")
+      ensure_focus || return 1
+      case "$action" in
+        ADAPT_HOVER_DOWN|ADAPT_HOVER_UP)
+          # Alternate point inside the observed 1024x768 Parameters list,
+          # clear of numeric fields. No click or unqualified drag.
+          if nav_command "$gui" move 0.80 0.74; then
+            sleep 2
+            frontmost || return 1
+            ticks=-4; if test "$action" = ADAPT_HOVER_UP; then ticks=4; fi
+            nav_command "$gui" scroll 0.80 0.74 "$ticks" 0 || true
+          fi ;;
+        ADAPT_BODY_SHORTCUT) nav_command "$gui" vroid-shortcut body || true ;;
+        ADAPT_BODY_MOUSE)
+          # Existing exact-label click helper, fresh screenshot, editor anchor.
+          nav_command "$gui" click-label "evidence/$current.png" Body model.vroid || true ;;
+        ADAPT_PANEL_TOGGLE) nav_command "$gui" vroid-shortcut parameter-panel || true ;;
+        ADAPT_REOBSERVE) nav_command true ;;
+        ADAPT_CLEAR_HOVER) nav_command "$gui" move 0.50 0.18 || true ;;
+        *) return 1 ;;
+      esac
+      sleep 3
+      return 0 ;;
+  esac
   case "$action" in
     SCROLL_DOWN_2) ticks=-2 ;;
     SCROLL_UP_2) ticks=2 ;;
@@ -102,10 +161,12 @@ panel_scroll() {
     *) return 1 ;;
   esac
   ensure_focus || return 1
-  "$gui" scroll 0.89 0.60 "$ticks" 0 || return 1
-  sleep 1
+  # Independent QA located the nested Parameters list below color controls.
+  nav_command "$gui" scroll 0.76 0.83 "$ticks" 0 || true
+  sleep 2
 }
 body_panel() {
+  recovery_history=()
   stage BODY_PANEL_FOCUS
   ensure_focus
   "$gui" vroid-shortcut body
@@ -211,6 +272,9 @@ PY
 capture body-pre-edit
 body_anchor body-pre-edit
 stage BODY_HEAD_SIZE_EDIT
+# A successful row locator is not evidence that the editor has no modal.
+# This guard precedes the first click and any parameter mutation.
+python3 "$nav" --editor-safe evidence/body-pre-edit.txt
 hit=$(locate body-pre-edit)
 read -r fresh fx fy <<< "$hit"
 python3 - "$before" "$x" "$y" "$fresh" "$fx" "$fy" <<'PY'
@@ -294,6 +358,7 @@ for i in 0 1 2 3 4 5 6 7 8; do
   if test "$i" = 0; then shot=body-reopened-panel; else shot=body-reopened-panel-$i; fi
   stage BODY_REOPEN_VALUE
   if hit=$(locate "$shot"); then break; fi
+  case "$(cat evidence/body-row-reason.txt)" in ROW_IMAGE_INVALID|ROW_VISION_ERROR|ROW_UNEXPECTED_EXIT|ROW_ARGS) exit 1 ;; esac
   if test "$i" = 8; then hit=""; break; fi
   panel_scroll body-reopened-panel "$i" || exit 1
   capture "body-reopened-panel-$((i+1))"

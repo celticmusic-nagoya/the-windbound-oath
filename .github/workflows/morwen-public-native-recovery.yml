@@ -126,8 +126,8 @@ jobs:
           test "$RUNNER_OS" = macOS
           test "$(uname -m)" = arm64
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = 031af8dd76109cca87b2b6af48cf6722b9e2081d
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_vision_fixture.swift)" = 48e205d05ff177cf8d1231f8fa3017bd06beb94d
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = 7a852ee49e08045c54cc0c5f754e46a77bef838c
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_vision_fixture.swift)" = 09b7da2a39aa4cdead46e71ca698c5828f8e074e
           test "$(git hash-object tools/production_qa/test_morwen_public_recovery_clean_vision.py)" = 4101b8ed22ea509b0de16e494d0679212beb7a40
           dir="$(mktemp -d "$RUNNER_TEMP/clean-vision-fixture.XXXXXX")"
           swiftc tools/production_qa/morwen_public_recovery_clean_body_row.swift -o "$dir/row"
@@ -135,6 +135,9 @@ jobs:
           swiftc tools/production_qa/morwen_public_recovery_clean_vision_fixture.swift -o "$dir/fixture"
           "$dir/fixture" "$dir"
           python3 tools/production_qa/test_morwen_public_recovery_clean_vision.py "$dir/row" "$dir"
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_motion.py)" = 028f79efe882b2ca44aa7826925f380424c5c262
+          test "$(git hash-object tools/production_qa/test_morwen_public_recovery_clean_panel_motion.py)" = 3083db3b758f1814eae6c4edccc51e24be02289a
+          python3 tools/production_qa/test_morwen_public_recovery_clean_panel_motion.py "$dir/row" "$dir"
   clean-body-authoring:
     # Existing protected main-push route. Never expose environment secrets to PR code.
     # The reviewed merge message deliberately selects this one detached production batch.
@@ -179,10 +182,11 @@ jobs:
           test "$(git hash-object tools/production_qa/morwen_public_recovery_startup.sh)" = abdb65aeebc9ade3bbebaba7dabb5599d7d1d55c
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_start.sh)" = e3d90daf991b31f34060f3478888a5b04762379e
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_package.py)" = eb9a063442717d52b73139442e96d79f7da2752e
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body.sh)" = 36dee41e787283247ae00143b499d96db5a52859
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_nav.py)" = c54bc31884ef465974bbde4164b36ab2bf51f4ac
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = 031af8dd76109cca87b2b6af48cf6722b9e2081d
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_preserve.py)" = 233f4f136bad71bc62826a06f97c13f465eb8901
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body.sh)" = d7a10ab41151182bb81fb521b9d5f10027e84c3b
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_nav.py)" = 946e8eac55a4ebfc26ba60a6d5eb73508b03b579
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_motion.py)" = 028f79efe882b2ca44aa7826925f380424c5c262
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = 7a852ee49e08045c54cc0c5f754e46a77bef838c
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_preserve.py)" = a17f743129b67f5a5e63f16a445c7170ae26c010
           bash -n tools/production_qa/morwen_public_recovery_clean_start.sh
           bash -n tools/production_qa/morwen_public_recovery_clean_body.sh
           swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"
@@ -285,7 +289,7 @@ jobs:
             if test -f evidence/body-nav-reason.txt; then
               reason="$(cat evidence/body-nav-reason.txt)"
               case "$reason" in
-                SCROLL_DOWN_2|SCROLL_UP_2|SCROLL_DOWN_4|SCROLL_UP_4|HOLD_NO_BODY_ANCHORS|HOLD_VISIBLE_TARGET|HOLD_TARGET_BETWEEN_ANCHORS|HOLD_SCROLL_NO_PROGRESS) printf 'BODY_NAV_REASON %s\n' "$reason" ;;
+                SCROLL_DOWN_2|SCROLL_UP_2|SCROLL_DOWN_4|SCROLL_UP_4|HOLD_NO_BODY_ANCHORS|HOLD_VISIBLE_TARGET|HOLD_TARGET_BETWEEN_ANCHORS|HOLD_SCROLL_NO_PROGRESS|ADAPT_HOVER_DOWN|ADAPT_HOVER_UP|ADAPT_BODY_SHORTCUT|ADAPT_BODY_MOUSE|ADAPT_PANEL_TOGGLE|ADAPT_REOBSERVE|ADAPT_CLEAR_HOVER|HOLD_RECOVERY_EXHAUSTED|HOLD_UNSAFE_SCREEN) printf 'BODY_NAV_REASON %s\n' "$reason" ;;
               esac
             fi
             echo CLEAN_BODY_NATIVE_EDIT_BLOCKED
