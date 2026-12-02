@@ -50,14 +50,18 @@ def choose_scroll(current, previous=(), previous2=()):
     return 'SCROLL_DOWN_2' if above else 'SCROLL_UP_2'
 
 RECOVERY_ACTIONS = ('ADAPT_HOVER_DOWN', 'ADAPT_HOVER_UP', 'ADAPT_BODY_SHORTCUT', 'ADAPT_BODY_MOUSE', 'ADAPT_PANEL_TOGGLE', 'ADAPT_REOBSERVE', 'ADAPT_CLEAR_HOVER', 'HOLD_RECOVERY_EXHAUSTED', 'HOLD_UNSAFE_SCREEN')
+def editor_safe(current):
+    lines={normalized(s) for s in current.splitlines()}
+    return ('body' in lines and 'model.vroid' in lines
+            and not lines.intersection({'cancel','save as','save changes','recently edited','open'}))
+
 def recover(reason, current, used):
     """Only reversible UI navigation; never a parameter edit.
     A missing observation is not failure of the task. Different recovery
     mechanisms are attempted once per search, with a fresh capture after each.
     """
     lines={normalized(s) for s in current.splitlines()}
-    if ('body' not in lines or 'model.vroid' not in lines
-            or lines.intersection({'cancel','save as','save changes','recently edited','open'})):
+    if not editor_safe(current):
         return 'HOLD_UNSAFE_SCREEN'
     if reason=='HOLD_SCROLL_NO_PROGRESS':
         a=anchors(current)
@@ -89,6 +93,8 @@ def motion_adjust(action, current, motion):
     return action
 
 def main():
+    if len(sys.argv)==3 and sys.argv[1]=='--editor-safe':
+        raise SystemExit(0 if editor_safe(Path(sys.argv[2]).read_text(encoding='utf-8')) else 1)
     if len(sys.argv)==5 and sys.argv[1]=='--motion':
         print(motion_adjust(sys.argv[2],Path(sys.argv[3]).read_text(encoding='utf-8'),sys.argv[4]))
         return

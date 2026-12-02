@@ -9,7 +9,7 @@ import zipfile
 
 SCRIPT=Path(__file__).with_name('morwen_public_recovery_clean_body.sh')
 MOCK=r'''#!/usr/bin/env python3
-import json,os,sys,zipfile
+import hashlib,json,os,struct,sys,zlib,zipfile
 from pathlib import Path
 n=Path(sys.argv[0]).name
 a=sys.argv[1:]
@@ -19,6 +19,23 @@ ev=Path('evidence')
 with (root/'commands.jsonl').open('a') as f:
     f.write(json.dumps([n,*a])+ '\n')
 def fail(): sys.exit(2)
+def png(path,step):
+    def chunk(tag,data):
+        return struct.pack('>I',len(data))+tag+data+struct.pack('>I',zlib.crc32(tag+data)&0xffffffff)
+    raw=(b'\0'+bytes([step%256])*1024)*768
+    path.write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',1024,768,8,0,0,0,0))+
+                     chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b''))
+def count_scrolls():
+    p=root/'scrolls'
+    return int(p.read_text()) if p.exists() else 0
+def search_label():
+    if mode in ('motion_progress','motion_reverse','motion_invalid'):
+        return 'Head Size' if count_scrolls()>=3 else 'Fem Height\nBody Size'
+    if mode=='panel_recover':
+        return 'Head Size' if (root/'panel_open').exists() else ''
+    if mode=='modal_scroll':
+        return 'Fem Height\nSave As'
+    return None
 if n=='sleep': pass
 elif n=='osascript':
     if mode!='focus_fail': (root/'focus_lost').unlink(missing_ok=True)
@@ -38,6 +55,9 @@ elif n=='swift':
                 labels[shot]='Body\nmodel.vroid\n'+('Fem Height' if mode in ('stalled_scroll','adaptive_scroll') else '' if mode=='wrong_panel' else 'Body Size')
             elif shot.startswith('body-before-'):
                 labels[shot]='Body\nmodel.vroid\n'+('Fem Height' if mode=='stalled_scroll' or (mode=='adaptive_scroll' and shot=='body-before-2') else '' if mode=='wrong_panel' else 'Head Size')
+            if shot=='body-before' or shot.startswith('body-before-'):
+                label=search_label()
+                if label is not None: labels[shot]='Body\nmodel.vroid\n'+label
             print(labels.get(shot,'Body\nmodel.vroid'))
         else: fail()
     elif a[0].endswith('vroid-click.swift'):
@@ -48,15 +68,30 @@ elif n=='two-gui':
         p=root/'scrolls'; v=int(p.read_text())+1 if p.exists() else 1; p.write_text(str(v))
         if v==2 and mode in ('focus_recover','focus_fail'): (root/'focus_lost').touch()
         if mode=='adaptive_scroll' and v==1: sys.exit(2)
+    elif a[:2]==['vroid-shortcut','parameter-panel'] and mode=='panel_recover':
+        (root/'panel_open').touch()
     elif a[0]=='screenshot':
         shot=Path(a[1]).stem
         if shot=='body-before-2' and mode in ('shot_recover','shot_fail'): fail()
-        Path(a[1]).write_text('synthetic screenshot')
+        if mode in ('motion_progress','motion_reverse','motion_invalid','panel_recover','modal_scroll'):
+            png(Path(a[1]),count_scrolls())
+        else:
+            Path(a[1]).write_text('synthetic screenshot')
     elif a[0]=='slider': fail()
 elif n=='screencapture':
     if mode=='shot_fail': fail()
     Path(a[1]).write_text('alternate synthetic screenshot')
 elif n=='clean-body-row':
+    if a[0]=='--panel-anchors':
+        if mode=='motion_invalid': fail()
+        path=Path(a[1])
+        shot=path.stem
+        step=int(shot.rsplit('-',1)[1]) if shot.rsplit('-',1)[1].isdigit() else 0
+        delta=step*(24 if mode=='motion_reverse' else -24)
+        print(json.dumps(dict(screen_px=[1024,768],screenshot_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+              matches=[dict(label=label,x=780,y=y+delta,w=100,h=18)
+                       for label,y in [('Fem Height',300),('Body Size',400)]])))
+        sys.exit(0)
     if a[0]=='--compare-viewport':
         idx=int(Path(a[2]).stem.rsplit('-',1)[1])
         previous=int(Path(a[1]).stem.rsplit('-',1)[1])
@@ -75,6 +110,10 @@ elif n=='clean-body-row':
             sys.exit(7 if mode=='driver_warning_wrong_exit' else 2)
     if mode=='unexpected_locator':
         print('unclassified synthetic failure',file=sys.stderr);sys.exit(7)
+    if shot.startswith('body-before') and search_label() is not None:
+        if search_label()!='Head Size':
+            print('ROW_LABEL_ABSENT',file=sys.stderr);fail()
+        print('0.000 .95 .50');sys.exit(0)
     if (shot in ('body-before-0','body-before-1') and mode!='initial_target') or mode in ('no_row','stalled_scroll','wrong_panel') or (mode=='adaptive_scroll' and shot=='body-before-2'):
         print('ROW_LABEL_ABSENT',file=sys.stderr);fail()
     if shot=='body-pre-edit' and mode=='stale_value':
@@ -151,7 +190,7 @@ class BodyShellTests(unittest.TestCase):
                 else:
                     self.assertEqual(saves,[])
                     self.assertEqual(doc.read_bytes(),original)
-                if mode in ('focus_fail','shot_fail','ocr_fail','no_row','stalled_scroll','wrong_panel','short_decimal','unexpected_locator','driver_warning_unknown','driver_warning_duplicate','driver_warning_wrong_exit','stale_value','stale_coordinates'):
+                if mode in ('focus_fail','shot_fail','ocr_fail','no_row','stalled_scroll','wrong_panel','modal_scroll','short_decimal','unexpected_locator','driver_warning_unknown','driver_warning_duplicate','driver_warning_wrong_exit','stale_value','stale_coordinates'):
                     self.assertEqual(edits,[])
             if mode in ('focus_recover','focus_fail'):
                 self.assertEqual(sum(a[0]=='osascript' for a in calls),1)
@@ -175,6 +214,24 @@ class BodyShellTests(unittest.TestCase):
                 trace=(ev/'body-nav-actions.tsv').read_text().splitlines()
                 self.assertIn('body-before\\tSCROLL_DOWN_2\\t2'.replace('\\t','\t'),trace)
                 self.assertIn('body-before-2\\tADAPT_HOVER_DOWN\\t0'.replace('\\t','\t'),trace)
+            if mode in ('motion_progress','motion_reverse','motion_invalid'):
+                trace=(ev/'body-panel-motion.tsv').read_text().splitlines()
+                expected_motion={'motion_progress':'PANEL_ANCHORS_MOVED_UP',
+                                 'motion_reverse':'PANEL_ANCHORS_MOVED_DOWN',
+                                 'motion_invalid':'PANEL_OBSERVATION_INVALID'}[mode]
+                self.assertEqual(trace[:2],[f'body-before-{i}\t{expected_motion}' for i in (1,2)])
+                self.assertEqual(scrolls,['-2','-2','-2'] if mode=='motion_progress' else ['-2','-4','-4'])
+                if mode=='motion_progress':
+                    self.assertFalse(any(a[:2]==['two-gui','move'] for a in calls))
+                else:
+                    self.assertTrue(any(a[:4]==['two-gui','scroll','0.80','0.55'] for a in calls))
+            if mode=='panel_recover':
+                self.assertEqual(scrolls,[])
+                self.assertEqual(sum(a[:3]==['two-gui','vroid-shortcut','parameter-panel'] for a in calls),1)
+                self.assertTrue(any(a[:2]==['two-gui','click-label'] and a[-2:]==['Body','model.vroid'] for a in calls))
+            if mode=='modal_scroll':
+                self.assertEqual(scrolls,[])
+                self.assertEqual((ev/'body-nav-reason.txt').read_text().strip(),'HOLD_UNSAFE_SCREEN')
             if mode=='unexpected_locator':
                 self.assertEqual((ev/'body-row-reason.txt').read_text().strip(),'ROW_UNEXPECTED_EXIT')
                 self.assertEqual((ev/'body-locator-attempts.tsv').read_text(),'body-before-0\t7\tROW_UNEXPECTED_EXIT\n')
@@ -196,6 +253,11 @@ class BodyShellTests(unittest.TestCase):
     def test_below_target_scrolls_up(self): self.execute('below_target')
     def test_unknown_panel_no_scroll(self): self.execute('wrong_panel','BODY_HEAD_SIZE_LOCATE')
     def test_alternate_scroll_recovers(self): self.execute('adaptive_scroll')
+    def test_actual_shell_motion_progress(self): self.execute('motion_progress')
+    def test_actual_shell_reverse_motion_recovers(self): self.execute('motion_reverse')
+    def test_actual_shell_observation_failure_recovers(self): self.execute('motion_invalid')
+    def test_actual_shell_panel_toggle_recovers(self): self.execute('panel_recover')
+    def test_modal_during_search_no_scroll(self): self.execute('modal_scroll','BODY_HEAD_SIZE_LOCATE')
     def test_stalled_scroll_bounded(self): self.execute('stalled_scroll','BODY_HEAD_SIZE_LOCATE')
     def test_stale_value_no_mutation(self): self.execute('stale_value','BODY_HEAD_SIZE_EDIT')
     def test_stale_coordinates_no_mutation(self): self.execute('stale_coordinates','BODY_HEAD_SIZE_EDIT')

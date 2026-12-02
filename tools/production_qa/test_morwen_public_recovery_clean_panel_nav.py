@@ -43,6 +43,12 @@ class AdaptiveRecoveryTests(unittest.TestCase):
     def test_no_repeat_toggle(self):
         self.assertEqual(m.recover('HOLD_NO_BODY_ANCHORS',self.editor,['ADAPT_BODY_SHORTCUT','ADAPT_BODY_MOUSE','ADAPT_PANEL_TOGGLE']),'HOLD_RECOVERY_EXHAUSTED')
 
+class EditorGuardTests(unittest.TestCase):
+    def test_plain_editor(self):
+        self.assertTrue(m.editor_safe('Body\nmodel.vroid\nFem Height'))
+    def test_modal_with_visible_parameter(self):
+        self.assertFalse(m.editor_safe('Body\nmodel.vroid\nFem Height\nSave As'))
+
 class MotionAdjustmentTests(unittest.TestCase):
     def test_same_labels_real_progress(self):
         self.assertEqual(m.motion_adjust('HOLD_SCROLL_NO_PROGRESS','Fem Height','PANEL_ANCHORS_MOVED_UP'),'SCROLL_DOWN_2')

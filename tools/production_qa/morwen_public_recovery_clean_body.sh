@@ -102,6 +102,10 @@ panel_scroll() {
   done
   action=$(python3 "$nav" "${files[@]}") || return 1
   if test "$index" = 0; then current="$base"; else current="$base-$index"; fi
+  if ! python3 "$nav" --editor-safe "evidence/$current.txt"; then
+    printf '%s\n' HOLD_UNSAFE_SCREEN > evidence/body-nav-reason.txt
+    return 1
+  fi
   # Same labels alone cannot prove that scrolling failed. Compare actual boxes
   # before escalating, without allowing a coordinate hint to authorize edits.
   case "$action" in
