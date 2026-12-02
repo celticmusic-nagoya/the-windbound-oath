@@ -31,6 +31,12 @@ jobs:
       - run: python3 -m unittest tools/binary_registry/test_twoput.py
       - run: python3 tools/binary_registry/twoput.py probe --repo "$GITHUB_REPOSITORY" --write-test | tee "$RUNNER_TEMP/probe.json"
       - run: python3 tools/binary_registry/selftest_live.py "$RUNNER_TEMP/selftest.json"
+      - name: Remove binreg test refs (probe-*, selftest-trigger/*) left by environments that cannot delete refs
+        if: always()
+        run: |
+          git ls-remote "https://github.com/$GITHUB_REPOSITORY" 'refs/heads/binreg/probe-*' 'refs/heads/binreg/selftest-trigger/*' | cut -f2 | while read -r ref; do
+            git push -q "https://github.com/$GITHUB_REPOSITORY" ":$ref" && echo "deleted $ref"
+          done
       - if: always()
         run: |
           { echo '### binreg live selftest'; echo '```json'; cat "$RUNNER_TEMP/probe.json" "$RUNNER_TEMP/selftest.json" 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

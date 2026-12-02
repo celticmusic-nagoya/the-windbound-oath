@@ -262,18 +262,16 @@ def probe(repo, write_test=False):
 
 
 def git_push_probe(repo):
-    """Push an empty-tree probe commit to a throwaway ref, then delete it. Proves authenticated git write."""
+    """Prove authenticated git write without leaving refs: `git push --dry-run` runs the authenticated
+    receive-pack handshake (GitHub rejects it without push rights) but creates nothing."""
     d = tempfile.mkdtemp(prefix="binreg-probe-")
     try:
         run(["git", "init", "-q"], cwd=d)
         tree = run(["git", "hash-object", "-t", "tree", "-w", "--stdin"], cwd=d, inp=b"")
         commit = run(["git", "-c", "commit.gpgsign=false", "commit-tree", tree, "-m", "binreg probe"], cwd=d)
-        ref = "refs/heads/binreg/probe-%d" % os.getpid()
-        r = subprocess.run(["git", "push", "https://github.com/%s" % repo, "%s:%s" % (commit, ref)], cwd=d, capture_output=True)
-        if r.returncode:
-            return False
-        subprocess.run(["git", "push", "https://github.com/%s" % repo, ":" + ref], cwd=d, capture_output=True)
-        return True
+        r = subprocess.run(["git", "push", "--dry-run", "https://github.com/%s" % repo,
+                            "%s:refs/heads/binreg/probe-dry-run" % commit], cwd=d, capture_output=True)
+        return r.returncode == 0
     except Exception:
         return False
 

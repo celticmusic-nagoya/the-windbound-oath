@@ -1,0 +1,1 @@
+../../../docs/agents/skills/binary-registration/SKILL.md
