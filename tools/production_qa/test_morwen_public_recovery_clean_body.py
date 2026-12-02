@@ -52,6 +52,8 @@ elif n=='screencapture':
 elif n=='clean-body-row':
     assert a[1]=='^Head Size$'
     shot=Path(a[0]).stem
+    if mode=='unexpected_locator':
+        print('unclassified synthetic failure',file=sys.stderr);sys.exit(7)
     if shot in ('body-before-0','body-before-1') or mode=='no_row':
         print('ROW_LABEL_ABSENT',file=sys.stderr);fail()
     if shot=='body-head-after':
@@ -105,15 +107,19 @@ class BodyShellTests(unittest.TestCase):
                 else:
                     self.assertEqual(saves,[])
                     self.assertEqual(doc.read_bytes(),original)
-                if mode in ('focus_fail','shot_fail','ocr_fail','no_row','short_decimal'):
+                if mode in ('focus_fail','shot_fail','ocr_fail','no_row','short_decimal','unexpected_locator'):
                     self.assertEqual(edits,[])
             if mode in ('focus_recover','focus_fail'):
                 self.assertEqual(sum(a[0]=='osascript' for a in calls),1)
             if mode in ('shot_recover','shot_fail'):
                 self.assertEqual(sum(a[0]=='screencapture' for a in calls),1)
+            if mode=='unexpected_locator':
+                self.assertEqual((ev/'body-row-reason.txt').read_text().strip(),'ROW_UNEXPECTED_EXIT')
+                self.assertEqual((ev/'body-locator-attempts.tsv').read_text(),'body-before-0\t7\tROW_UNEXPECTED_EXIT\n')
             if mode=='readback_missing':
                 self.assertEqual((ev/'body-row-reason.txt').read_text().strip(),'ROW_VALUE_ABSENT')
 
+    def test_unexpected_locator_stops_before_scroll(self): self.execute('unexpected_locator','BODY_HEAD_SIZE_LOCATE')
     def test_complete_once(self): self.execute('ok')
     def test_focus_recovered(self): self.execute('focus_recover')
     def test_focus_still_lost(self): self.execute('focus_fail','CAPTURE_FOCUS_body-before-2')

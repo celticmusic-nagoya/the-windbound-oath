@@ -30,11 +30,13 @@ capture() {
   ensure_focus
   stage "CAPTURE_SHOT_$1"
   local png="evidence/$1.png" fallback="evidence/$1-fallback.png"
-  test ! -e "$png" && test ! -L "$png"
+  test ! -e "$png"
+  test ! -L "$png"
   if ! "$gui" screenshot "$png" || ! test -s "$png"; then
     # Distinct qualified native screenshot route, once; never reuse stale bytes.
     stage "CAPTURE_FALLBACK_$1"
-    test ! -e "$fallback" && test ! -L "$fallback"
+    test ! -e "$fallback"
+    test ! -L "$fallback"
     frontmost
     screencapture -x "$fallback"
     test -s "$fallback"
@@ -53,7 +55,21 @@ body_anchor() {
   ! grep -Fxq Cancel "evidence/$1.txt" || exit 1
 }
 locate() {
-  "$row" "evidence/$1.png" '^Head Size$' 2> evidence/body-row-reason.txt
+  local rc=0 reason
+  if "$row" "evidence/$1.png" '^Head Size$' 2> evidence/body-row-reason.txt; then
+    printf '%s\t0\tROW_OK\n' "$1" >> evidence/body-locator-attempts.tsv
+    return 0
+  else
+    rc=$?
+  fi
+  reason="$(cat evidence/body-row-reason.txt)"
+  case "$reason" in
+    ROW_LABEL_ABSENT|ROW_LABEL_AMBIGUOUS|ROW_VALUE_ABSENT|ROW_VALUE_AMBIGUOUS|ROW_VALUE_OUTSIDE_PROBE_RANGE|ROW_ARGS|ROW_AGREEMENT_FAILED|ROW_IMAGE_INVALID|ROW_VISION_ERROR) ;;
+    *) reason=ROW_UNEXPECTED_EXIT ;;
+  esac
+  printf '%s\n' "$reason" > evidence/body-row-reason.txt
+  printf '%s\t%s\t%s\n' "$1" "$rc" "$reason" >> evidence/body-locator-attempts.tsv
+  return "$rc"
 }
 body_panel() {
   "$gui" vroid-shortcut body
@@ -72,6 +88,7 @@ cp evidence/body-before.png evidence/body-before-0.png
 for i in 0 1 2 3 4 5 6 7 8; do
   stage BODY_HEAD_SIZE_LOCATE
   if hit=$(locate "body-before-$i"); then break; fi
+  case "$(cat evidence/body-row-reason.txt)" in ROW_IMAGE_INVALID|ROW_VISION_ERROR|ROW_UNEXPECTED_EXIT|ROW_ARGS) exit 1 ;; esac
   if test "$i" = 8; then hit=""; break; fi
   ensure_focus
   "$gui" scroll 0.89 0.60 -2 0

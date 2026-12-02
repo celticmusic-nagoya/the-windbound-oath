@@ -218,5 +218,80 @@ class RestoreCheckpointTests(unittest.TestCase):
         self.assertEqual(p.read_bytes(),b'existing')
         self.assertFalse((self.root/'standard-private-receipt.json').exists())
 
+class LocatorDiagnosticTests(unittest.TestCase):
+    def setUp(self):
+        import test_morwen_public_recovery_clean_package as fixture
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name)
+        self.root.chmod(0o700)
+        self.ev=self.root/'evidence';self.ev.mkdir()
+        self.doc=self.root/'model.vroid'
+        self.raw=fixture.native()
+        self.doc.write_bytes(self.raw)
+        for n in ('model.vroid','standard-before-body.vroid'):
+            (self.ev/n).write_bytes(self.raw)
+        (self.ev/'body-stage.txt').write_text('BODY_HEAD_SIZE_LOCATE\n')
+        self.e=dict(GITHUB_RUN_ID='456',CANDIDATE_REVISION='c'*40)
+        (self.root/'standard-private-receipt.json').write_text(json.dumps(dict(
+            scope='PRIVATE_CANDIDATE_READBACK_VERIFIED',stage='standard',
+            run_id='456',revision='c'*40,native_sha256=m.native.sha(self.raw),
+            source_run=m.SOURCE_RUN,source_revision=m.SOURCE_REVISION,source_zip_sha256=m.SOURCE_SHA)))
+        (self.ev/'body-locator-attempts.tsv').write_text('body-before-0\t2\tROW_LABEL_ABSENT\nbody-before-1\t2\tROW_VISION_ERROR\n')
+        for n in ('body-before','body-before-1'):
+            (self.ev/(n+'.png')).write_bytes(fixture.png())
+            (self.ev/(n+'.txt')).write_text('Body\nmodel.vroid\nSYNTHETIC OCR')
+        # Exclude unlisted private contents even when they exist.
+        (self.ev/'unrelated.txt').write_text('SYNTHETIC UNLISTED')
+
+    def pack(self):
+        return m.pack_locator_diagnostic(self.root,self.doc,self.e)
+
+    def test_reproducible_screens_only(self):
+        import io,zipfile
+        raw=self.pack()
+        self.assertEqual(raw,self.pack())
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            self.assertIsNone(z.testzip())
+            self.assertEqual(set(z.namelist()),{'body-locator-attempts.tsv','body-before.png',
+                'body-before.txt','body-before-1.png','body-before-1.txt','receipt.json','SHA256SUMS.json'})
+            receipt=json.loads(z.read('receipt.json'))
+            self.assertTrue(receipt['native_unchanged'])
+            self.assertFalse(receipt['formal_adoption'])
+            self.assertEqual(receipt['attempt_count'],2)
+            self.assertEqual(receipt['source_zip_sha256'],m.SOURCE_SHA)
+            self.assertEqual(self.doc.read_bytes(),self.raw)
+            hashes=json.loads(z.read('SHA256SUMS.json'))
+            self.assertTrue(all(m.native.sha(z.read(n))==v for n,v in hashes.items()))
+
+    def test_mutation_rejected(self):
+        self.doc.write_bytes(b'changed')
+        with self.assertRaises(ValueError): self.pack()
+
+    def test_post_edit_rejected(self):
+        (self.ev/'body-morph.json').write_text('{}')
+        with self.assertRaises(ValueError): self.pack()
+
+    def test_unknown_reason_rejected(self):
+        (self.ev/'body-locator-attempts.tsv').write_text('body-before-0\t2\tRAW ERROR\n')
+        with self.assertRaises(ValueError): self.pack()
+
+    def test_success_row_rejected(self):
+        (self.ev/'body-locator-attempts.tsv').write_text('body-before-0\t0\tROW_OK\n')
+        with self.assertRaises(ValueError): self.pack()
+
+    def test_missing_capture_rejected(self):
+        (self.ev/'body-before-1.png').unlink()
+        with self.assertRaises(ValueError): self.pack()
+
+    def test_wrong_stage_rejected(self):
+        (self.ev/'body-stage.txt').write_text('BODY_SAVE')
+        with self.assertRaises(ValueError): self.pack()
+
+    def test_source_marker_mismatch(self):
+        p=self.root/'standard-private-receipt.json'
+        d=json.loads(p.read_text());d['source_zip_sha256']='0'*64;p.write_text(json.dumps(d))
+        with self.assertRaises(ValueError): self.pack()
+
 if __name__=='__main__':
     unittest.main()

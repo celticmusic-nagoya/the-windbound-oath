@@ -13,7 +13,7 @@ from release_transport import request, TransportError
 REPO='celticmusic-nagoya/the-windbound-oath'
 DEST=REPO+'-handoff'
 BASE='https://api.github.com/repos/'+DEST
-ACTIVATION='[MORWEN-CLEAN-RESUME-C25]'
+ACTIVATION='[MORWEN-CLEAN-LOCATE-C28]'
 def need(ok):
     if not ok: raise ValueError('blocked')
 
@@ -88,10 +88,11 @@ def publish_clean_body(raw, token, run_id, revision, request_id, api, *, stage='
     need(bool(token) and all(re.fullmatch(r'[1-9][0-9]{0,19}', v) for v in (run_id, request_id))
          and re.fullmatch(r'[0-9a-f]{40}', revision) and 0<len(raw)<=native.CAP)
     digest=native.sha(raw)
-    need(stage in ('standard','morph'))
+    need(stage in ('standard','morph','locator-diagnostic'))
     prefix,name={
         'standard':('morwen-clean-standard-native-run-', 'Morwen-clean-standard-native.zip'),
         'morph':('morwen-clean-body-native-run-', 'Morwen-clean-body-native.zip'),
+        'locator-diagnostic':('morwen-clean-locator-diagnostic-run-', 'Morwen-clean-locator-diagnostic.zip'),
     }[stage]
     tag=prefix+run_id
     def private():
@@ -190,12 +191,74 @@ def restore_standard(root,e,api):
                        source_revision=SOURCE_REVISION,source_zip_sha256=SOURCE_SHA),f,sort_keys=True)
     print('CLEAN_STANDARD_EXACT_RESTORE_VERIFIED')
 
+def pack_locator_diagnostic(root,document,e):
+    # Retain only allowlisted pre-mutation screen evidence; no native files or raw command logs.
+    ev=root/'evidence'
+    need(root.is_dir() and not root.is_symlink() and root.stat().st_mode&0o077==0
+         and ev.is_dir() and not ev.is_symlink())
+    need(native.read_regular(ev/'body-stage.txt',128).decode().strip()=='BODY_HEAD_SIZE_LOCATE')
+    for name in ('body-candidate.vroid','body-morph.json'):
+        need(not (ev/name).exists() and not (ev/name).is_symlink())
+    a=native.read_regular(ev/'model.vroid',native.MODEL_CAP)
+    need(a==native.read_regular(ev/'standard-before-body.vroid',native.MODEL_CAP)
+         ==native.read_regular(document,native.MODEL_CAP))
+    marker=native.unique_json(native.read_regular(root/'standard-private-receipt.json',16384))
+    need(marker.get('scope')=='PRIVATE_CANDIDATE_READBACK_VERIFIED'
+         and marker.get('stage')=='standard' and marker.get('run_id')==e['GITHUB_RUN_ID']
+         and marker.get('revision')==e['CANDIDATE_REVISION']
+         and marker.get('native_sha256')==native.sha(a)
+         and marker.get('source_run')==SOURCE_RUN and marker.get('source_revision')==SOURCE_REVISION
+         and marker.get('source_zip_sha256')==SOURCE_SHA)
+    attempts=native.read_regular(ev/'body-locator-attempts.tsv',16384)
+    allowed={'ROW_LABEL_ABSENT','ROW_LABEL_AMBIGUOUS','ROW_VALUE_ABSENT','ROW_VALUE_AMBIGUOUS',
+             'ROW_VALUE_OUTSIDE_PROBE_RANGE','ROW_ARGS','ROW_AGREEMENT_FAILED','ROW_IMAGE_INVALID',
+             'ROW_VISION_ERROR','ROW_UNEXPECTED_EXIT'}
+    lines=attempts.decode().splitlines()
+    need(1<=len(lines)<=9)
+    out={'body-locator-attempts.tsv':attempts}
+    for i,line in enumerate(lines):
+        fields=line.split('\t')
+        need(len(fields)==3 and fields[0]==f'body-before-{i}' and re.fullmatch(r'[1-9][0-9]{0,2}',fields[1])
+             and fields[2] in allowed and int(fields[1])<=255)
+        shot='body-before' if i==0 else fields[0]
+        png=native.read_regular(ev/(shot+'.png'),native.PNG_CAP); native.png_evidence(png)
+        txt=native.read_regular(ev/(shot+'.txt'),65536); txt.decode('utf-8')
+        out[shot+'.png']=png;out[shot+'.txt']=txt
+    out['receipt.json']=json.dumps(dict(status='LOCATOR_DIAGNOSTIC_ONLY_NOT_ADOPTED',
+        run_id=e['GITHUB_RUN_ID'],revision=e['CANDIDATE_REVISION'],stage='BODY_HEAD_SIZE_LOCATE',
+        source_run=SOURCE_RUN,source_revision=SOURCE_REVISION,source_release=SOURCE_RELEASE,
+        source_zip_sha256=SOURCE_SHA,native_sha256=native.sha(a),native_unchanged=True,
+        formal_adoption=False,attempt_count=len(lines)),sort_keys=True).encode()
+    out['SHA256SUMS.json']=json.dumps({n:native.sha(v) for n,v in out.items()},sort_keys=True).encode()
+    need(sum(map(len,out.values()))<=native.CAP-65536)
+    buf=io.BytesIO()
+    with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_STORED) as z:
+        for n in sorted(out):
+            i=zipfile.ZipInfo(n); i.external_attr=0o100600<<16; z.writestr(i,out[n])
+    raw=buf.getvalue()
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        need(len(raw)<=native.CAP and z.testzip() is None and set(z.namelist())==set(out)
+             and all(z.read(n)==v for n,v in out.items()))
+    return raw
+
 def main():
     e=gate()
     if sys.argv[1:] == ['preflight']:
         print('CLEAN_BODY_PRIVATE_DESTINATION_AUTHORIZED');return
     root=Path(e['RUNNER_TEMP'])/'morwen-clean-qualification'
     need(root.is_dir() and not root.is_symlink() and root.stat().st_mode&0o077==0)
+    if sys.argv[1:]==['preserve-locator-diagnostic']:
+        stage_file=root/'evidence/body-stage.txt'
+        if not stage_file.is_file() or stage_file.is_symlink() or stage_file.read_text().strip()!='BODY_HEAD_SIZE_LOCATE':
+            print('CLEAN_LOCATOR_DIAGNOSTIC_NOT_APPLICABLE')
+            return
+        raw=pack_locator_diagnostic(root,Path.home()/'Documents/model.vroid',e)
+        need(raw==pack_locator_diagnostic(root,Path.home()/'Documents/model.vroid',e))
+        result=publish_clean_body(raw,e['DEST_TOKEN'],e['GITHUB_RUN_ID'],e['CANDIDATE_REVISION'],
+                                  '7307351529',request,stage='locator-diagnostic')
+        need(result['scope']=='PRIVATE_CANDIDATE_READBACK_VERIFIED')
+        print('CLEAN_LOCATOR_DIAGNOSTIC_PRIVATE_READBACK_VERIFIED')
+        return
     if sys.argv[1:]==['restore-standard']:
         restore_standard(root,e,request)
         return
