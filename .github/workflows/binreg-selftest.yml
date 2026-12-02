@@ -40,7 +40,7 @@ jobs:
           m=re.search(r'(?m)^      - name: Tool self-test\n        run: (.+)$',wf)
           assert m, 'Self-test step missing'
           command=m.group(1)
-          assert command == 'python3 -m unittest .binreg-tool/tools/binary_registry/test_twoput.py', command
+          assert command == 'python3 -m unittest discover -s .binreg-tool/tools/binary_registry -p test_twoput.py', command
           subprocess.run(['bash','-e','-c',command],check=True)
           # Simulate a failed test process with a temporary executable; no repository writes.
           with tempfile.TemporaryDirectory() as d:
