@@ -122,12 +122,16 @@ class PairExportPackageTests(unittest.TestCase):
             (d / "measurement.vrm").write_bytes(vrm)
             structures[vrm] = dict(version="1.0",meta=meta)
             Image.new("RGB",(1024,768)).save(d / "vrm-options.png")
+            Image.new("RGB",(1024,768)).save(d / "measurement-reopened-editor.png")
+            (d / "measurement-reopened-editor.txt").write_text("model.vroid | Face Sets")
             receipt = dict(status="PRIVATE_MEASUREMENT_EXPORT_REVIEW_REQUIRED",role=role,
                 native_sha256=pair["source_sha256"][role],pair_receipt_sha256=pair_pin,
                 profile_sha256=pin,head_size=pair["head_size"][role],vrm_sha256=m.digest(vrm),
                 vrm_structure=structures[vrm],source_unchanged=True,formal_adoption=False,
                 D4="NOT_ASSESSED",options_status="OBSERVED_DEFAULTS_REDUCTION_UNQUALIFIED",
-                options_sha256=m.digest((d/"vrm-options.png").read_bytes()))
+                options_sha256=m.digest((d/"vrm-options.png").read_bytes()),
+                reopen_png_sha256=m.digest((d/"measurement-reopened-editor.png").read_bytes()),
+                reopen_ocr_sha256=m.digest((d/"measurement-reopened-editor.txt").read_bytes()))
             (d / "export-receipt.json").write_bytes(json.dumps(receipt).encode())
         return pair_dir,pair_pin,exports,profiles,structures
 
@@ -172,3 +176,36 @@ class PairExportPackageTests(unittest.TestCase):
         self.run_case(lambda p,e,f,o: (e["standard"]/"vrm-options.png").write_bytes(b"bad"))
     def test_changed_receipt(self):
         self.run_case(lambda p,e,f,o: (e["candidate"]/"export-receipt.json").write_bytes(b"{}"))
+
+    def test_changed_reopen(self):
+        self.run_case(lambda p,e,f,o: (e["candidate"]/"measurement-reopened-editor.txt").write_text("model.vroid* | Face Sets"))
+    def test_restore_each_role(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            pair,_,_,_,_ = self.fixture(root)
+            data = json.loads((pair/"pair-receipt.json").read_text())
+            for role in ("standard","candidate"):
+                dest = root / (role+".vroid")
+                m.restore_role(pair,data,role,dest)
+                self.assertEqual(dest.read_bytes(),(pair/(role+".vroid")).read_bytes())
+                with self.assertRaises(SystemExit): m.restore_role(pair,data,role,dest)
+    def test_restore_changed_source(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            pair,_,_,_,_ = self.fixture(root)
+            data = json.loads((pair/"pair-receipt.json").read_text())
+            (pair/"standard.vroid").write_bytes(native_model(b"wrong"))
+            dest = root/"model.vroid"
+            with self.assertRaises(SystemExit): m.restore_role(pair,data,"standard",dest)
+            self.assertFalse(dest.exists())
+    def test_home_and_reopen_guards(self):
+        m.home_anchor("Recently Edited | New Open")
+        m.reopened_anchor("model.vroid | Face Sets")
+        for text in ("Recently Edited | Cancel","Sample Models | Untitled*"):
+            with self.assertRaises(SystemExit): m.home_anchor(text)
+        for text in ("model.vroid* | Face Sets","model.vroid | Cancel | Face Sets","model.vroid"):
+            with self.assertRaises(SystemExit): m.reopened_anchor(text)
+    def test_qualified_home_helper(self):
+        self.assertIn("boundingBox(for:range)", m.qualified_home_helper())

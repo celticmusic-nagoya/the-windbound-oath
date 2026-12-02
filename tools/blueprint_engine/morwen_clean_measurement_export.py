@@ -93,6 +93,57 @@ def check_source(path, staged, source, expected_members):
             "live native does not match verified staged source")
 
 
+
+def restore_role(pair_dir, pair, role, document):
+    """Restore only into an empty disposable editor location; never replace."""
+    require(role in ("standard", "candidate"), "invalid source role")
+    pair_dir, document = Path(pair_dir), Path(document)
+    private_directory(pair_dir)
+    original = pair_dir / (role + ".vroid")
+    source = pair["source_sha256"][role]
+    members = pair["native_members"][role]
+    check_source(original, original, source, members)
+    raw = native_package.read_regular(original, native_package.MODEL_CAP)
+    require(digest(raw) == source, "source changed before restore")
+    require(document.parent.is_dir() and not document.parent.is_symlink()
+            and not os.path.lexists(document), "refuse live document replacement")
+    fd = os.open(document, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(raw)
+        f.flush()
+        os.fsync(f.fileno())
+    check_source(document, original, source, members)
+
+
+def home_anchor(text):
+    require(any(a in text for a in ("Recently Edited", "Sample Models"))
+            and not any(a in text for a in ("Save As:", "Cancel", "Untitled*", "model.vroid*",
+                                            "Select a base to start with", "Welcome to VRoid Studio")),
+            "fresh home screen required")
+
+
+def reopened_anchor(text):
+    require(exact_title(text) and "Face Sets" in text
+            and not any(a in text for a in ("model.vroid*", "Untitled*", "Cancel", "Save As:")),
+            "clean reopened editor required")
+
+
+def qualified_home_helper():
+    """Extract only the exact previously qualified Home word locator, not the
+    startup/restore or authoring script. The protected worker owns launch."""
+    path = Path(__file__).resolve().parents[1] / "production_qa/morwen_public_recovery_clean_start.sh"
+    raw = native_package.read_regular(path, 131072)
+    blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+    require(blob == "e3d90daf991b31f34060f3478888a5b04762379e", "qualified home helper source changed")
+    text = raw.decode("utf-8")
+    start = 'cat > "$RUNNER_TEMP/vroid-clean-home-click.swift" <<\'SWIFT\'\n'
+    require(text.count(start) == 1, "home helper boundary")
+    # The source is a shell heredoc; only its Swift body is copied.
+    body, end, _ = text.split(start, 1)[1].partition("\nSWIFT\n")
+    require(bool(end) and "func reject()" in body, "home helper boundary")
+    return body
+
+
 def exact_title(text):
     parts = [x.strip() for x in re.split(r"[|\r\n]", text)]
     return "VRoid Studio 2.16.0 - model.vroid" in parts or "model.vroid" in parts
@@ -225,7 +276,7 @@ def main():
     def send(*args):
         frontmost()
         subprocess.run([gui, *map(str, args)], check=True)
-    source_ok()
+    require(not os.path.lexists(native), "disposable document must be absent before reopen")
     out.mkdir(mode=0o700, exist_ok=False)
     private_dir = out
     def click(x, y):
@@ -284,6 +335,31 @@ def main():
             else:
                 break
         raise SystemExit("VRM_METADATA_NOT_VERIFIED_NO_FURTHER_INPUT")
+    # Start from the signed, qualified worker's fresh Home screen.
+    # One role per disposable session; never switch over a live document.
+    home, home_text, home_image = observe("measurement-home")
+    require(home_image.size == (1024, 768), "unqualified display")
+    home_anchor(home_text)
+    helper = out / "qualified-home-click.swift"
+    with helper.open("x", encoding="utf-8") as f:
+        f.write(qualified_home_helper())
+    restore_role(pair_dir, pair, role, native)
+    frontmost()
+    subprocess.run(["swift", str(helper), str(home), "Open"], check=True)
+    time.sleep(4)
+    p, text, im = observe("measurement-open-dialog")
+    require(im.size == (1024, 768) and all(a in text for a in ("Documents", "Cancel", "model.vroid")),
+            "unexpected open dialog")
+    send("click-label", p, "model.vroid", "Cancel")
+    time.sleep(2)
+    _, text, im = observe("measurement-open-selected")
+    require(im.size == (1024, 768) and all(a in text for a in ("model.vroid", "Cancel")),
+            "selected native not verified")
+    send("key", 36)
+    time.sleep(35)
+    _, text, im = observe("measurement-reopened-editor")
+    require(im.size == (1024, 768), "unqualified display")
+    reopened_anchor(text)
     source_ok()
     # Do not repeat the cropped perspective capture sequence: measurement uses
     # separate orthographic mesh evidence. Preserve the observed export options.
@@ -366,7 +442,9 @@ def main():
         head_size=pair["head_size"][role], vrm_sha256=digest(data), vrm_structure=actual,
         source_unchanged=True, formal_adoption=False, D4="NOT_ASSESSED",
         options_status="OBSERVED_DEFAULTS_REDUCTION_UNQUALIFIED",
-        options_sha256=digest((out/"vrm-options.png").read_bytes()))
+        options_sha256=digest((out/"vrm-options.png").read_bytes()),
+        reopen_png_sha256=digest((out/"measurement-reopened-editor.png").read_bytes()),
+        reopen_ocr_sha256=digest((out/"measurement-reopened-editor.txt").read_bytes()))
     # Do not infer that geometry reduction was disabled or that anatomical
     # skin survives. Independent review of the options and geometry is required.
     with target.open("xb") as f:
@@ -413,6 +491,10 @@ def pack_measurement_pair(pair_dir, pair_pin, exports, profiles, output):
         actual = verify_export(raw, meta)
         options = native_package.read_regular(directory / "vrm-options.png", native_package.PNG_CAP)
         native_package.png_evidence(options)
+        reopen_png = native_package.read_regular(directory / "measurement-reopened-editor.png", native_package.PNG_CAP)
+        native_package.png_evidence(reopen_png)
+        reopen_ocr = native_package.read_regular(directory / "measurement-reopened-editor.txt", 65536)
+        reopened_anchor(reopen_ocr.decode("utf-8"))
         receipt_raw = native_package.read_regular(directory / "export-receipt.json", 65536)
         receipt = native_package.unique_json(receipt_raw)
         expected = dict(status="PRIVATE_MEASUREMENT_EXPORT_REVIEW_REQUIRED", role=role,
@@ -420,12 +502,15 @@ def pack_measurement_pair(pair_dir, pair_pin, exports, profiles, output):
             head_size=pair["head_size"][role], vrm_sha256=digest(raw), vrm_structure=actual,
             source_unchanged=True, formal_adoption=False, D4="NOT_ASSESSED",
             options_status="OBSERVED_DEFAULTS_REDUCTION_UNQUALIFIED",
-            options_sha256=digest(options))
+            options_sha256=digest(options), reopen_png_sha256=digest(reopen_png),
+            reopen_ocr_sha256=digest(reopen_ocr))
         require(receipt == expected and receipt["source_unchanged"] is True
                 and receipt["formal_adoption"] is False, "export receipt mismatch")
         vrm_hashes[role] = digest(raw)
         entries.update({role + "/measurement.vrm": raw, role + "/vrm-options.png": options,
-                        role + "/export-receipt.json": receipt_raw, role + "/profile.json": profile_raw})
+                        role + "/export-receipt.json": receipt_raw, role + "/profile.json": profile_raw,
+                        role + "/measurement-reopened-editor.png": reopen_png,
+                        role + "/measurement-reopened-editor.txt": reopen_ocr})
     require(vrm_hashes["standard"] != vrm_hashes["candidate"], "duplicate VRM bytes")
     entries["measurement-pair.json"] = json.dumps(dict(
         status="PRIVATE_VRM_PAIR_REVIEW_REQUIRED", pair_receipt_sha256=pair_pin,
