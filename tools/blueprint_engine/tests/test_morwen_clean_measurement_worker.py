@@ -152,3 +152,48 @@ class MeasurementWorkerTests(unittest.TestCase):
                 receipt=json.loads(z.read("failure-receipt.json"))
                 self.assertEqual(receipt["roles"]["candidate"]["captures"],[])
                 self.assertFalse(receipt["formal_adoption"])
+
+    def test_readonly_fetch_review_packet(self):
+        import tempfile
+        from pathlib import Path
+        from blueprint_engine.tests.test_morwen_body_source_pair import PairTests
+        f=PairTests(); f.setUp()
+        _, receipt=f.verify()
+        archives={r:dict(a,release_id=i+10,asset_id=i+20) for i,(r,a) in enumerate(f.contract.items())}
+        seed=dict(schema="two.morwen.measurement.seed.v1",review_state="PENDING_CONTRACT_REVIEW_NOT_EXECUTABLE",
+                  formal_adoption=False,archives=archives,
+                  expected={r+"_native_sha256_prefix":v[:8] for r,v in receipt["source_sha256"].items()})
+        seed["expected"].update({r+"_head_size":v for r,v in receipt["head_size"].items()})
+        blobs={"standard":f.std,"morph":f.morph}
+        calls=[]
+        def api(token,method,url,**kwargs):
+            self.assertEqual(method,"GET")
+            calls.append(url)
+            if url==m.BASE:return dict(id=1420925740,private=True,full_name=m.DEST)
+            for role,a in archives.items():
+                kind,name=("standard","Morwen-clean-standard-native.zip") if role=="standard" else ("body","Morwen-clean-body-native.zip")
+                tag="morwen-clean-"+kind+"-native-run-"+a["run_id"]
+                if url==m.BASE+"/releases/tags/"+tag:
+                    return dict(id=a["release_id"],tag_name=tag,draft=False,prerelease=True,
+                                assets=[dict(id=a["asset_id"],name=name,state="uploaded",
+                                             size=a["size"],digest="sha256:"+a["sha256"])])
+                if url==m.BASE+"/releases/assets/"+str(a["asset_id"]):
+                    self.assertEqual(kwargs,dict(binary=True,limit=a["size"]))
+                    return blobs[role]
+            raise AssertionError(url)
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); p=root/"seed.json";p.write_bytes(m.encoded(seed))
+            pin=m.digest(p.read_bytes())
+            out=root/"review"
+            c=m.fetch_review_packet(p,pin,out,api,"synthetic")
+            self.assertEqual(c["review_state"],"PENDING_CONTRACT_REVIEW_NOT_EXECUTABLE")
+            self.assertEqual(set(x.name for x in root.iterdir()),{"seed.json","review"})
+            self.assertEqual(set(x.name for x in out.iterdir()),{"pair-receipt.json","pending-contract.json"})
+            self.assertEqual(len(calls),6)
+            with self.assertRaises(ValueError): m.fetch_review_packet(p,pin,out,api,"synthetic")
+            with self.assertRaises(ValueError): m.fetch_review_packet(p,"f"*64,root/"wrong",api,"synthetic")
+            self.assertEqual(len(calls),6)
+            blobs["morph"]=b"wrong"
+            with self.assertRaises(ValueError): m.fetch_review_packet(p,pin,root/"bad",api,"synthetic")
+            self.assertFalse((root/"bad").exists())
+            self.assertEqual(set(x.name for x in root.iterdir()),{"seed.json","review"})

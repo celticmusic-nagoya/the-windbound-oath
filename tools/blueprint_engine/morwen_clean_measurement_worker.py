@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import time
+import tempfile
 import io
 import zipfile
 
@@ -386,9 +387,63 @@ def review_packet(seed, standard_path, morph_path, output):
     write_new(out/"pending-contract.json",encoded(pending))
     return pending
 
+
+def fetch_review_packet(seed_path, seed_pin, output, api, token):
+    """Read-only reviewer convenience path, never an activation or write route.
+
+    Reuses the verified private Release reader. No GitHub writes, application
+    launch, credential changes, review approval, or native modifications.
+    The separately supplied seed digest binds the independently verified pins.
+    Downloaded ZIP bytes remain in a temporary owner-only scratch directory.
+    """
+    need(bool(token) and sha(seed_pin),"existing reviewer credential and seed pin required")
+    raw=native.read_regular(seed_path,65536)
+    need(digest(raw)==seed_pin,"review seed digest mismatch")
+    seed=native.unique_json(raw)
+    need(seed.get("schema")=="two.morwen.measurement.seed.v1"
+         and seed.get("review_state")=="PENDING_CONTRACT_REVIEW_NOT_EXECUTABLE"
+         and seed.get("formal_adoption") is False,"pending seed required")
+    archives=seed.get("archives",{})
+    need(set(archives)=={"standard","morph"},"two archive roles required")
+    for a in archives.values():
+        need(set(a)=={"sha256","size","run_id","revision","release_id","asset_id"}
+             and sha(a["sha256"]) and sha(a["revision"],40)
+             and isinstance(a["run_id"],str) and re.fullmatch("[1-9][0-9]{0,19}",a["run_id"])
+             and type(a["size"]) is int and 0<a["size"]<=native.CAP
+             and all(type(a[k]) is int and a[k]>0 for k in ("release_id","asset_id")),"invalid archive pin")
+    need(all(archives["standard"][k]!=archives["morph"][k] for k in
+             ("sha256","run_id","release_id","asset_id")),"distinct archives required")
+    out=Path(output)
+    export.private_directory(out.parent)
+    need(not os.path.lexists(out),"refuse existing review output")
+    def get_only(credential,method,url,**kwargs):
+        need(method=="GET","reviewer route is read-only")
+        return api(credential,method,url,**kwargs)
+    with tempfile.TemporaryDirectory(prefix=".morwen-review-",dir=out.parent) as d:
+        work=Path(d)
+        export.private_directory(work)
+        for role in ("standard","morph"):
+            write_new(work/(role+".zip"),download_archive(get_only,token,role,archives[role]))
+        pending=review_packet(seed,work/"standard.zip",work/"morph.zip",out)
+    return pending
+
+def existing_reviewer_token():
+    # Never print or persist the token; use the reviewer's existing authentication.
+    token=os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if not token:
+        token=subprocess.check_output(["gh","auth","token","--hostname","github.com"],
+                                      stderr=subprocess.DEVNULL,text=True,timeout=15).strip()
+    need(bool(token),"no existing reviewer credential")
+    return token
+
 def main():
     os.umask(0o077)
     step=sys.argv[1]
+    if step=="review-packet-fetch":
+        seed,pin,out=sys.argv[2:]
+        fetch_review_packet(Path(seed),pin,Path(out),request,existing_reviewer_token())
+        print("CLEAN_MEASUREMENT_REVIEW_PACKET_PENDING")
+        return
     if step=="review-packet":
         seed,std,morph,out=map(Path,sys.argv[2:])
         review_packet(native.unique_json(native.read_regular(seed,65536)),std,morph,out)
