@@ -5,13 +5,87 @@ on:
   push:
     branches: ['binreg/selftest-trigger/**']
   workflow_dispatch:
-permissions:
-  contents: write
+  pull_request:
+    paths:
+      - '.github/workflows/binreg-reusable.yml'
+      - '.github/workflows/binreg-selftest.yml'
+      - 'tools/binary_registry/**'
+permissions: {}
 concurrency:
-  group: binreg-selftest
+  group: binreg-selftest-${{ github.event_name == 'pull_request' && github.ref || 'live' }}
   cancel-in-progress: false
 jobs:
+  offline:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/workflows
+            tools/binary_registry
+          path: .binreg-tool
+      - name: Exercise exact reusable workflow self-test and failure exit
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, re, subprocess, tempfile, os
+          wf=pathlib.Path('.binreg-tool/.github/workflows/binreg-reusable.yml').read_text()
+          m=re.search(r'(?m)^      - name: Tool self-test\n        run: (.+)
+    timeout-minutes: 20
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      SELFTEST_BASE: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/binary_registry
+          persist-credentials: false
+      - name: Git identity and job-scoped auth
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global commit.gpgsign false
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+      - run: python3 -m unittest tools/binary_registry/test_twoput.py
+      - run: python3 tools/binary_registry/twoput.py probe --repo "$GITHUB_REPOSITORY" --write-test | tee "$RUNNER_TEMP/probe.json"
+      - run: python3 tools/binary_registry/selftest_live.py "$RUNNER_TEMP/selftest.json"
+      - name: Remove binreg test refs (probe-*, selftest-trigger/*, live-* QA branches) left by environments that cannot delete refs
+        if: always()
+        run: |
+          git ls-remote "https://github.com/$GITHUB_REPOSITORY" 'refs/heads/binreg/probe-*' 'refs/heads/binreg/selftest-trigger/*' 'refs/heads/binreg/live-*' | cut -f2 | while read -r ref; do
+            git push -q "https://github.com/$GITHUB_REPOSITORY" ":$ref" && echo "deleted $ref"
+          done
+      - if: always()
+        run: |
+          { echo '### binreg live selftest'; echo '```json'; cat "$RUNNER_TEMP/probe.json" "$RUNNER_TEMP/selftest.json" 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/selftest.json" 2>/dev/null || true
+,wf)
+          assert m, 'Self-test step missing'
+          command=m.group(1)
+          assert command == 'python3 -m unittest .binreg-tool/tools/binary_registry/test_twoput.py', command
+          subprocess.run(['bash','-e','-c',command],check=True)
+          # Simulate a failed test process with a temporary executable; no repository writes.
+          with tempfile.TemporaryDirectory() as d:
+              fake=pathlib.Path(d)/'python3'
+              fake.write_text('#!/bin/sh\nexit 7\n')
+              fake.chmod(0o755)
+              env=dict(os.environ,PATH=d+os.pathsep+os.environ['PATH'])
+              previous=subprocess.run(['bash','-e','-c',command+' 2>&1 | tail -3'],env=env)
+              corrected=subprocess.run(['bash','-e','-c',command],env=env)
+              assert previous.returncode == 0 and corrected.returncode == 7
+              print('FAILURE_PROPAGATION old=0 corrected=7 PASS')
+          PY
   selftest:
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:

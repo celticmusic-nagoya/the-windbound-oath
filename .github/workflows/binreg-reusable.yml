@@ -44,7 +44,7 @@ jobs:
           sparse-checkout: tools/binary_registry
           persist-credentials: false
       - name: Tool self-test
-        run: python3 -m unittest .binreg-tool/tools/binary_registry/test_twoput.py 2>&1 | tail -3
+        run: python3 -m unittest .binreg-tool/tools/binary_registry/test_twoput.py
       - name: Job-scoped git identity and auth (token is masked, never written to the repo)
         run: |
           git config --global user.name "github-actions[bot]"
