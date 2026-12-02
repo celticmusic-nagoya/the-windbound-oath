@@ -12,6 +12,8 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import stat
+import struct
 import sys
 import time
 import zipfile
@@ -157,6 +159,53 @@ def verify_export(raw, meta):
                 for k,v in meta.items()), "export metadata differs from reviewed private profile")
     return actual
 
+
+
+
+def wait_verified_export(path, meta, *, attempts=30, interval=2, pause=time.sleep):
+    """Observe a new export until complete GLB framing and two identical reads.
+
+    Nonzero size alone is not completion. Never resend Save, overwrite a file,
+    or retry a complete invalid VRM. A growing/truncated file may be observed
+    again within the same bounded wait. Return exact validated bytes.
+    """
+    path = Path(path)
+    require(type(attempts) is int and 2 <= attempts <= 30 and
+            0 < interval <= 2, "bounded observation required")
+    previous = None
+    for i in range(attempts):
+        current = None
+        try:
+            before = path.lstat()
+        except FileNotFoundError:
+            before = None
+        if before is not None:
+            require(stat.S_ISREG(before.st_mode), "unexpected VRM output type")
+            require(before.st_size <= CAP, "VRM output cap")
+            if before.st_size >= 12:
+                try:
+                    raw = native_package.read_regular(path, CAP)
+                    after = path.lstat()
+                except FileNotFoundError:
+                    raw = None
+                if raw is not None:
+                    require(stat.S_ISREG(after.st_mode), "unexpected VRM output type")
+                    def identity(st):
+                        return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+                    if identity(before) == identity(after) and len(raw) == after.st_size:
+                        magic, version, declared = struct.unpack_from("<4sII", raw)
+                        require(magic == b"glTF" and version == 2 and 20 <= declared <= CAP,
+                                "invalid VRM container header")
+                        require(len(raw) <= declared, "VRM exceeds declared length")
+                        if len(raw) == declared:
+                            current = (identity(after), digest(raw))
+                            if current == previous:
+                                actual = verify_export(raw, meta)
+                                return raw, actual
+        previous = current
+        if i + 1 < attempts:
+            pause(interval)
+    raise SystemExit("VRM_OUTPUT_NOT_COMPLETE_AND_STABLE")
 
 
 def blue(image, x, y):
@@ -429,14 +478,11 @@ def main():
     p, t, _ = shot("vrm-native-save", "Save As:", "Where:", meta["name"], "Documents", "Cancel", "Save")
     require("Replace" not in t and not os.path.lexists(staged), "unexpected overwrite dialog or existing file")
     send("click-label", p, "Save", "Save As:")
-    for _ in range(30):
-        if staged.is_file() and not staged.is_symlink() and staged.stat().st_size > 0:
-            break
-        time.sleep(2)
-    require(staged.is_file() and not staged.is_symlink(), "expected new VRM missing")
+    # Wait for complete, stable bytes rather than racing the exporter on the
+    # first nonzero-length file. No duplicate Save or blind retry.
+    data, actual = wait_verified_export(staged, meta)
     source_ok()
-    data = native_package.read_regular(staged, CAP)
-    actual = verify_export(data, meta)
+    print("VRM_COMPLETE_STABLE_READBACK_VERIFIED", flush=True)
     result = dict(status="PRIVATE_MEASUREMENT_EXPORT_REVIEW_REQUIRED", role=role,
         native_sha256=source, pair_receipt_sha256=pair_pin, profile_sha256=profile_pin,
         head_size=pair["head_size"][role], vrm_sha256=digest(data), vrm_structure=actual,

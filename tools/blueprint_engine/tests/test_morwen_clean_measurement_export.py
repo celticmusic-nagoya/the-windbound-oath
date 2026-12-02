@@ -209,3 +209,74 @@ class PairExportPackageTests(unittest.TestCase):
             with self.assertRaises(SystemExit): m.reopened_anchor(text)
     def test_qualified_home_helper(self):
         self.assertIn("boundingBox(for:range)", m.qualified_home_helper())
+
+class ExportCompletionTests(unittest.TestCase):
+    def frame(self, body=b"synthetic-body"):
+        import struct
+        return struct.pack("<4sII",b"glTF",2,12+len(body))+body
+
+    def test_wait_for_partial_file_then_two_identical_complete_reads(self):
+        raw=self.frame()
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"measurement.vrm"
+            steps=[]
+            def pause(_):
+                steps.append(1)
+                if len(steps)==1: p.write_bytes(raw[:8])
+                if len(steps)==2: p.write_bytes(raw[:12])
+                if len(steps)==3: p.write_bytes(raw)
+            with patch.object(m,"verify_export",return_value={"version":"1.0"}) as check:
+                got,meta=m.wait_verified_export(p,{},attempts=6,pause=pause)
+            self.assertEqual(got,raw)
+            self.assertEqual(meta,{"version":"1.0"})
+            self.assertEqual(len(steps),4)
+            check.assert_called_once_with(raw,{})
+
+    def test_same_size_changed_bytes_require_fresh_stability(self):
+        a=self.frame(b"first-version")
+        b=self.frame(b"other-version")
+        self.assertEqual(len(a),len(b))
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"measurement.vrm"
+            p.write_bytes(a)
+            steps=[]
+            def pause(_):
+                steps.append(1)
+                if len(steps)==1:p.write_bytes(b)
+            with patch.object(m,"verify_export",return_value={"version":"1.0"}) as check:
+                got,_=m.wait_verified_export(p,{},attempts=4,pause=pause)
+            self.assertEqual(got,b)
+            self.assertEqual(len(steps),2)
+            check.assert_called_once_with(b,{})
+
+    def test_complete_invalid_vrm_is_not_retried(self):
+        raw=self.frame()
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"measurement.vrm";p.write_bytes(raw)
+            pauses=[]
+            with patch.object(m,"verify_export",side_effect=ValueError("invalid VRM")) as check:
+                with self.assertRaisesRegex(ValueError,"invalid VRM"):
+                    m.wait_verified_export(p,{},attempts=6,pause=lambda _:pauses.append(1))
+            check.assert_called_once()
+            self.assertEqual(len(pauses),1)
+
+    def test_truncated_timeout_does_not_parse(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"measurement.vrm";p.write_bytes(self.frame()[:12])
+            with patch.object(m,"verify_export") as check:
+                with self.assertRaisesRegex(SystemExit,"VRM_OUTPUT_NOT_COMPLETE_AND_STABLE"):
+                    m.wait_verified_export(p,{},attempts=3,pause=lambda _:None)
+            check.assert_not_called()
+
+    def test_wrong_type_and_invalid_header_stop(self):
+        import struct
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"measurement.vrm"
+            real=Path(tmp)/"real.vrm";real.write_bytes(self.frame())
+            p.symlink_to(real)
+            with self.assertRaisesRegex(SystemExit,"unexpected VRM output type"):
+                m.wait_verified_export(p,{},attempts=2,pause=lambda _:None)
+            p.unlink()
+            p.write_bytes(struct.pack("<4sII",b"glTF",2,m.CAP+1))
+            with self.assertRaisesRegex(SystemExit,"invalid VRM container header"):
+                m.wait_verified_export(p,{},attempts=2,pause=lambda _:None)
