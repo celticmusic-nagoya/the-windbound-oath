@@ -285,12 +285,118 @@ x,y,a,b=map(float,(x,y,a,b))
 assert all(math.isfinite(z) for z in (x,y,a,b))
 assert .90<a<1 and 0<b<1 and abs(a-x)*1024<=6 and abs(b-y)*768<=6
 PY
-frontmost
-"$gui" click "$fx" "$fy"
-frontmost
-"$gui" key 0 cmd
-frontmost
-"$gui" text "$target"
+# Reversible, observed input attempts on the detached document only.
+# Keep the working scroll navigation unchanged.
+input_trace() { printf '%s\t%s\n' "$1" "$2" >> evidence/body-input-actions.tsv; }
+same_row() {
+  local observed vx vy
+  read -r observed vx vy <<< "$1"
+  python3 - "$observed" "$2" "$vx" "$vy" "$fx" "$fy" <<'PY'
+import math,sys,re
+value,expected,x,y,fx,fy=sys.argv[1:]
+assert re.fullmatch(r'-?\d+\.\d{3}',value) and (expected=='ANY' or value==expected)
+x,y,fx,fy=map(float,(x,y,fx,fy))
+assert all(map(math.isfinite,(x,y,fx,fy))) and .90<x<1 and 0<y<1
+assert abs(x-fx)*1024<=6 and abs(y-fy)*768<=6
+PY
+}
+input_observe() {
+  local shot="$1"
+  capture "$shot"
+  body_anchor "$shot"
+  stage BODY_HEAD_SIZE_EDIT
+  python3 "$nav" --editor-safe "evidence/$shot.txt"
+}
+# Do not use this function as an if condition: capture failures must stay fatal.
+focus_field() {
+  local prefix="$1" baseline shot method seen result
+  field_focused=0
+  frontmost
+  "$gui" move "$fx" "$fy"
+  sleep 1
+  baseline="$prefix-hover"
+  input_observe "$baseline"
+  seen=$(locate "$baseline")
+  same_row "$seen" "$before"
+  for method in click double-click; do
+    shot="$prefix-focus"
+    if test "$method" = double-click; then shot="$prefix-focus-2"; fi
+    frontmost
+    "$gui" "$method" "$fx" "$fy"
+    sleep 0.5
+    frontmost
+    "$gui" key 0 cmd
+    sleep 0.5
+    input_observe "$shot"
+    result=$("$row" --field-focus "evidence/$baseline.png" "evidence/$shot.png" "$fy")
+    case "$result" in FIELD_LOCAL_CHANGE|FIELD_FOCUS_UNCONFIRMED) ;; *) exit 1;; esac
+    input_trace "$method" "$result"
+    if test "$result" = FIELD_LOCAL_CHANGE; then
+      # Visual evidence is provisional; require the same uniquely located row.
+      if seen=$(locate "$shot") && same_row "$seen" "$before"; then
+        field_focused=1
+        return 0
+      fi
+      # A moved/ambiguous row is not safe to click again using old coordinates.
+      return 0
+    fi
+    seen=$(locate "$shot")
+    same_row "$seen" "$before"
+  done
+}
+focus_field body-edit
+if test "$field_focused" != 1; then
+  input_trace STOP HOLD_FIELD_NOT_FOCUSED
+  exit 1
+fi
+# Send actual virtual keys, never the unqualified multi-character Unicode event.
+keycodes=$(python3 - "$target" <<'PY'
+import re,sys
+s=sys.argv[1]
+assert re.fullmatch(r'-?\d+\.\d{3}',s)
+codes=dict(zip('0123456789.-',(29,18,19,20,21,23,22,26,28,25,47,27)))
+print(' '.join(str(codes[c]) for c in s))
+PY
+)
+for code in $keycodes; do
+  frontmost
+  "$gui" key "$code"
+  sleep 0.15
+done
+input_observe body-edit-typed
+typed=$(locate body-edit-typed)
+same_row "$typed" ANY
+if same_row "$typed" "$target"; then
+  input_trace KEYS TARGET_VISIBLE
+else
+  input_trace KEYS TARGET_MISMATCH
+  # Escape only after a safe observed editor and the same row. Confirm
+  # cancellation restored the original value before a distinct paste attempt.
+  frontmost
+  "$gui" vroid-shortcut cancel
+  sleep 1
+  input_observe body-edit-cancel
+  canceled=$(locate body-edit-cancel)
+  same_row "$canceled" "$before"
+  input_trace CANCEL ORIGINAL_VISIBLE
+  focus_field body-edit-paste
+  if test "$field_focused" != 1; then
+    input_trace STOP HOLD_FIELD_NOT_FOCUSED
+    exit 1
+  fi
+  printf '%s' "$target" | pbcopy
+  frontmost
+  "$gui" key 9 cmd
+  sleep 0.5
+  input_observe body-edit-pasted
+  pasted=$(locate body-edit-pasted)
+  same_row "$pasted" ANY
+  if ! same_row "$pasted" "$target"; then
+    input_trace PASTE TARGET_MISMATCH
+    exit 1
+  fi
+  input_trace PASTE TARGET_VISIBLE
+fi
 frontmost
 "$gui" key 36
 sleep 2

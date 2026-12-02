@@ -25,6 +25,11 @@ def png(path,step):
     raw=(b'\0'+bytes([step%256])*1024)*768
     path.write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',1024,768,8,0,0,0,0))+
                      chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b''))
+def set_state(name,value):
+    (root/name).write_text(value)
+def state(name,default=''):
+    p=root/name
+    return p.read_text() if p.exists() else default
 def count_scrolls():
     p=root/'scrolls'
     return int(p.read_text()) if p.exists() else 0
@@ -67,8 +72,22 @@ elif n=='swift':
     elif a[0].endswith('vroid-click.swift'):
         with zipfile.ZipFile(Path.home()/'Documents/model.vroid','w') as z: z.writestr('v1model/data.bin',b'edited synthetic')
     elif not a[0].endswith('vroid-clean-home-click.swift'): fail()
+elif n=='pbcopy':
+    set_state('clipboard',sys.stdin.read())
 elif n=='two-gui':
-    if a[0]=='scroll' and a[3] in ('-2','2','-4','4'):
+    if a[0] in ('click','double-click') and a[1:3]==['.95','.50']:
+        set_state('field_focus','yes' if mode!='field_no_focus' and (mode!='field_double_click' or a[0]=='double-click') else 'no')
+    elif a[0]=='key' and state('field_focus')=='yes':
+        if a[1:]==['0','cmd']: set_state('typed','')
+        elif a[1:]==['9','cmd']: set_state('typed',state('clipboard') if mode!='paste_mismatch' else '0.000')
+        elif a[1:]==['36']: set_state('field_focus','no')
+        elif len(a)==2:
+            chars=dict(zip(('29','18','19','20','21','23','22','26','28','25','47','27'),'0123456789.-'))
+            if a[1] in chars and mode not in ('paste_recover','paste_mismatch'):
+                set_state('typed',state('typed')+chars[a[1]])
+    elif a[:2]==['vroid-shortcut','cancel']:
+        set_state('field_focus','no');set_state('typed','')
+    elif a[0]=='scroll' and a[3] in ('-2','2','-4','4'):
         p=root/'scrolls'; v=int(p.read_text())+1 if p.exists() else 1; p.write_text(str(v))
         if v==2 and mode in ('focus_recover','focus_fail'): (root/'focus_lost').touch()
         if mode=='adaptive_scroll' and v==1: sys.exit(2)
@@ -86,6 +105,9 @@ elif n=='screencapture':
     if mode=='shot_fail': fail()
     Path(a[1]).write_text('alternate synthetic screenshot')
 elif n=='clean-body-row':
+    if a[0]=='--field-focus':
+        print('FIELD_LOCAL_CHANGE' if state('field_focus')=='yes' else 'FIELD_FOCUS_UNCONFIRMED')
+        sys.exit(0)
     if a[0]=='--panel-anchors':
         if mode=='motion_invalid': fail()
         path=Path(a[1])
@@ -124,6 +146,8 @@ elif n=='clean-body-row':
         print('0.010 .95 .50');sys.exit(0)
     if shot=='body-pre-edit' and mode=='stale_coordinates':
         print('0.000 .97 .50');sys.exit(0)
+    if shot in ('body-edit-typed','body-edit-pasted'):
+        print((state('typed') or '0.000')+' .95 .50');sys.exit(0)
     if shot=='body-head-after':
         if mode=='readback_missing': print('ROW_VALUE_ABSENT',file=sys.stderr);fail()
         print(('0.020' if mode=='wrong_value' else '0.050')+' .95 .50')
@@ -145,7 +169,7 @@ class BodyShellTests(unittest.TestCase):
             (ev/'model.vroid').write_bytes(original)
             (ev/'clean-start-status.txt').write_text('FRESH_STANDARD_NATIVE_SAVED_REOPENED_REVIEW_REQUIRED\n')
             bin=base/'bin'; bin.mkdir()
-            for name in ('two-gui','clean-body-row','sleep','swift','osascript','screencapture'):
+            for name in ('two-gui','clean-body-row','sleep','swift','osascript','screencapture','pbcopy'):
                 p=(runner if name in ('two-gui','clean-body-row') else bin)/name
                 p.write_text(MOCK);p.chmod(0o755)
             env=dict(os.environ,HOME=str(home),RUNNER_TEMP=str(runner),RUNNER_OS='macOS',
@@ -155,13 +179,17 @@ class BodyShellTests(unittest.TestCase):
             calls=[json.loads(x) for x in (runner/'commands.jsonl').read_text().splitlines()]
             stage=(ev/'body-stage.txt').read_text().strip()
             self.assertEqual((ev/'model.vroid').read_bytes(),original)
-            edits=[a for a in calls if a[:2]==['two-gui','text']]
+            self.assertFalse(any(a[:2]==['two-gui','text'] for a in calls))
+            edits=[a for a in calls if a[:2]==['two-gui','key'] and
+                   (a[2:] in (['9','cmd'],['29'],['47'],['23'],['27']))]
+            expected_keys=[['two-gui','key',k] for k in ('29','47','29','23','29')]
             saves=[a for a in calls if a[0]=='swift' and a[1].endswith('vroid-click.swift')]
             self.assertFalse(any(a[:2]==['two-gui','slider'] for a in calls))
             if expected is None:
                 self.assertEqual(result.returncode,0,(mode,stage,result.stderr))
                 self.assertEqual(stage,'BODY_FIRST_MORPH_SAVED_REOPENED')
-                self.assertEqual(edits,[['two-gui','text','0.050']])
+                self.assertEqual(edits,expected_keys+([['two-gui','key','9','cmd']] if mode=='paste_recover' else []))
+                self.assertTrue((ev/'body-edit-typed.png').is_file())
                 self.assertEqual(len(saves),1)
                 self.assertFalse(any(a[:3] in (['two-gui','vroid-shortcut','turn-left'],['two-gui','vroid-shortcut','turn-right']) for a in calls))
                 self.assertEqual(doc.read_bytes(),(ev/'body-candidate.vroid').read_bytes())
@@ -235,7 +263,14 @@ class BodyShellTests(unittest.TestCase):
                 self.assertEqual(trace[:2],[f'body-before-{i}\t{expected_motion}' for i in (1,2)])
                 self.assertEqual(scrolls,['-2','-2','-2'] if mode=='motion_progress' else ['-2','-4','-4'])
                 if mode=='motion_progress':
-                    self.assertFalse(any(a[:2]==['two-gui','move'] for a in calls))
+                    # Navigation should not need an alternate hover when anchors
+                    # are moving coherently. The later field-focus probe must move
+                    # onto the value field, so scope the old assertion to search.
+                    boundary=next(i for i,a in enumerate(calls) if
+                                  a[:2]==['two-gui','screenshot'] and Path(a[2]).stem=='body-pre-edit')
+                    self.assertFalse(any(a[:2]==['two-gui','move'] for a in calls[:boundary]))
+                    self.assertEqual([a for a in calls[boundary:] if a[:2]==['two-gui','move']],
+                                     [['two-gui','move','.95','.50']])
                 else:
                     self.assertTrue(any(a[:4]==['two-gui','scroll','0.80','0.74'] for a in calls))
             if mode=='panel_recover':
@@ -250,6 +285,18 @@ class BodyShellTests(unittest.TestCase):
                 self.assertFalse(any(a[:2]==['two-gui','key'] for a in calls))
                 self.assertFalse(any(a[:2]==['clean-body-row','evidence/body-pre-edit.png'] for a in calls))
                 self.assertTrue((ev/'body-pre-edit.png').is_file())
+            if mode in ('field_double_click','field_no_focus'):
+                self.assertEqual(sum(a[:2]==['two-gui','double-click'] for a in calls),1)
+                self.assertTrue((ev/'body-edit-focus-2.png').is_file())
+            if mode=='field_no_focus':
+                self.assertEqual(edits,[])
+                self.assertFalse(any(a[:3]==['two-gui','key','36'] for a in calls))
+            if mode in ('paste_recover','paste_mismatch'):
+                self.assertEqual(sum(a[:3]==['two-gui','vroid-shortcut','cancel'] for a in calls),1)
+                self.assertEqual(sum(a[0]=='pbcopy' for a in calls),1)
+                self.assertTrue((ev/'body-edit-pasted.png').is_file())
+                if mode=='paste_mismatch':
+                    self.assertFalse(any(a[:3]==['two-gui','key','36'] for a in calls))
             if mode=='unexpected_locator':
                 self.assertEqual((ev/'body-row-reason.txt').read_text().strip(),'ROW_UNEXPECTED_EXIT')
                 self.assertEqual((ev/'body-locator-attempts.tsv').read_text(),'body-before-0\t7\tROW_UNEXPECTED_EXIT\n')
@@ -284,6 +331,10 @@ class BodyShellTests(unittest.TestCase):
     def test_camera_feedback(self): self.execute('camera_changed')
     def test_camera_no_change_stops(self): self.execute('camera_no_change')
     def test_complete_once(self): self.execute('ok')
+    def test_double_click_focus_recovery(self): self.execute('field_double_click')
+    def test_unconfirmed_focus_no_numeric_keys(self): self.execute('field_no_focus','BODY_HEAD_SIZE_EDIT')
+    def test_key_mismatch_paste_recovers(self): self.execute('paste_recover')
+    def test_paste_mismatch_no_commit(self): self.execute('paste_mismatch','BODY_HEAD_SIZE_EDIT')
     def test_focus_recovered(self): self.execute('focus_recover')
     def test_focus_still_lost(self): self.execute('focus_fail','CAPTURE_FOCUS_body-before-2')
     def test_alternate_screenshot(self): self.execute('shot_recover')

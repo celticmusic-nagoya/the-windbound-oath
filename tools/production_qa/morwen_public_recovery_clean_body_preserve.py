@@ -297,7 +297,7 @@ def pack_camera_observation(root,document,e):
 
 # Failure evidence is not a native checkpoint and never authorizes reuse of an
 # ambiguous in-memory edit. Only already-observed, exact-hash captures qualify.
-BODY_SHOT=r'body-(?:before(?:-[1-8])?|pre-edit|head-after|save-menu|saved|reopen-menu|home|open|open-selected|reopened|reopened-panel(?:-[1-8])?)'
+BODY_SHOT=r'body-(?:before(?:-[1-8])?|pre-edit|edit-(?:hover|focus(?:-2)?|typed|cancel|paste-(?:hover|focus(?:-2)?)|pasted)|head-after|save-menu|saved|reopen-menu|home|open|open-selected|reopened|reopened-panel(?:-[1-8])?)'
 CAMERA_SHOT=r'camera-(?:before-front|view-(?:[0-9]|[12][0-9]|3[0-2]))'
 CAPTURE_STAGE=r'CAPTURE_(?:FOCUS|SHOT|FALLBACK|POST_FOCUS|OCR|CHECK)_'
 BODY_STOPS={'BODY_PANEL_FOCUS','BODY_HEAD_SIZE_LOCATE','BODY_HEAD_SIZE_EDIT','BODY_HEAD_SIZE_READBACK',
@@ -356,6 +356,12 @@ def pack_failure_diagnostic(root,document,e,kind):
     # Retain the first and last five completed captures, within the existing cap.
     # Never consume a capture without its post-focus/OCR journal entry.
     chosen=records if len(records)<=6 else records[:1]+records[-5:]
+    if kind=='body':
+        # Always retain the actual input sequence and its pre-edit baseline.
+        # Bounded by the nine explicit edit shot names plus the existing six.
+        selected={d['shot'] for d in chosen}
+        chosen=[d for d in records if d['shot'] in selected or
+                d['shot']=='body-pre-edit' or d['shot'].startswith('body-edit-')]
     out={}
     for d in chosen:
         n=d['shot']
@@ -370,13 +376,13 @@ def pack_failure_diagnostic(root,document,e,kind):
         if f.exists() or f.is_symlink():
             raw=native.read_regular(f,16384)
             lines=raw.decode().splitlines()
-            need(1<=len(lines)<=20)
+            need(1<=len(lines)<=32)
             reasons={'ROW_LABEL_ABSENT','ROW_LABEL_AMBIGUOUS','ROW_VALUE_ABSENT','ROW_VALUE_AMBIGUOUS',
                      'ROW_VALUE_OUTSIDE_PROBE_RANGE','ROW_ARGS','ROW_AGREEMENT_FAILED','ROW_IMAGE_INVALID',
                      'ROW_VISION_ERROR','ROW_UNEXPECTED_EXIT'}
             for line in lines:
                 fields=line.split('\t')
-                need(len(fields)==3 and re.fullmatch(r'body-(?:before-[0-8]|pre-edit|head-after|reopened-panel(?:-[1-8])?)',fields[0])
+                need(len(fields)==3 and re.fullmatch(r'body-(?:before-[0-8]|pre-edit|edit-(?:hover|focus(?:-2)?|typed|cancel|paste-(?:hover|focus(?:-2)?)|pasted)|head-after|reopened-panel(?:-[1-8])?)',fields[0])
                      and re.fullmatch(r'(?:0|[1-9][0-9]{0,2})',fields[1]) and int(fields[1])<=255
                      and ((fields[1]=='0' and fields[2]=='ROW_OK') or (fields[1]!='0' and fields[2] in reasons)))
             out[f.name]=raw
@@ -399,6 +405,16 @@ def pack_failure_diagnostic(root,document,e,kind):
                 fields=line.split('\t')
                 need(len(fields)==3 and re.fullmatch(r'body-(?:before|reopened-panel)(?:-[1-8])?',fields[0])
                      and fields[1] in actions and re.fullmatch(r'(?:0|[1-9][0-9]{0,2})',fields[2]) and int(fields[2])<=255)
+            out[f.name]=raw
+        f=ev/'body-input-actions.tsv'
+        if f.exists() or f.is_symlink():
+            raw=native.read_regular(f,2048)
+            lines=raw.decode().splitlines()
+            allowed={'click\tFIELD_LOCAL_CHANGE','click\tFIELD_FOCUS_UNCONFIRMED',
+                     'double-click\tFIELD_LOCAL_CHANGE','double-click\tFIELD_FOCUS_UNCONFIRMED',
+                     'KEYS\tTARGET_VISIBLE','KEYS\tTARGET_MISMATCH','CANCEL\tORIGINAL_VISIBLE',
+                     'PASTE\tTARGET_VISIBLE','PASTE\tTARGET_MISMATCH','STOP\tHOLD_FIELD_NOT_FOCUSED'}
+            need(1<=len(lines)<=10 and all(line in allowed for line in lines))
             out[f.name]=raw
         f=ev/'body-panel-motion.tsv'
         if f.exists() or f.is_symlink():

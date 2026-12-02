@@ -415,6 +415,21 @@ class FailureDiagnosticTests(unittest.TestCase):
         (self.ev/'body-nav-actions.tsv').write_text('body-before\tADAPT_BODY_MOUSE\t256\n')
         with self.assertRaises(ValueError): self.package('BODY_HEAD_SIZE_LOCATE')
 
+    def test_input_focus_frames_and_trace_retained(self):
+        for shot in ('body-before-1','body-before-2','body-edit-hover','body-edit-focus',
+                     'body-edit-focus-2','body-edit-typed','body-edit-cancel','body-edit-paste-hover',
+                     'body-edit-paste-focus','body-edit-pasted','body-head-after'):
+            self.capture(shot)
+        (self.ev/'body-input-actions.tsv').write_text('click\tFIELD_LOCAL_CHANGE\nKEYS\tTARGET_MISMATCH\nCANCEL\tORIGINAL_VISIBLE\nPASTE\tTARGET_VISIBLE\n')
+        (self.ev/'body-locator-attempts.tsv').write_text('body-edit-typed\t0\tROW_OK\n')
+        d,n=self.package('BODY_HEAD_SIZE_READBACK')
+        for shot in ('body-pre-edit','body-edit-focus','body-edit-typed','body-edit-pasted','body-head-after'):
+            self.assertIn(shot+'.png',n)
+        self.assertIn('body-input-actions.tsv',n)
+    def test_unapproved_input_trace_rejected(self):
+        (self.ev/'body-input-actions.tsv').write_text('KEYS\tRAW_SCREEN_TEXT\n')
+        with self.assertRaises(ValueError): self.package('BODY_HEAD_SIZE_EDIT')
+
     def test_raw_locator_error_rejected(self):
         (self.ev/'body-locator-attempts.tsv').write_text('body-before-0\t134\tUNSANITIZED\n')
         with self.assertRaises(ValueError): self.package('BODY_HEAD_SIZE_LOCATE')
