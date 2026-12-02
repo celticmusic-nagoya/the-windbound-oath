@@ -1,0 +1,19 @@
+name: binreg
+on:
+  push:
+    branches-ignore: [main, master, gh-pages, studio-published]
+    paths: ['.binreg/**']
+  pull_request:
+    paths: ['.binreg/**', '**/*.png', '**/*.webp', '**/*.jpg', '**/*.glb', '**/*.vrm', '**/*.zip', '**/*.ogg', '**/*.wav', '**/*.mp3', '**/*.mp4', '**/*.blend', '**/*.vroid']
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: binreg-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  binreg:
+    uses: ./.github/workflows/binreg-reusable.yml
+    with:
+      tool_repository: ${{ github.repository }}
+      tool_ref: ${{ github.event.pull_request.head.sha || github.sha }}

@@ -1,0 +1,78 @@
+name: binreg reusable
+# Shared binary-registration server side for all celticmusic-nagoya production repositories.
+# push of .binreg/inbox/<id>/request.json on binreg/inbox/<id>: assemble chunks -> SHA-256 verify -> policy gate ->
+#   commit to the requested work branch -> QA -> PR -> optional auto-merge -> delete inbox branch.
+# push of a .binreg/receipts/*.json on a work branch: QA -> PR (+report comment) -> optional auto-merge.
+# pull_request: read-only binreg QA check.
+on:
+  workflow_call:
+    inputs:
+      tool_repository:
+        type: string
+        default: celticmusic-nagoya/the-windbound-oath
+      tool_ref:
+        type: string
+        default: main
+permissions: {}
+jobs:
+  binreg-qa:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && !github.event.deleted && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      REPO: ${{ github.repository }}
+      VIS: ${{ github.event.repository.visibility }}
+      BASE: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: .binreg
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.tool_repository }}
+          ref: ${{ inputs.tool_ref }}
+          path: .binreg-tool
+          sparse-checkout: tools/binary_registry
+          persist-credentials: false
+      - name: Tool self-test
+        run: python3 -m unittest .binreg-tool/tools/binary_registry/test_twoput.py 2>&1 | tail -3
+      - name: Job-scoped git identity and auth (token is masked, never written to the repo)
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global commit.gpgsign false
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+      - name: Pull request QA (read-only)
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch -q --filter=blob:none origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+          python3 .binreg-tool/tools/binary_registry/twoput.py qa --base "origin/$BASE" --visibility "$VIS" --json-out "$RUNNER_TEMP/qa.json"
+      - name: Inbox intake (chunked AI handoff)
+        if: github.event_name == 'push' && startsWith(github.ref_name, 'binreg/inbox/')
+        run: |
+          set -euo pipefail
+          id="${BRANCH#binreg/inbox/}"
+          if [ ! -f ".binreg/inbox/$id/request.json" ]; then echo "parts only; waiting for request.json"; exit 0; fi
+          T=.binreg-tool/tools/binary_registry/twoput.py
+          python3 "$T" intake --inbox-dir ".binreg/inbox/$id" --repo "$REPO" --visibility "$VIS" --emit-request "$RUNNER_TEMP/req.json"
+          python3 "$T" push "$RUNNER_TEMP/req.json" --transport git --no-pr | tee "$RUNNER_TEMP/push.json"
+          target=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["branch"])' "$RUNNER_TEMP/req.json")
+          git fetch -q --filter=blob:none origin "+refs/heads/$BASE:refs/remotes/origin/$BASE" "+refs/heads/$target:refs/remotes/origin/$target"
+          git checkout -q "origin/$target"
+          python3 "$T" serve --repo "$REPO" --branch "$target" --base "$BASE" --visibility "$VIS" --head "$(git rev-parse HEAD)"
+          git push -q origin ":refs/heads/$BRANCH"
+          echo "inbox $id consumed and deleted"
+      - name: Receipt branch QA, PR and optional auto-merge
+        if: github.event_name == 'push' && !startsWith(github.ref_name, 'binreg/inbox/')
+        run: |
+          git fetch -q --filter=blob:none origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+          python3 .binreg-tool/tools/binary_registry/twoput.py serve --repo "$REPO" --branch "$BRANCH" --base "$BASE" --visibility "$VIS" --head "$GITHUB_SHA"
