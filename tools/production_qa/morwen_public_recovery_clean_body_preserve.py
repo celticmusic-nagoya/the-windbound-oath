@@ -13,7 +13,7 @@ from release_transport import request, TransportError
 REPO='celticmusic-nagoya/the-windbound-oath'
 DEST=REPO+'-handoff'
 BASE='https://api.github.com/repos/'+DEST
-ACTIVATION='[MORWEN-CLEAN-LOCATE-C28]'
+ACTIVATION='[MORWEN-CLEAN-DIAGNOSTIC-C33]'
 def need(ok):
     if not ok: raise ValueError('blocked')
 
@@ -87,12 +87,13 @@ def publish_clean_body(raw, token, run_id, revision, request_id, api, *, stage='
     need(bool(token) and all(re.fullmatch(r'[1-9][0-9]{0,19}', v) for v in (run_id, request_id))
          and re.fullmatch(r'[0-9a-f]{40}', revision) and 0<len(raw)<=native.CAP)
     digest=native.sha(raw)
-    need(stage in ('standard','morph','locator-diagnostic','camera-observation'))
+    need(stage in ('standard','morph','locator-diagnostic','camera-observation','failure-diagnostic'))
     prefix,name={
         'standard':('morwen-clean-standard-native-run-', 'Morwen-clean-standard-native.zip'),
         'morph':('morwen-clean-body-native-run-', 'Morwen-clean-body-native.zip'),
         'locator-diagnostic':('morwen-clean-locator-diagnostic-run-', 'Morwen-clean-locator-diagnostic.zip'),
         'camera-observation':('morwen-clean-camera-observation-run-', 'Morwen-clean-camera-observation.zip'),
+        'failure-diagnostic':('morwen-clean-failure-diagnostic-run-', 'Morwen-clean-failure-diagnostic.zip'),
     }[stage]
     tag=prefix+run_id
     def private():
@@ -294,12 +295,144 @@ def pack_camera_observation(root,document,e):
              and all(z.read(n)==v for n,v in out.items()))
     return raw
 
+# Failure evidence is not a native checkpoint and never authorizes reuse of an
+# ambiguous in-memory edit. Only already-observed, exact-hash captures qualify.
+BODY_SHOT=r'body-(?:before(?:-[1-8])?|pre-edit|head-after|save-menu|saved|reopen-menu|home|open|open-selected|reopened|reopened-panel(?:-[1-8])?)'
+CAMERA_SHOT=r'camera-(?:before-front|view-(?:[0-9]|[12][0-9]|3[0-2]))'
+CAPTURE_STAGE=r'CAPTURE_(?:FOCUS|SHOT|FALLBACK|POST_FOCUS|OCR|CHECK)_'
+BODY_STOPS={'BODY_PANEL_FOCUS','BODY_HEAD_SIZE_LOCATE','BODY_HEAD_SIZE_EDIT','BODY_HEAD_SIZE_READBACK',
+            'BODY_SAVE','BODY_REOPEN','BODY_REOPEN_VALUE'}
+CAMERA_STOPS={'CAMERA_START','CAMERA_MOVE','CAMERA_COMPARE','HOLD_NO_CHANGE',
+              'RETURN_SIMILAR_UNVERIFIED','HOLD_OBSERVATION_BUDGET'}
+
+def pack_failure_diagnostic(root,document,e,kind):
+    ev=root/'evidence'
+    need(root.is_dir() and not root.is_symlink() and root.stat().st_mode&0o077==0
+         and ev.is_dir() and not ev.is_symlink() and kind in ('body','camera'))
+    stage=native.read_regular(ev/(kind+'-stage.txt'),128).decode().strip()
+    pat=BODY_SHOT if kind=='body' else CAMERA_SHOT
+    need(stage in (BODY_STOPS if kind=='body' else CAMERA_STOPS)
+         or re.fullmatch(CAPTURE_STAGE+pat,stage))
+    # Standard remains the immutable restored input. Camera additionally requires
+    # a verified, privately preserved edited checkpoint and unchanged disk copy.
+    original=native.read_regular(ev/'model.vroid',native.MODEL_CAP)
+    need(original==native.read_regular(ev/'standard-before-body.vroid',native.MODEL_CAP))
+    marker=native.unique_json(native.read_regular(root/'standard-private-receipt.json',16384))
+    need(marker.get('scope')=='PRIVATE_CANDIDATE_READBACK_VERIFIED'
+         and marker.get('stage')=='standard' and marker.get('run_id')==e['GITHUB_RUN_ID']
+         and marker.get('revision')==e['CANDIDATE_REVISION']
+         and marker.get('native_sha256')==native.sha(original)
+         and marker.get('source_run')==SOURCE_RUN and marker.get('source_revision')==SOURCE_REVISION
+         and marker.get('source_zip_sha256')==SOURCE_SHA)
+    data=original
+    morph_ref=None
+    if kind=='camera':
+        need(native.read_regular(ev/'body-stage.txt',128).decode().strip()=='BODY_FIRST_MORPH_SAVED_REOPENED')
+        data=native.read_regular(ev/'body-candidate.vroid',native.MODEL_CAP)
+        m=native.unique_json(native.read_regular(root/'morph-private-receipt.json',16384))
+        need(m.get('scope')=='PRIVATE_CANDIDATE_READBACK_VERIFIED' and m.get('stage')=='morph'
+             and m.get('run_id')==e['GITHUB_RUN_ID'] and m.get('revision')==e['CANDIDATE_REVISION']
+             and m.get('native_sha256')==native.sha(data)
+             and type(m.get('release_id')) is int and m['release_id']>0
+             and type(m.get('asset_id')) is int and m['asset_id']>0)
+        morph_ref=dict(release_id=m['release_id'],asset_id=m['asset_id'])
+    # Ambiguous local saved bytes are explicitly quarantined; never package them.
+    current=native.read_regular(document,native.MODEL_CAP)
+    if kind=='camera': need(current==data)
+    journal=ev/'verified-captures.jsonl'
+    records=[]
+    if journal.exists() or journal.is_symlink():
+        lines=native.read_regular(journal,65536).decode().splitlines()
+        need(len(lines)<=100)
+        seen=set()
+        for line in lines:
+            d=native.unique_json(line)
+            need(set(d)=={'shot','png','ocr'} and isinstance(d['shot'],str)
+                 and re.fullmatch('(?:'+BODY_SHOT+'|'+CAMERA_SHOT+')',d['shot'])
+                 and d['shot'] not in seen
+                 and all(isinstance(d[k],str) and re.fullmatch('[0-9a-f]{64}',d[k]) for k in ('png','ocr')))
+            seen.add(d['shot'])
+            if re.fullmatch(pat,d['shot']): records.append(d)
+    # Retain the first and last five completed captures, within the existing cap.
+    # Never consume a capture without its post-focus/OCR journal entry.
+    chosen=records if len(records)<=6 else records[:1]+records[-5:]
+    out={}
+    for d in chosen:
+        n=d['shot']
+        png=native.read_regular(ev/(n+'.png'),native.PNG_CAP); native.png_evidence(png)
+        txt=native.read_regular(ev/(n+'.txt'),65536);txt.decode('utf-8')
+        need(native.sha(png)==d['png'] and native.sha(txt)==d['ocr'])
+        out[n+'.png']=png;out[n+'.txt']=txt
+    # Preserve bounded process exit codes and navigation decisions as well as pixels.
+    # These are diagnostics, never proof of a successful edit or pose.
+    if kind=='body':
+        f=ev/'body-locator-attempts.tsv'
+        if f.exists() or f.is_symlink():
+            raw=native.read_regular(f,16384)
+            lines=raw.decode().splitlines()
+            need(1<=len(lines)<=20)
+            reasons={'ROW_LABEL_ABSENT','ROW_LABEL_AMBIGUOUS','ROW_VALUE_ABSENT','ROW_VALUE_AMBIGUOUS',
+                     'ROW_VALUE_OUTSIDE_PROBE_RANGE','ROW_ARGS','ROW_AGREEMENT_FAILED','ROW_IMAGE_INVALID',
+                     'ROW_VISION_ERROR','ROW_UNEXPECTED_EXIT'}
+            for line in lines:
+                fields=line.split('\t')
+                need(len(fields)==3 and re.fullmatch(r'body-(?:before-[0-8]|pre-edit|head-after|reopened-panel(?:-[1-8])?)',fields[0])
+                     and re.fullmatch(r'(?:0|[1-9][0-9]{0,2})',fields[1]) and int(fields[1])<=255
+                     and ((fields[1]=='0' and fields[2]=='ROW_OK') or (fields[1]!='0' and fields[2] in reasons)))
+            out[f.name]=raw
+        f=ev/'body-nav-reason.txt'
+        if f.exists() or f.is_symlink():
+            raw=native.read_regular(f,128)
+            need(raw.decode().strip() in ('SCROLL_DOWN_2','SCROLL_UP_2','SCROLL_DOWN_4','SCROLL_UP_4',
+                 'HOLD_NO_BODY_ANCHORS','HOLD_VISIBLE_TARGET','HOLD_TARGET_BETWEEN_ANCHORS','HOLD_SCROLL_NO_PROGRESS'))
+            out[f.name]=raw
+    else:
+        f=ev/'camera-observations.tsv'
+        if f.exists() or f.is_symlink():
+            raw=native.read_regular(f,16384)
+            lines=raw.decode().splitlines()
+            need(1<=len(lines)<=33 and lines[0]=='0\tINITIAL_UNVERIFIED\t0\t0')
+            for i,line in enumerate(lines[1:],1):
+                fields=line.split('\t')
+                need(len(fields)==4 and fields[0]==str(i) and fields[1] in ('HOLD_NO_CHANGE',
+                     'RETURN_SIMILAR_UNVERIFIED','CHANGED_DEPARTED','CHANGED')
+                     and all(math.isfinite(float(v)) and 0<=float(v)<=1 for v in fields[2:]))
+            out[f.name]=raw
+    receipt=dict(status='FAILURE_DIAGNOSTIC_ONLY_NOT_ADOPTED',kind=kind,stage=stage,
+        run_id=e['GITHUB_RUN_ID'],revision=e['CANDIDATE_REVISION'],source_run=SOURCE_RUN,
+        source_revision=SOURCE_REVISION,source_zip_sha256=SOURCE_SHA,
+        verified_checkpoint_sha256=native.sha(data),local_disk_matches_checkpoint=(current==data),
+        in_memory_edit_state='UNVERIFIED_DO_NOT_REUSE',morph_reference=morph_ref,
+        orientation='UNCLASSIFIED',available_verified_captures=len(records),
+        retained_verified_captures=[d['shot'] for d in chosen],formal_adoption=False)
+    out['receipt.json']=json.dumps(receipt,sort_keys=True).encode()
+    out['SHA256SUMS.json']=json.dumps({n:native.sha(v) for n,v in out.items()},sort_keys=True).encode()
+    need(sum(map(len,out.values()))<=native.CAP-65536)
+    buf=io.BytesIO()
+    with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_STORED) as z:
+        for n in sorted(out):
+            i=zipfile.ZipInfo(n);i.external_attr=0o100600<<16;z.writestr(i,out[n])
+    raw=buf.getvalue()
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        need(len(raw)<=native.CAP and z.testzip() is None and set(z.namelist())==set(out)
+             and all(z.read(n)==v for n,v in out.items()))
+    return raw
+
 def main():
     e=gate()
     if sys.argv[1:] == ['preflight']:
         print('CLEAN_BODY_PRIVATE_DESTINATION_AUTHORIZED');return
     root=Path(e['RUNNER_TEMP'])/'morwen-clean-qualification'
     need(root.is_dir() and not root.is_symlink() and root.stat().st_mode&0o077==0)
+    if sys.argv[1:] in (['preserve-body-failure'],['preserve-camera-failure']):
+        kind='body' if sys.argv[1]=='preserve-body-failure' else 'camera'
+        raw=pack_failure_diagnostic(root,Path.home()/'Documents/model.vroid',e,kind)
+        need(raw==pack_failure_diagnostic(root,Path.home()/'Documents/model.vroid',e,kind))
+        result=publish_clean_body(raw,e['DEST_TOKEN'],e['GITHUB_RUN_ID'],e['CANDIDATE_REVISION'],
+                                  '7307351529',request,stage='failure-diagnostic')
+        need(result['scope']=='PRIVATE_CANDIDATE_READBACK_VERIFIED')
+        print('CLEAN_FAILURE_DIAGNOSTIC_PRIVATE_READBACK_VERIFIED')
+        return
     if sys.argv[1:]==['preserve-camera-observation']:
         raw=pack_camera_observation(root,Path.home()/'Documents/model.vroid',e)
         need(raw==pack_camera_observation(root,Path.home()/'Documents/model.vroid',e))

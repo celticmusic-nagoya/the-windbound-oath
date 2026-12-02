@@ -102,6 +102,39 @@ jobs:
           else
             echo ROW_SELECTOR_LINUX_NOT_RUN
           fi
+  vision-fixture:
+    # Public standard runner, synthetic inputs only. No protected environment,
+    # application launch, native restoration, token, artifact or private transfer.
+    if: >-
+      github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
+      github.event.repository.private == false &&
+      (github.event_name == 'pull_request' || github.event_name == 'push')
+    runs-on: macos-15
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Exercise actual Vision and CoreGraphics with synthetic fixture only
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = macOS
+          test "$(uname -m)" = arm64
+          test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = 031af8dd76109cca87b2b6af48cf6722b9e2081d
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_vision_fixture.swift)" = 48e205d05ff177cf8d1231f8fa3017bd06beb94d
+          test "$(git hash-object tools/production_qa/test_morwen_public_recovery_clean_vision.py)" = 4101b8ed22ea509b0de16e494d0679212beb7a40
+          dir="$(mktemp -d "$RUNNER_TEMP/clean-vision-fixture.XXXXXX")"
+          swiftc tools/production_qa/morwen_public_recovery_clean_body_row.swift -o "$dir/row"
+          "$dir/row" --selftest
+          swiftc tools/production_qa/morwen_public_recovery_clean_vision_fixture.swift -o "$dir/fixture"
+          "$dir/fixture" "$dir"
+          python3 tools/production_qa/test_morwen_public_recovery_clean_vision.py "$dir/row" "$dir"
   clean-body-authoring:
     # Existing protected main-push route. Never expose environment secrets to PR code.
     # The reviewed merge message deliberately selects this one detached production batch.
@@ -113,8 +146,8 @@ jobs:
       github.actor_id == '315379131' &&
       github.run_attempt == 1 &&
       vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true' &&
-      startsWith(github.event.head_commit.message, '[MORWEN-CLEAN-LOCATE-C28]')
-    needs: test
+      startsWith(github.event.head_commit.message, '[MORWEN-CLEAN-DIAGNOSTIC-C33]')
+    needs: [test, vision-fixture]
     runs-on: macos-15
     timeout-minutes: 45
     environment: two-private-preservation
@@ -146,10 +179,10 @@ jobs:
           test "$(git hash-object tools/production_qa/morwen_public_recovery_startup.sh)" = abdb65aeebc9ade3bbebaba7dabb5599d7d1d55c
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_start.sh)" = e3d90daf991b31f34060f3478888a5b04762379e
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_package.py)" = eb9a063442717d52b73139442e96d79f7da2752e
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body.sh)" = 7d2ee299e601f7346eebef58e960cba172cd807e
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body.sh)" = 36dee41e787283247ae00143b499d96db5a52859
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_nav.py)" = c54bc31884ef465974bbde4164b36ab2bf51f4ac
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = 031af8dd76109cca87b2b6af48cf6722b9e2081d
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_preserve.py)" = caa0ebd2a0b2020bd757f0d22147f590168fee4c
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_preserve.py)" = 233f4f136bad71bc62826a06f97c13f465eb8901
           bash -n tools/production_qa/morwen_public_recovery_clean_start.sh
           bash -n tools/production_qa/morwen_public_recovery_clean_body.sh
           swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"
@@ -233,7 +266,7 @@ jobs:
             if test -f evidence/body-stage.txt; then
               stage="$(cat evidence/body-stage.txt)"
               case "$stage" in
-                BODY_HEAD_SIZE_LOCATE|BODY_HEAD_SIZE_EDIT|BODY_HEAD_SIZE_READBACK|BODY_SAVE|BODY_REOPEN|BODY_REOPEN_VALUE|CAPTURE_FOCUS_body-*|CAPTURE_SHOT_body-*|CAPTURE_FALLBACK_body-*|CAPTURE_POST_FOCUS_body-*|CAPTURE_OCR_body-*|CAPTURE_CHECK_body-*)
+                BODY_PANEL_FOCUS|BODY_HEAD_SIZE_LOCATE|BODY_HEAD_SIZE_EDIT|BODY_HEAD_SIZE_READBACK|BODY_SAVE|BODY_REOPEN|BODY_REOPEN_VALUE|CAPTURE_FOCUS_body-*|CAPTURE_SHOT_body-*|CAPTURE_FALLBACK_body-*|CAPTURE_POST_FOCUS_body-*|CAPTURE_OCR_body-*|CAPTURE_CHECK_body-*)
                   if [[ "$stage" =~ ^[A-Z_]+(body-[a-z0-9-]+)?$ ]]; then printf 'BODY_STOP_STAGE %s\n' "$stage"; fi ;;
               esac
             fi
@@ -242,6 +275,12 @@ jobs:
               case "$reason" in
                 ROW_LABEL_ABSENT|ROW_LABEL_AMBIGUOUS|ROW_VALUE_ABSENT|ROW_VALUE_AMBIGUOUS|ROW_VALUE_OUTSIDE_PROBE_RANGE|ROW_ARGS|ROW_AGREEMENT_FAILED|ROW_IMAGE_INVALID|ROW_VISION_ERROR|ROW_UNEXPECTED_EXIT) printf 'BODY_LOCATOR_REASON %s\n' "$reason" ;;
               esac
+            fi
+            if test -f evidence/body-locator-attempts.tsv; then
+              rc="$(tail -n 1 evidence/body-locator-attempts.tsv | cut -f2)"
+              if [[ "$rc" =~ ^(0|[1-9][0-9]{0,2})$ ]] && (( rc <= 255 )); then
+                printf 'BODY_LOCATOR_EXIT_CODE %s\n' "$rc"
+              fi
             fi
             if test -f evidence/body-nav-reason.txt; then
               reason="$(cat evidence/body-nav-reason.txt)"
@@ -259,14 +298,15 @@ jobs:
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
           CANDIDATE_REVISION: ${{ github.sha }}
         run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preserve
-      - name: Preserve pre-edit locator failure evidence privately
+      - name: Preserve observed body failure evidence privately
         if: failure() && steps.body_morphology.outcome == 'failure'
         env:
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
           CANDIDATE_REVISION: ${{ github.sha }}
-        run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preserve-locator-diagnostic
+        run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preserve-body-failure
       - name: Observe camera changes only after private native preservation
+        id: camera_observation
         shell: bash
         run: |
           set -euo pipefail
@@ -287,5 +327,12 @@ jobs:
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
           CANDIDATE_REVISION: ${{ github.sha }}
         run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preserve-camera-observation
+      - name: Preserve observed camera failure evidence privately
+        if: failure() && steps.camera_observation.outcome == 'failure'
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+          CANDIDATE_REVISION: ${{ github.sha }}
+        run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preserve-camera-failure
   # Historical RESET08 recovery is retained in Git history. Do not dispatch it
   # alongside the director-approved fresh source-free character candidate.

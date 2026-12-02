@@ -65,6 +65,13 @@ elif n=='clean-body-row':
         sys.exit(0)
     assert a[1]=='^Head Size$'
     shot=Path(a[0]).stem
+    if mode in ('driver_warning','driver_warning_unknown','driver_warning_duplicate','driver_warning_wrong_exit'):
+        print('IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver',file=sys.stderr)
+        if mode!='driver_warning':
+            print('ROW_LABEL_ABSENT',file=sys.stderr)
+            if mode=='driver_warning_unknown': print('unexpected stderr',file=sys.stderr)
+            if mode=='driver_warning_duplicate': print('ROW_LABEL_ABSENT',file=sys.stderr)
+            sys.exit(7 if mode=='driver_warning_wrong_exit' else 2)
     if mode=='unexpected_locator':
         print('unclassified synthetic failure',file=sys.stderr);sys.exit(7)
     if (shot in ('body-before-0','body-before-1') and mode!='initial_target') or mode in ('no_row','stalled_scroll','wrong_panel'):
@@ -143,7 +150,7 @@ class BodyShellTests(unittest.TestCase):
                 else:
                     self.assertEqual(saves,[])
                     self.assertEqual(doc.read_bytes(),original)
-                if mode in ('focus_fail','shot_fail','ocr_fail','no_row','short_decimal','unexpected_locator','stale_value','stale_coordinates'):
+                if mode in ('focus_fail','shot_fail','ocr_fail','no_row','short_decimal','unexpected_locator','driver_warning_unknown','driver_warning_duplicate','driver_warning_wrong_exit','stale_value','stale_coordinates'):
                     self.assertEqual(edits,[])
             if mode in ('focus_recover','focus_fail'):
                 self.assertEqual(sum(a[0]=='osascript' for a in calls),1)
@@ -163,7 +170,17 @@ class BodyShellTests(unittest.TestCase):
                 self.assertEqual((ev/'body-locator-attempts.tsv').read_text(),'body-before-0\t7\tROW_UNEXPECTED_EXIT\n')
             if mode=='readback_missing':
                 self.assertEqual((ev/'body-row-reason.txt').read_text().strip(),'ROW_VALUE_ABSENT')
+            if mode=='driver_warning':
+                rows=(ev/'body-locator-attempts.tsv').read_text().splitlines()
+                self.assertEqual(rows[:2],['body-before-0\t2\tROW_LABEL_ABSENT','body-before-1\t2\tROW_LABEL_ABSENT'])
+            if mode in ('driver_warning_unknown','driver_warning_duplicate','driver_warning_wrong_exit'):
+                self.assertEqual(scrolls,[])
+                self.assertEqual((ev/'body-row-reason.txt').read_text().strip(),'ROW_UNEXPECTED_EXIT')
 
+    def test_driver_warning_recoverable(self): self.execute('driver_warning')
+    def test_driver_warning_unknown_stops(self): self.execute('driver_warning_unknown','BODY_HEAD_SIZE_LOCATE')
+    def test_driver_warning_duplicate_stops(self): self.execute('driver_warning_duplicate','BODY_HEAD_SIZE_LOCATE')
+    def test_driver_warning_wrong_exit_stops(self): self.execute('driver_warning_wrong_exit','BODY_HEAD_SIZE_LOCATE')
     def test_unexpected_locator_stops_before_scroll(self): self.execute('unexpected_locator','BODY_HEAD_SIZE_LOCATE')
     def test_already_visible_no_scroll(self): self.execute('initial_target')
     def test_below_target_scrolls_up(self): self.execute('below_target')
