@@ -94,6 +94,35 @@ func viewport(_ path:String) throws -> [UInt8] {
     guard ok else {throw RowFailure.image}
     return bytes.enumerated().compactMap{$0.offset%4==3 ? nil : $0.element}
 }
+// Localized focus-change candidate, not proof of Unity keyboard focus.
+// Compare at native resolution against an already-hovered baseline.
+func regionRGB(_ path:String,_ rect:CGRect) throws -> [UInt8] {
+    guard let src=CGImageSourceCreateWithURL(URL(fileURLWithPath:path) as CFURL,nil),
+          let image=CGImageSourceCreateImageAtIndex(src,0,nil),image.width==1024,image.height==768,
+          let crop=image.cropping(to:rect) else {throw RowFailure.image}
+    let width=crop.width,height=crop.height
+    var bytes=[UInt8](repeating:0,count:width*height*4)
+    let ok=bytes.withUnsafeMutableBytes { raw -> Bool in
+        guard let ctx=CGContext(data:raw.baseAddress,width:width,height:height,bitsPerComponent:8,
+            bytesPerRow:width*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue) else {return false}
+        ctx.interpolationQuality = .none
+        ctx.draw(crop,in:CGRect(x:0,y:0,width:width,height:height));return true
+    }
+    guard ok else {throw RowFailure.image}
+    return bytes.enumerated().compactMap{$0.offset%4==3 ? nil : $0.element}
+}
+func fieldFocus(_ a:String,_ b:String,_ y:Double) throws -> Bool {
+    guard y.isFinite,y>=0.15,y<=0.95 else {throw RowFailure.args}
+    let row=Int((y*768).rounded())
+    let field=CGRect(x:930,y:row-12,width:70,height:24)
+    let neighbor=CGRect(x:744,y:row-12,width:175,height:24)
+    let d=try difference(regionRGB(a,field),regionRGB(b,field))
+    let n=try difference(regionRGB(a,neighbor),regionRGB(b,neighbor))
+    let v=try difference(viewport(a),viewport(b))
+    // Reject unchanged, broad shifts and unrelated viewport motion. Thresholds
+    // are provisional until real focus screenshots qualify the visual signature.
+    return d>=0.005 && n<=0.002 && v<=0.002
+}
 func recognize(_ crop: CGImage,scale: Int,originX: Int,fullWidth: Int) throws -> [Word] {
     guard let ctx=CGContext(data:nil,width:crop.width*scale,height:crop.height*scale,bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else {throw RowFailure.image}
     ctx.interpolationQuality = .high
@@ -169,6 +198,15 @@ do {
         #if canImport(Vision)
         let data=try JSONEncoder().encode(panelObservation(a[2]))
         FileHandle.standardOutput.write(data)
+        exit(0)
+        #else
+        throw RowFailure.vision
+        #endif
+    }
+    if a.count==5 && a[1]=="--field-focus" {
+        #if canImport(Vision)
+        guard let y=Double(a[4]) else {throw RowFailure.args}
+        print(try fieldFocus(a[2],a[3],y) ? "FIELD_LOCAL_CHANGE" : "FIELD_FOCUS_UNCONFIRMED")
         exit(0)
         #else
         throw RowFailure.vision

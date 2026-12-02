@@ -57,6 +57,18 @@ class RealVisionFixtureTests(unittest.TestCase):
         self.assert_exit(p,2)
         self.assertEqual(reason_lines(p.stderr),["ROW_IMAGE_INVALID"])
 
+    def test_local_focus_change(self):
+        p=self.run_tool([ROW,"--field-focus",ROOT/"target.png",ROOT/"field-focus.png","0.50"])
+        self.assert_exit(p,0)
+        self.assertEqual(p.stdout.strip(),"FIELD_LOCAL_CHANGE")
+    def test_unchanged_field_not_focus(self):
+        p=self.run_tool([ROW,"--field-focus",ROOT/"target.png",ROOT/"target.png","0.50"])
+        self.assert_exit(p,0)
+        self.assertEqual(p.stdout.strip(),"FIELD_FOCUS_UNCONFIRMED")
+    def test_shifted_row_not_focus(self):
+        p=self.run_tool([ROW,"--field-focus",ROOT/"target.png",ROOT/"field-shift.png","0.50"])
+        self.assert_exit(p,0)
+        self.assertEqual(p.stdout.strip(),"FIELD_FOCUS_UNCONFIRMED")
     def test_actual_viewport_equal(self):
         p=self.run_tool([ROW,"--compare-viewport",ROOT/"blank.png",ROOT/"blank.png"])
         self.assert_exit(p,0)

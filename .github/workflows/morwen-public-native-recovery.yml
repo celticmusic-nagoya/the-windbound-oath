@@ -126,9 +126,9 @@ jobs:
           test "$RUNNER_OS" = macOS
           test "$(uname -m)" = arm64
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = 7a852ee49e08045c54cc0c5f754e46a77bef838c
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_vision_fixture.swift)" = 09b7da2a39aa4cdead46e71ca698c5828f8e074e
-          test "$(git hash-object tools/production_qa/test_morwen_public_recovery_clean_vision.py)" = 4101b8ed22ea509b0de16e494d0679212beb7a40
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = d464a2b17b629b064a5ceedfc5c433265920fd54
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_vision_fixture.swift)" = 2c76d0c44ebf3a08bfbf1a889cb788852024e702
+          test "$(git hash-object tools/production_qa/test_morwen_public_recovery_clean_vision.py)" = acc4b85e6c7c6402ca3d90ecfc7b79797de8e17f
           dir="$(mktemp -d "$RUNNER_TEMP/clean-vision-fixture.XXXXXX")"
           swiftc tools/production_qa/morwen_public_recovery_clean_body_row.swift -o "$dir/row"
           "$dir/row" --selftest
@@ -182,11 +182,11 @@ jobs:
           test "$(git hash-object tools/production_qa/morwen_public_recovery_startup.sh)" = abdb65aeebc9ade3bbebaba7dabb5599d7d1d55c
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_start.sh)" = e3d90daf991b31f34060f3478888a5b04762379e
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_package.py)" = eb9a063442717d52b73139442e96d79f7da2752e
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body.sh)" = d7a10ab41151182bb81fb521b9d5f10027e84c3b
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body.sh)" = b956a0e4e86629c0bc1aae4d8180c0e69814d01e
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_nav.py)" = 946e8eac55a4ebfc26ba60a6d5eb73508b03b579
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_motion.py)" = 028f79efe882b2ca44aa7826925f380424c5c262
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = 7a852ee49e08045c54cc0c5f754e46a77bef838c
-          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_preserve.py)" = a17f743129b67f5a5e63f16a445c7170ae26c010
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = d464a2b17b629b064a5ceedfc5c433265920fd54
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_preserve.py)" = 457ef8b55164e24f945dd8bbc99f58949a175dcb
           bash -n tools/production_qa/morwen_public_recovery_clean_start.sh
           bash -n tools/production_qa/morwen_public_recovery_clean_body.sh
           swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"

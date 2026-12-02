@@ -6,7 +6,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 func make(_ url: URL, width: Int = 1024, height: Int = 768,
-          rows: [(String,String,CGFloat)] = [], changed: Bool = false) throws {
+          rows: [(String,String,CGFloat)] = [], changed: Bool = false, focused: Bool = false) throws {
     guard let ctx=CGContext(data:nil,width:width,height:height,bitsPerComponent:8,
             bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),
             bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else {
@@ -17,6 +17,10 @@ func make(_ url: URL, width: Int = 1024, height: Int = 768,
     if changed {
         ctx.setFillColor(CGColor(gray:0,alpha:1))
         ctx.fill(CGRect(x:300,y:230,width:240,height:300))
+    }
+    if focused {
+        ctx.setFillColor(CGColor(red:0.3,green:0.6,blue:1,alpha:1))
+        ctx.fill(CGRect(x:935,y:370,width:60,height:20))
     }
     let font=CTFontCreateWithName("Menlo" as CFString,20,nil)
     let attrs:[NSAttributedString.Key:Any]=[
@@ -46,4 +50,6 @@ try make(root.appendingPathComponent("changed.png"),changed:true)
 try make(root.appendingPathComponent("wrong-size.png"),width:800,height:600)
 try make(root.appendingPathComponent("panel-base.png"),rows:[("Fem Height","0.000",520),("Masc Height","0.000",400),("Body Size","0.000",280)])
 try make(root.appendingPathComponent("panel-shift.png"),rows:[("Fem Height","0.000",568),("Masc Height","0.000",448),("Body Size","0.000",328)])
+try make(root.appendingPathComponent("field-focus.png"),rows:[("Head Size","0.000",375)],focused:true)
+try make(root.appendingPathComponent("field-shift.png"),rows:[("Head Size","0.000",405)])
 print("SYNTHETIC_FIXTURE_CREATED")
