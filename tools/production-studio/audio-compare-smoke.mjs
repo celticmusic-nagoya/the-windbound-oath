@@ -211,6 +211,27 @@ try{
  await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('標準版')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
  assert.equal(await page.locator('#music-quick-list button').count(),10);
  console.log('PASS: third private 22-track library pin, opt-in save/reload, no autoplay, last-track native playback, selective deletion, legacy recovery');
+ // Fourth version: only synthetic audio in CI; actual private archive is verified separately.
+ const reviewFixture=execFileSync('python3',['-c', "import io,zipfile,json,hashlib,sys; src=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); b=io.BytesIO(); z=zipfile.ZipFile(b,'w',zipfile.ZIP_STORED); rows=[]; d=src.read('history-0.ogg')\nfor i in range(16):\n n='review-%d.ogg'%i; z.writestr(n,d); rows.append(dict(file=n,bytes=len(d),sha=hashlib.sha256(d).hexdigest(),title='review %d'%i,seconds=4,group='新規楽曲',loop=False))\nz.writestr('catalog.json',json.dumps(rows)); z.writestr('README.txt','Synthetic fixture'); z.close(); sys.stdout.buffer.write(b.getvalue())"],{input:historyFixture});
+ const reviewPin="const recentReview={bytes:29022413,sha:\"6928ecc6821f1c90c27b500ca0a13fa375d85568d13254d0cb00564464255f37\"};";
+ assert.ok(realScript.includes(reviewPin));
+ await page.unroute('**/audio-compare.js');
+ await page.route('**/audio-compare.js',r=>r.fulfill({contentType:'application/javascript',body:realScript.replace(pinned,'const pack={bytes:'+fixturePack.length+',sha:"'+fixtureSha+'"};').replace(reviewPin,'const recentReview={bytes:'+reviewFixture.length+',sha:"'+createHash('sha256').update(reviewFixture).digest('hex')+'"};')}));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('標準版')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
+ await put('music-pack','review.zip',reviewFixture,'application/zip');await page.locator('#music-pack-load').click();
+ await page.waitForFunction(()=>document.querySelector('#music-pack-status').textContent.includes('16/16'));
+ assert.equal(await page.locator('#music-quick-list button').count(),16);
+ await page.locator('#music-cache-save').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('12月2日')&&document.querySelector('#music-cache-status').textContent.includes('次回は自動照合'));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('12月2日')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
+ assert.equal(await page.locator('#music-quick-list button').count(),16);
+ assert.equal(await page.locator('#music-player').getAttribute('src'),null);
+ await page.locator('#music-quick-list button').last().click();
+ await page.waitForFunction(()=>{const p=document.getElementById('music-player');return !p.paused&&p.currentTime>0;});
+ assert.match(await page.locator('#mini-track').innerText(),/review 15/);
+ await page.locator('#music-cache-delete').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('削除しました'));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('標準版')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
+ assert.equal(await page.locator('#music-quick-list button').count(),10);
+ console.log('PASS: fourth private 16-track library pin, opt-in save/reload, no autoplay, last-track native playback, selective deletion, legacy recovery');
  // Clean-browser direct playback uses a synthetic tone only.
  const tone=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','sine=frequency=330:sample_rate=48000:duration=4','-c:a','libopus','-f','ogg','pipe:1']);
  const pin={file:'synthetic.ogg',sha:createHash('sha256').update(tone).digest('hex'),bytes:tone.length,title:'Direct synthetic tone',loop:false};
