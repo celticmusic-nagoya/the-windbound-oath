@@ -225,3 +225,42 @@ class MeasurementWorkerTests(unittest.TestCase):
         for bad in (dict(good,visibility="public"),dict(good,readback=good["readback"][:1]),
                     dict(good,readback=[dict(good["readback"][0],sha256="c"*64),good["readback"][1]])):
             with self.assertRaises(ValueError):m.verify_registration(bad,files,req)
+
+    def test_recover_missing_receipt_only_after_exact_readback(self):
+        from pathlib import Path
+        import base64, json, tempfile, os
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); p=root/"role.zip"; p.write_bytes(b"verified synthetic package")
+            h=m.digest(p.read_bytes()); n=p.stat().st_size
+            files=[(p,"assets/candidates/test/role.zip",h,n)]
+            req=dict(schema="binreg/1",repo=m.DEST,base="main",branch="asset/test",
+                pr=dict(open=False,automerge=False),files=[dict(src=p.name,dest=files[0][1],
+                    sha256=h,approval="candidate-private",rights="synthetic")])
+            rp=root/"request.json"; rp.write_bytes(m.encoded(req))
+            writes=[]; store={}; valid=[True]
+            class FakeGH:
+                def __init__(self,repo): self.repo=repo
+                def visibility(self): return ("private","main",{})
+                def ref_sha(self,ref): return "a"*40
+                def call(self,method,path,**kwargs):
+                    if not store: return None
+                    return {"content":base64.b64encode(next(iter(store.values()))).decode()}
+            def readback(gh,branch,entries):
+                return [dict(dest=files[0][1],sha256=h if valid[0] else "0"*64,size=n,ok=valid[0])]
+            def commit(gh,route,base,branch,items,message,**kwargs):
+                writes.append((branch,items[0][0]))
+                store.update(items)
+                return ("b"*40,"a"*40)
+            before={k:os.environ.get(k) for k in ("GITHUB_TOKEN","GH_TOKEN")}
+            with patch.object(m.registry,"GH",FakeGH),patch.object(m.registry,"verify_api",readback),patch.object(m.registry,"commit_items",commit):
+                valid[0]=False
+                with self.assertRaises(ValueError): m.recover_receipt(root,"synthetic",rp,req,"api",files)
+                self.assertEqual(writes,[])
+                valid[0]=True
+                m.recover_receipt(root,"synthetic",rp,req,"api",files)
+                self.assertEqual(len(writes),1)
+                self.assertEqual(json.loads(next(iter(store.values())))["files"][0]["sha256"],h)
+                m.recover_receipt(root,"synthetic",rp,req,"api",files)
+                self.assertEqual(len(writes),1)
+            self.assertEqual({k:os.environ.get(k) for k in before},before)

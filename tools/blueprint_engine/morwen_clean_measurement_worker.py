@@ -374,8 +374,8 @@ def register_private_package(root,e,token,output,digest_value,kind,recovery=Fals
     suffix="-recover" if recovery else ""
     result=binreg(root,token,["push",str(req_path),"--transport",route],"binreg-"+kind+suffix+"-result")
     verify_registration(result,files,req)
-    if result["status"]=="ALREADY_REGISTERED" or not result.get("receipt"):
-        recover_receipt(root,token,req_path,req,route,files)
+    # Validate the durable receipt even for a successful fresh registration.
+    recover_receipt(root,token,req_path,req,route,files)
     need(digest(native.read_regular(output,export.ROLE_PACKAGE_CAP))==digest_value,"local package changed")
 
 # Only bounded fixed-name full-frame evidence. No native/VRM data, raw logs,
