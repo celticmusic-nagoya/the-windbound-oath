@@ -1,0 +1,130 @@
+"""Actual shell execution against synthetic GUI commands; not macOS qualification."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+import zipfile
+
+SCRIPT=Path(__file__).with_name('morwen_public_recovery_clean_body.sh')
+MOCK=r'''#!/usr/bin/env python3
+import json,os,sys,zipfile
+from pathlib import Path
+n=Path(sys.argv[0]).name
+a=sys.argv[1:]
+root=Path(os.environ['RUNNER_TEMP'])
+mode=os.environ['TEST_MODE']
+ev=Path('evidence')
+stage=(ev/'body-stage.txt').read_text().strip()
+with (root/'commands.jsonl').open('a') as f:
+    f.write(json.dumps([n,*a])+ '\n')
+def fail(): sys.exit(2)
+if n=='sleep': pass
+elif n=='osascript':
+    if mode!='focus_fail': (root/'focus_lost').unlink(missing_ok=True)
+elif n=='swift':
+    if a[0]=='-e':
+        if 'NSWorkspace' in a[1]:
+            print('com.apple.finder' if (root/'focus_lost').exists() else 'net.pixiv.vroid.macosx')
+        elif 'VNRecognizeTextRequest' in a[1]:
+            shot=Path(a[2]).stem
+            if mode=='ocr_fail' and shot=='body-before-2': fail()
+            labels={'body-save-menu':'Save\nSave As','body-reopen-menu':'Save As\nBack to model selection',
+                    'body-home':'Recently Edited\nOpen','body-open':'Documents\nCancel\nmodel.vroid',
+                    'body-open-selected':'Documents\nCancel\nmodel.vroid'}
+            print(labels.get(shot,'Body\nmodel.vroid'))
+        else: fail()
+    elif a[0].endswith('vroid-click.swift'):
+        with zipfile.ZipFile(Path.home()/'Documents/model.vroid','w') as z: z.writestr('v1model/data.bin',b'edited synthetic')
+    elif not a[0].endswith('vroid-clean-home-click.swift'): fail()
+elif n=='two-gui':
+    if a[0]=='scroll' and a[3]=='-2':
+        p=root/'scrolls'; v=int(p.read_text())+1 if p.exists() else 1; p.write_text(str(v))
+        if v==2 and mode in ('focus_recover','focus_fail'): (root/'focus_lost').touch()
+    elif a[0]=='screenshot':
+        shot=Path(a[1]).stem
+        if shot=='body-before-2' and mode in ('shot_recover','shot_fail'): fail()
+        Path(a[1]).write_text('synthetic screenshot')
+    elif a[0]=='slider': fail()
+elif n=='screencapture':
+    if mode=='shot_fail': fail()
+    Path(a[1]).write_text('alternate synthetic screenshot')
+elif n=='clean-body-row':
+    assert a[1]=='^Head Size$'
+    shot=Path(a[0]).stem
+    if shot in ('body-before-0','body-before-1') or mode=='no_row':
+        print('ROW_LABEL_ABSENT',file=sys.stderr);fail()
+    if shot=='body-head-after':
+        if mode=='readback_missing': print('ROW_VALUE_ABSENT',file=sys.stderr);fail()
+        print(('0.020' if mode=='wrong_value' else '0.050')+' .95 .50')
+    elif shot.startswith('body-reopened-panel'):
+        print(('0.020' if mode=='wrong_reopen' else '0.050')+' .95 .50')
+    else: print(('0.00' if mode=='short_decimal' else '0.000')+' .95 .50')
+else: fail()
+'''
+
+class BodyShellTests(unittest.TestCase):
+    def execute(self,mode,expected=None):
+        with tempfile.TemporaryDirectory() as t:
+            base=Path(t); runner=base/'runner'; runner.mkdir()
+            home=base/'home'; docs=home/'Documents'; docs.mkdir(parents=True)
+            work=runner/'morwen-clean-test'; ev=work/'evidence'; ev.mkdir(parents=True)
+            doc=docs/'model.vroid'
+            with zipfile.ZipFile(doc,'w') as z: z.writestr('v1model/data.bin',b'standard synthetic')
+            original=doc.read_bytes()
+            (ev/'model.vroid').write_bytes(original)
+            (ev/'clean-start-status.txt').write_text('FRESH_STANDARD_NATIVE_SAVED_REOPENED_REVIEW_REQUIRED\n')
+            bin=base/'bin'; bin.mkdir()
+            for name in ('two-gui','clean-body-row','sleep','swift','osascript','screencapture'):
+                p=(runner if name in ('two-gui','clean-body-row') else bin)/name
+                p.write_text(MOCK);p.chmod(0o755)
+            env=dict(os.environ,HOME=str(home),RUNNER_TEMP=str(runner),RUNNER_OS='macOS',
+                     DEST_TOKEN='',GH_TOKEN='',GITHUB_TOKEN='',TEST_MODE=mode,PATH=str(bin)+os.pathsep+os.environ['PATH'])
+            result=subprocess.run(['bash',str(SCRIPT)],cwd=work,env=env,capture_output=True,text=True,timeout=90)
+            calls=[json.loads(x) for x in (runner/'commands.jsonl').read_text().splitlines()]
+            stage=(ev/'body-stage.txt').read_text().strip()
+            self.assertEqual((ev/'model.vroid').read_bytes(),original)
+            edits=[a for a in calls if a[:2]==['two-gui','text']]
+            saves=[a for a in calls if a[0]=='swift' and a[1].endswith('vroid-click.swift')]
+            self.assertFalse(any(a[:2]==['two-gui','slider'] for a in calls))
+            if expected is None:
+                self.assertEqual(result.returncode,0,(mode,stage,result.stderr))
+                self.assertEqual(stage,'BODY_FIRST_MORPH_SAVED_REOPENED')
+                self.assertEqual(edits,[['two-gui','text','0.050']])
+                self.assertEqual(len(saves),1)
+                self.assertEqual(doc.read_bytes(),(ev/'body-candidate.vroid').read_bytes())
+                self.assertNotEqual(doc.read_bytes(),original)
+                self.assertEqual(json.loads((ev/'body-morph.json').read_text())['reopened'],.05)
+                for name in ('front','left','right','back'): self.assertTrue((ev/f'body-view-{name}.png').is_file())
+            else:
+                self.assertNotEqual(result.returncode,0,(mode,stage))
+                self.assertEqual(stage,expected)
+                if mode=='wrong_reopen':
+                    self.assertEqual(len(saves),1)
+                else:
+                    self.assertEqual(saves,[])
+                    self.assertEqual(doc.read_bytes(),original)
+                if mode in ('focus_fail','shot_fail','ocr_fail','no_row','short_decimal'):
+                    self.assertEqual(edits,[])
+            if mode in ('focus_recover','focus_fail'):
+                self.assertEqual(sum(a[0]=='osascript' for a in calls),1)
+            if mode in ('shot_recover','shot_fail'):
+                self.assertEqual(sum(a[0]=='screencapture' for a in calls),1)
+            if mode=='readback_missing':
+                self.assertEqual((ev/'body-row-reason.txt').read_text().strip(),'ROW_VALUE_ABSENT')
+
+    def test_complete_once(self): self.execute('ok')
+    def test_focus_recovered(self): self.execute('focus_recover')
+    def test_focus_still_lost(self): self.execute('focus_fail','CAPTURE_FOCUS_body-before-2')
+    def test_alternate_screenshot(self): self.execute('shot_recover')
+    def test_both_screenshot_routes_fail(self): self.execute('shot_fail','CAPTURE_FALLBACK_body-before-2')
+    def test_ocr_failure_separate(self): self.execute('ocr_fail','CAPTURE_OCR_body-before-2')
+    def test_no_unique_row(self): self.execute('no_row','BODY_HEAD_SIZE_LOCATE')
+    def test_short_decimal_rejected(self): self.execute('short_decimal','BODY_HEAD_SIZE_EDIT')
+    def test_readback_reason(self): self.execute('readback_missing','BODY_HEAD_SIZE_READBACK')
+    def test_wrong_value_no_save(self): self.execute('wrong_value','BODY_HEAD_SIZE_READBACK')
+    def test_reopen_mismatch_no_completion(self): self.execute('wrong_reopen','BODY_REOPEN_VALUE')
+
+if __name__=='__main__':
+    unittest.main()

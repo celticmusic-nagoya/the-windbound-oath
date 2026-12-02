@@ -94,6 +94,7 @@ jobs:
           python3 tools/production_qa/test_morwen_public_recovery_clean_start.py
           python3 tools/production_qa/test_morwen_public_recovery_clean_package.py
           python3 tools/production_qa/test_morwen_public_recovery_clean_body_preserve.py
+          python3 tools/production_qa/test_morwen_public_recovery_clean_body.py
   clean-body-authoring:
     # Existing protected main-push route. Never expose environment secrets to PR code.
     # The reviewed merge message deliberately selects this one detached production batch.
@@ -138,7 +139,11 @@ jobs:
           test "$(git hash-object tools/production_qa/morwen_public_recovery_startup.sh)" = abdb65aeebc9ade3bbebaba7dabb5599d7d1d55c
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_start.sh)" = e3d90daf991b31f34060f3478888a5b04762379e
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_package.py)" = eb9a063442717d52b73139442e96d79f7da2752e
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body.sh)" = 096d0d4ec7abceb44579e27ee8b8013e9869c34a
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = f11df4c64eaa7c89fbcfaab9f852241b37f5a8ad
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_preserve.py)" = 2b36475afab8611bbb0397b0b9acec68f2f19559
           bash -n tools/production_qa/morwen_public_recovery_clean_start.sh
+          bash -n tools/production_qa/morwen_public_recovery_clean_body.sh
           swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"
           mkdir -m 700 "$RUNNER_TEMP/morwen-clean-qualification"
           mkdir -p "$HOME/Documents"
@@ -218,7 +223,8 @@ jobs:
             if test -f evidence/body-stage.txt; then
               stage="$(cat evidence/body-stage.txt)"
               case "$stage" in
-                BODY_HEAD_SIZE_LOCATE|BODY_HEAD_SIZE_EDIT|BODY_SAVE|BODY_REOPEN|CAPTURE_body-*) printf 'BODY_STOP_STAGE %s\n' "$stage" ;;
+                BODY_HEAD_SIZE_LOCATE|BODY_HEAD_SIZE_EDIT|BODY_HEAD_SIZE_READBACK|BODY_SAVE|BODY_REOPEN|BODY_REOPEN_VALUE|CAPTURE_FOCUS_body-*|CAPTURE_SHOT_body-*|CAPTURE_FALLBACK_body-*|CAPTURE_POST_FOCUS_body-*|CAPTURE_OCR_body-*|CAPTURE_CHECK_body-*)
+                  if [[ "$stage" =~ ^[A-Z_]+(body-[a-z0-9-]+)?$ ]]; then printf 'BODY_STOP_STAGE %s\n' "$stage"; fi ;;
               esac
             fi
             if test -f evidence/body-row-reason.txt; then
