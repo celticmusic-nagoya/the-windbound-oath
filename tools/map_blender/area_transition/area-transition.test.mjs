@@ -1,0 +1,37 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import fs from 'node:fs';
+import {createHash} from 'node:crypto';
+import {createAreaTransition} from './area-transition.mjs';
+const source=fs.readFileSync(process.env.AREA_COORDINATOR_SOURCE||new URL('../../../js/load-coordinator.js',import.meta.url));
+assert.equal(createHash('sha1').update(`blob ${source.length}\0`).update(source).digest('hex'),'68d9ee32857cb0ad5c7fb4059a3addb904b16aa9');
+const t=(areaId,spawnId='entry')=>({areaId,spawnId});
+const defer=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
+async function fixture(){
+ let viewSettle=()=>Promise.resolve(),loadImpl,validate=()=>true,stageFault=false,undoFault=false;
+ const input=new Set(),leases=[],resources=new Map(),stats={disposes:0},scene={visible:null};
+ const makeLease=(id)=>{let r=resources.get('shared');if(!r){r={refs:0};resources.set('shared',r)}r.refs++;const l={id,releases:0,release(){assert.equal(++l.releases,1);if(--r.refs===0){resources.delete('shared');stats.disposes++}}};leases.push(l);return l;};
+ const initial=makeLease('village');scene.visible=initial;
+ const window={LoadingInput:{lock:k=>input.add(k),release:k=>input.delete(k)},LoadingView:{open(){},close(){},settle:()=>viewSettle()}};
+ const context=vm.createContext({window,document:{getElementById:()=>null,addEventListener(){}},addEventListener(){}});vm.runInContext(source.toString(),context);
+ const coordinator=window.LoadCoordinator;assert.equal(await coordinator.boot(async()=>{}),true);
+ loadImpl=async x=>makeLease(x.areaId);
+ const adapter=createAreaTransition({coordinator,initial:{target:t('village'),lease:initial},load:(...x)=>loadImpl(...x),validate:(...x)=>validate(...x),stage(next,prior){assert.equal(scene.visible,prior);if(stageFault)throw Error('atomic stage rejection');scene.visible=next;return ()=>{if(undoFault)throw Error('undo failed');scene.visible=prior;}}});
+ return {adapter,coordinator,input,scene,initial,leases,resources,stats,makeLease,setLoad:fn=>loadImpl=fn,setValidate:fn=>validate=fn,setSettle:fn=>viewSettle=fn,stageFault:()=>stageFault=true,undoFault:()=>undoFault=true};
+}
+test('initial and same area/spawn no-op',async()=>{let f=await fixture();assert.equal(f.adapter.canSave,true);assert.equal((await f.adapter.enter(t('village'))).status,'unchanged');assert.equal(f.leases.length,1)});
+test('round trip retains shared resource, each retired lease released exactly once',async()=>{let f=await fixture();for(let i=0;i<20;i++){for(let name of ['cliff','forest','village'])assert.equal((await f.adapter.enter(t(name))).status,'committed');}assert.equal(f.leases.length,61);assert.equal(f.leases.filter(x=>x.releases===1).length,60);assert.equal(f.resources.get('shared').refs,1);assert.equal(f.stats.disposes,0);assert.equal(f.input.size,0)});
+test('different spawn in same area loads staged lease',async()=>{let f=await fixture();assert.equal((await f.adapter.enter(t('village','market'))).status,'committed');assert.equal(f.adapter.active.spawnId,'market');assert.equal(f.initial.releases,1)});
+test('pending lock and SAVE guard',async()=>{let f=await fixture(),d=defer();f.setLoad(()=>d.promise);let p=f.adapter.enter(t('cliff'));assert.equal(f.adapter.canSave,false);assert.equal((await f.adapter.enter(t('forest'))).status,'busy');assert.equal(f.scene.visible,f.initial);d.resolve(f.makeLease('cliff'));assert.equal((await p).status,'committed');assert.equal(f.adapter.canSave,true)});
+test('load failure preserves old and existing retry restores readiness',async()=>{let f=await fixture();f.setLoad(async()=>{throw Error('fetch failed')});assert.equal((await f.adapter.enter(t('cliff'))).status,'failed');assert.equal(f.scene.visible,f.initial);assert.equal(f.initial.releases,0);assert.equal(f.adapter.canSave,false);assert.equal(f.coordinator.phase,'FAILED');f.setLoad(async x=>f.makeLease(x.areaId));assert.equal((await f.coordinator.retry()).status,'committed');assert.equal(f.adapter.canSave,true)});
+test('invalid spawn releases candidate, leaves old',async()=>{let f=await fixture();f.setValidate(()=>false);assert.equal((await f.adapter.enter(t('forest','invalid'))).status,'failed');assert.equal(f.leases[1].releases,1);assert.equal(f.scene.visible,f.initial)});
+test('atomic stage rejection preserves old',async()=>{let f=await fixture();f.stageFault();assert.equal((await f.adapter.enter(t('forest'))).status,'failed');assert.equal(f.scene.visible,f.initial);assert.equal(f.leases[1].releases,1)});
+test('settle failure rolls back staged scene',async()=>{let f=await fixture();f.setSettle(async()=>{throw Error('fade failed')});assert.equal((await f.adapter.enter(t('forest'))).status,'failed');assert.equal(f.scene.visible,f.initial);assert.equal(f.initial.releases,0);assert.equal(f.leases[1].releases,1)});
+test('late load after supersession cannot attach or release current lease',async()=>{let f=await fixture(),d=defer(),signal;f.setLoad((x,o)=>{signal=o.signal;return d.promise});let p=f.adapter.enter(t('forest'));f.coordinator.supersede();assert.equal(signal.aborted,true);f.setLoad(async x=>f.makeLease(x.areaId));assert.equal((await f.adapter.enter(t('cliff'))).status,'committed');let late=f.makeLease('forest');d.resolve(late);assert.equal((await p).status,'cancelled');assert.equal(late.releases,1);assert.equal(f.scene.visible.id,'cliff');assert.equal(f.scene.visible.releases,0)});
+test('supersede during settle rolls back, then stale promise cannot commit',async()=>{let f=await fixture(),d=defer(),entered=defer();f.setSettle(()=>{entered.resolve();return d.promise});let p=f.adapter.enter(t('forest'));await entered.promise;assert.equal(f.scene.visible.id,'forest');f.coordinator.supersede();assert.equal(f.scene.visible,f.initial);d.resolve();assert.equal((await p).status,'cancelled');assert.equal(f.leases[1].releases,1)});
+test('same lease rejected, never release active',async()=>{let f=await fixture();f.setLoad(async()=>f.initial);assert.equal((await f.adapter.enter(t('forest'))).status,'failed');assert.equal(f.initial.releases,0)});
+test('undo failure quarantines candidate and blocks further SAVE',async()=>{let f=await fixture();f.undoFault();f.setSettle(async()=>{throw Error('fade failed')});assert.equal((await f.adapter.enter(t('forest'))).status,'cleanup-failed');assert.equal(f.leases[1].releases,0);assert.equal(f.initial.releases,0);assert.equal(f.adapter.canSave,false);assert.equal((await f.adapter.enter(t('cliff'))).status,'cleanup-failed')});
+test('malformed target rejected before loading',async()=>{let f=await fixture();await assert.rejects(()=>f.adapter.enter({areaId:'',spawnId:'entry'}));assert.equal(f.leases.length,1)});
+test('stale load returning newly active lease must not dispose it',async()=>{let f=await fixture(),d=defer();f.setLoad(()=>d.promise);let p=f.adapter.enter(t('forest'));f.coordinator.supersede();f.setLoad(async x=>f.makeLease(x.areaId));assert.equal((await f.adapter.enter(t('cliff'))).status,'committed');d.resolve(f.scene.visible);assert.equal((await p).status,'cancelled');assert.equal(f.scene.visible.releases,0)});
+test('release failure after commit is reported and SAVE is blocked',async()=>{let f=await fixture();f.initial.release=()=>{throw Error('release failed')};assert.equal((await f.adapter.enter(t('cliff'))).status,'committed-cleanup-failed');assert.equal(f.scene.visible.id,'cliff');assert.equal(f.adapter.canSave,false)});
