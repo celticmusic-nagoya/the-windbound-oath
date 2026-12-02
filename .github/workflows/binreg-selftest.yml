@@ -5,13 +5,63 @@ on:
   push:
     branches: ['binreg/selftest-trigger/**']
   workflow_dispatch:
-permissions:
-  contents: write
+  pull_request:
+    paths:
+      - '.github/workflows/binreg-reusable.yml'
+      - '.github/workflows/binreg-selftest.yml'
+      - 'tools/binary_registry/**'
+permissions: {}
 concurrency:
-  group: binreg-selftest
+  group: binreg-selftest-${{ github.event_name == 'pull_request' && github.ref || 'live' }}
   cancel-in-progress: false
 jobs:
+  offline:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/workflows
+            tools/binary_registry
+          path: .binreg-tool
+      - name: Exercise exact reusable workflow self-test and failure exit
+        env:
+          GIT_AUTHOR_NAME: binreg offline test
+          GIT_AUTHOR_EMAIL: binreg-test@example.invalid
+          GIT_COMMITTER_NAME: binreg offline test
+          GIT_COMMITTER_EMAIL: binreg-test@example.invalid
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, re, subprocess, tempfile, os
+          wf=pathlib.Path('.binreg-tool/.github/workflows/binreg-reusable.yml').read_text()
+          m=re.search(r'(?m)^      - name: Tool self-test\n        run: (.+)$',wf)
+          assert m, 'Self-test step missing'
+          command=m.group(1)
+          assert command == 'python3 -m unittest discover -s .binreg-tool/tools/binary_registry -p test_twoput.py', command
+          subprocess.run(['bash','-e','-c',command],check=True)
+          # Simulate a failed test process with a temporary executable; no repository writes.
+          with tempfile.TemporaryDirectory() as d:
+              fake=pathlib.Path(d)/'python3'
+              fake.write_text('#!/bin/sh\nexit 7\n')
+              fake.chmod(0o755)
+              env=dict(os.environ,PATH=d+os.pathsep+os.environ['PATH'])
+              previous=subprocess.run(['bash','-e','-c',command+' 2>&1 | tail -3'],env=env)
+              corrected=subprocess.run(['bash','-e','-c',command],env=env)
+              assert previous.returncode == 0 and corrected.returncode == 7
+              print('FAILURE_PROPAGATION old=0 corrected=7 PASS')
+          PY
   selftest:
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
