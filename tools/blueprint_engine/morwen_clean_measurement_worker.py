@@ -1,0 +1,260 @@
+"""Candidate bridge for the existing protected Morwen workflow.
+
+No public native files or secrets, no new controller. Separate authorized input,
+token-free GUI and private registration steps. A reviewed private contract is
+mandatory; its exact SHA256 is bound by the separately approved merge message.
+"""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+from blueprint_engine import morwen_body_source_pair as pair
+from blueprint_engine import morwen_clean_measurement_export as export
+from production_qa import morwen_public_recovery_clean_package as native
+from production_qa import morwen_public_recovery_clean_body_preserve as historical
+
+REPO = historical.REPO
+DEST = historical.DEST
+BASE = historical.BASE
+PREFIX = "[MORWEN-CLEAN-MEASUREMENT]"
+CONTRACT_PATH = "reference/production/morwen-clean-measurement-contract.json"
+ROLES = ("standard", "candidate")
+
+def need(ok, why):
+    if not ok:
+        raise ValueError(why)
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+def sha(value, length=64):
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{%d}" % length, value) is not None
+
+def encoded(value):
+    return json.dumps(value, sort_keys=True, indent=2, allow_nan=False).encode()
+
+def write_new(path, raw):
+    with Path(path).open("xb") as f:
+        f.write(raw)
+        f.flush()
+        os.fsync(f.fileno())
+    need(Path(path).read_bytes() == raw, "local readback")
+
+def admission(e, event):
+    need(e.get("GITHUB_REPOSITORY") == REPO and e.get("GITHUB_EVENT_NAME") == "push"
+         and e.get("GITHUB_REF") == "refs/heads/main" and e.get("GITHUB_ACTOR_ID") == "315379131"
+         and e.get("GITHUB_RUN_ATTEMPT") == "1" and e.get("MORWEN_PRIVATE_TRANSFER_APPROVED") == "true"
+         and e.get("RUNNER_ENVIRONMENT") == "github-hosted" and e.get("RUNNER_OS") == "macOS"
+         and re.fullmatch("[1-9][0-9]{0,19}", e.get("GITHUB_RUN_ID","")), "protected admission")
+    rev = e.get("GITHUB_SHA")
+    before = event.get("before")
+    need(event.get("repository",{}).get("private") is False
+         and event["repository"].get("full_name") == REPO and event.get("ref") == "refs/heads/main"
+         and all(event.get(k) is False for k in ("deleted","created","forced"))
+         and sha(rev,40) and sha(before,40) and before != rev and before != "0"*40
+         and event.get("after") == rev == event.get("head_commit",{}).get("id"), "event binding")
+    first = event["head_commit"]["message"].splitlines()[0]
+    m = re.fullmatch(re.escape(PREFIX) + r" ([0-9a-f]{64})", first)
+    need(m is not None, "exact reviewed contract pin required")
+    return m.group(1)
+
+def private_repo(api, token):
+    info = api(token,"GET",BASE)
+    need(info.get("id") == 1420925740 and info.get("private") is True
+         and info.get("full_name") == DEST, "private destination identity")
+
+def contract_schema(c):
+    need(set(c) == {"schema","review_state","archives","pair_receipt_sha256","profiles","profile_sha256"}
+         and c["schema"] == "two.morwen.measurement.contract.v1"
+         and c["review_state"] == "INDEPENDENTLY_REVIEWED_PRIVATE_MEASUREMENT_INPUTS"
+         and sha(c["pair_receipt_sha256"]), "reviewed contract schema")
+    need(set(c["archives"]) == {"standard","morph"} and set(c["profiles"]) == set(c["profile_sha256"]) == set(ROLES),
+         "both archive and profile roles required")
+    for role, a in c["archives"].items():
+        need(set(a) == {"sha256","size","run_id","revision","release_id","asset_id"}
+             and sha(a["sha256"]) and sha(a["revision"],40)
+             and isinstance(a["run_id"],str) and re.fullmatch("[1-9][0-9]{0,19}",a["run_id"])
+             and type(a["size"]) is int and 0 < a["size"] <= native.CAP
+             and all(type(a[k]) is int and a[k]>0 for k in ("release_id","asset_id")), "archive pin")
+    a,b = c["archives"]["standard"],c["archives"]["morph"]
+    need(all(a[k]!=b[k] for k in ("sha256","run_id","release_id","asset_id")), "distinct archives")
+    for role in ROLES:
+        need(sha(c["profile_sha256"][role]) and digest(encoded(c["profiles"][role])) == c["profile_sha256"][role],
+             "reviewed profile pin")
+    return c
+
+def fetch_contract(api, token, pin):
+    private_repo(api,token)
+    ref=api(token,"GET",BASE+"/git/ref/heads/main")
+    revision=ref.get("object",{}).get("sha")
+    need(ref.get("ref")=="refs/heads/main" and sha(revision,40),"private main ref")
+    obj=api(token,"GET",BASE+"/contents/"+CONTRACT_PATH+"?ref="+revision)
+    need(obj.get("type")=="file" and obj.get("encoding")=="base64" and obj.get("size",0)<=65536,
+         "private contract file")
+    raw=base64.b64decode(obj["content"])
+    need(0<len(raw)==obj["size"]<=65536 and digest(raw)==pin,"approved contract digest mismatch")
+    private_repo(api,token)
+    return contract_schema(native.unique_json(raw))
+
+def download_archive(api,token,role,a):
+    private_repo(api,token)
+    kind,name=("standard","Morwen-clean-standard-native.zip") if role=="standard" else ("body","Morwen-clean-body-native.zip")
+    tag="morwen-clean-"+kind+"-native-run-"+a["run_id"]
+    release=api(token,"GET",BASE+"/releases/tags/"+tag)
+    assets=release.get("assets",[])
+    need(release.get("id")==a["release_id"] and release.get("tag_name")==tag
+         and release.get("draft") is False and release.get("prerelease") is True
+         and len(assets)==1,"archive release identity")
+    x=assets[0]
+    need(x.get("id")==a["asset_id"] and x.get("name")==name and x.get("state")=="uploaded"
+         and x.get("size")==a["size"] and x.get("digest")=="sha256:"+a["sha256"],"archive metadata")
+    raw=api(token,"GET",BASE+"/releases/assets/"+str(a["asset_id"]),binary=True,limit=a["size"])
+    need(len(raw)==a["size"] and digest(raw)==a["sha256"],"archive bytes")
+    return raw
+
+def stage(root,c,api,token):
+    for role in ("standard","morph"):
+        write_new(root/(role+".zip"), download_archive(api,token,role,c["archives"][role]))
+    pins={r:{k:v for k,v in a.items() if k not in ("release_id","asset_id")} for r,a in c["archives"].items()}
+    data=pair.stage_pair(root/"standard.zip",root/"morph.zip",pins,root/"pair")
+    need(digest((root/"pair/pair-receipt.json").read_bytes())==c["pair_receipt_sha256"],"reviewed pair receipt pin")
+    for role in ROLES:
+        export.profile_metadata(c["profiles"][role],data,role,c["pair_receipt_sha256"])
+        write_new(root/(role+"-profile.json"),encoded(c["profiles"][role]))
+    write_new(root/"contract.json",encoded(c))
+
+def binreg(root,token,args,name):
+    tool=Path(__file__).resolve().parents[1]/"binary_registry/twoput.py"
+    # Only this subprocess sees the existing private token; no credentials in GUI.
+    env=dict(os.environ,GITHUB_TOKEN=token)
+    env.pop("DEST_TOKEN",None)
+    env.pop("GH_TOKEN",None)
+    out=root/(name+".json")
+    err=root/(name+".stderr")
+    with out.open("xb") as f,err.open("xb") as g:
+        p=subprocess.run([sys.executable,str(tool),*args],env=env,stdout=f,stderr=g,timeout=600)
+    need(p.returncode==0,"binreg command blocked")
+    return native.unique_json(native.read_regular(out,262144))
+
+def prepare(root,e,event):
+    pin=admission(e,event)
+    token=e.get("DEST_TOKEN")
+    need(bool(token),"existing protected credential required")
+    root.mkdir(mode=0o700,exist_ok=False)
+    c=fetch_contract(historical.request,token,pin)
+    stage(root,c,historical.request,token)
+    probe=binreg(root,token,["probe","--repo",DEST,"--write-test"],"binreg-probe")
+    need(probe.get("checks",{}).get("visibility")=="private"
+         and any(x in probe.get("route_order",[]) for x in ("git","api")), "private binreg route unavailable")
+    print("CLEAN_MEASUREMENT_INPUTS_AND_PRIVATE_ROUTE_VERIFIED")
+
+def process_count():
+    text=subprocess.check_output(["swift","-e",
+        'import AppKit; print(NSRunningApplication.runningApplications(withBundleIdentifier: "net.pixiv.vroid.macosx").count)'],text=True)
+    return int(text.strip())
+
+def gui_roles(root):
+    need(sys.platform=="darwin" and os.environ.get("RUNNER_OS")=="macOS"
+         and not any(os.environ.get(k) for k in ("DEST_TOKEN","GH_TOKEN","GITHUB_TOKEN")),"token-free GUI required")
+    c=contract_schema(native.unique_json(native.read_regular(root/"contract.json",65536)))
+    temp=Path(os.environ["RUNNER_TEMP"])
+    startup=Path(__file__).resolve().parents[1]/"production_qa/morwen_public_recovery_startup.sh"
+    raw=native.read_regular(startup,131072)
+    need(hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()=="abdb65aeebc9ade3bbebaba7dabb5599d7d1d55c","startup pin")
+    marker=b"# Preserve immutable input before attempting any GUI action."
+    need(raw.count(marker)==1,"startup boundary")
+    prefix=root/"startup.sh"
+    write_new(prefix,raw.split(marker)[0])
+    document=Path.home()/"Documents/model.vroid"
+    gui=temp/"two-gui"
+    for role in ROLES:
+        need(process_count()==0 and not os.path.lexists(document),"fresh app session required")
+        session=root/(role+"-session")
+        session.mkdir(mode=0o700)
+        (session/"evidence").mkdir(mode=0o700)
+        with (session/"startup.log").open("xb") as log:
+            subprocess.run(["bash",str(prefix)],cwd=session,stdout=log,stderr=log,check=True,timeout=360)
+            access=(session/"evidence/input-access.txt").read_text().splitlines()
+            need("true" in access and "1024 768" in access,"qualified display/access")
+            # Previously qualified welcome Skip, only on observed matching screen.
+            shot=session/"welcome.png"
+            subprocess.run([str(gui),"screenshot",str(shot)],stdout=log,stderr=log,check=True)
+            ocr=subprocess.check_output([str(gui),"ocr",str(shot)],text=True)
+            if "Welcome to VRoid Studio" in ocr:
+                subprocess.run(["swift",str(temp/"vroid-click.swift"),str(shot),"Skip","Welcome to VRoid Studio"],
+                               stdout=log,stderr=log,check=True)
+                time.sleep(5)
+            subprocess.run([sys.executable,"-m","blueprint_engine.morwen_clean_measurement_export",
+                            str(gui),str(document),str(root/role),str(root/(role+"-profile.json")),
+                            c["profile_sha256"][role],str(root/"pair"),c["pair_receipt_sha256"],role],
+                           stdout=log,stderr=log,check=True,timeout=600)
+        # Normal quit only. Never kill a dirty editor or replace a live model.
+        subprocess.run(["osascript","-e",'tell application id "net.pixiv.vroid.macosx" to quit'],
+                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=30)
+        for _ in range(20):
+            if process_count()==0: break
+            time.sleep(1)
+        need(process_count()==0,"editor did not exit cleanly")
+        data=export.read_pinned_json(root/"pair/pair-receipt.json",c["pair_receipt_sha256"])
+        export.check_source(document,root/"pair"/(role+".vroid"),data["source_sha256"][role],data["native_members"][role])
+        retired=session/"reopened-copy.vroid"
+        need(not os.path.lexists(retired),"retired copy already exists")
+        document.rename(retired)
+        export.check_source(retired,root/"pair"/(role+".vroid"),data["source_sha256"][role],data["native_members"][role])
+    print("CLEAN_MEASUREMENT_BOTH_ROLE_EXPORTS_REVIEW_REQUIRED")
+
+def preserve(root,e,event):
+    admission(e,event)
+    token=e.get("DEST_TOKEN")
+    need(bool(token),"existing protected credential required")
+    private_repo(historical.request,token)
+    c=contract_schema(native.unique_json(native.read_regular(root/"contract.json",65536)))
+    output=root/"Morwen-clean-measurement-pair.zip"
+    digest_value=export.pack_measurement_pair(root/"pair",c["pair_receipt_sha256"],
+        {r:root/r for r in ROLES},{r:(root/(r+"-profile.json"),c["profile_sha256"][r]) for r in ROLES},output)
+    probe=native.unique_json(native.read_regular(root/"binreg-probe.json",262144))
+    need(probe.get("checks",{}).get("visibility")=="private","private probe required")
+    routes=probe.get("route_order",[])
+    # No unqualified large API upload/inbox fallback. Preserve the bound and
+    # require a separately qualified route if this actual output exceeds it.
+    route="git" if "git" in routes else "api" if "api" in routes and output.stat().st_size<=40*1024*1024 else None
+    need(route is not None,"private registration route/size unqualified")
+    run=e["GITHUB_RUN_ID"]
+    req=dict(schema="binreg/1",repo=DEST,base="main",branch="asset/morwen-measurement-"+run,
+             agent="chatgpt",task="morwen-clean-measurement-"+run,message="Register private clean VRM measurement pair",
+             pr=dict(open=True,automerge=False,title="Private Morwen measurement candidate"),
+             files=[dict(src=output.name,dest="assets/candidates/morwen-measurement/"+run+"/"+output.name,
+                         approval="candidate-private",approval_ref="Protected reviewed measurement run "+run,
+                         rights="Private measurement only; exact reviewed VRM metadata in package")])
+    req_path=root/"binreg-request.json"
+    write_new(req_path,encoded(req))
+    result=binreg(root,token,["push",str(req_path),"--transport",route],"binreg-result")
+    rows=result.get("readback",[])
+    need(result.get("visibility")=="private" and result.get("status")=="REGISTERED"
+         and result.get("receipt") and len(rows)==1 and rows[0].get("ok") is True
+         and digest(output.read_bytes())==digest_value,"private registration readback")
+    print("CLEAN_MEASUREMENT_PRIVATE_BINREG_READBACK_VERIFIED")
+
+def main():
+    os.umask(0o077)
+    root=Path(os.environ["RUNNER_TEMP"])/"morwen-clean-measurement"
+    step=sys.argv[1]
+    if step=="gui":
+        gui_roles(root)
+    else:
+        event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+        if step=="prepare": prepare(root,os.environ,event)
+        elif step=="preserve": preserve(root,os.environ,event)
+        else: raise ValueError("unknown step")
+
+if __name__=="__main__":
+    try: main()
+    except (Exception,SystemExit):
+        print("CLEAN_MEASUREMENT_STEP_BLOCKED")
+        raise SystemExit(1) from None
