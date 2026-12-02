@@ -31,6 +31,11 @@ jobs:
             tools/binary_registry
           path: .binreg-tool
       - name: Exercise exact reusable workflow self-test and failure exit
+        env:
+          GIT_AUTHOR_NAME: binreg offline test
+          GIT_AUTHOR_EMAIL: binreg-test@example.invalid
+          GIT_COMMITTER_NAME: binreg offline test
+          GIT_COMMITTER_EMAIL: binreg-test@example.invalid
         shell: bash
         run: |
           set -euo pipefail
