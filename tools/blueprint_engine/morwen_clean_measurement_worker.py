@@ -292,7 +292,7 @@ def registration_files(root,output,digest_value,route,run,kind):
     files=[]
     for part in manifest["parts"]:
         name=part["file"]
-        need(re.fullmatch(r"part-[0-9]{5}\\.bin",name) is not None,"chunk filename")
+        need(re.fullmatch(r"part-[0-9]{5}\.bin",name) is not None,"chunk filename")
         payload=native.read_regular(chunks/name,registry.API_MAX)
         need(digest(payload)==part["sha256"] and len(payload)==part["size"],"chunk pin")
         files.append((chunks/name,dest+".parts/"+name,part["sha256"],len(payload)))
@@ -329,7 +329,7 @@ def recover_receipt(root,token,req_path,req,route,files):
         obj=gh.call("GET","contents/"+path+"?ref="+tip,ok404=True)
         if obj is None:
             receipt=registry.make_receipt(full,rid,route,DEST,"private")
-            raw=(json.dumps(receipt,indent=1,ensure_ascii=False)+"\\n").encode()
+            raw=(json.dumps(receipt,indent=1,ensure_ascii=False)+"\n").encode()
             registry.commit_items(gh,route,"main",req["branch"],[(path,raw)],"binreg: recover verified role receipt",log=lambda _:None)
             tip=gh.ref_sha(req["branch"])
             obj=gh.call("GET","contents/"+path+"?ref="+tip)
