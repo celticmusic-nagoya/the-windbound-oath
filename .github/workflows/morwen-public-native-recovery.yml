@@ -102,6 +102,39 @@ jobs:
           else
             echo ROW_SELECTOR_LINUX_NOT_RUN
           fi
+  vision-fixture:
+    # Public standard runner, synthetic inputs only. No protected environment,
+    # application launch, native restoration, token, artifact or private transfer.
+    if: >-
+      github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
+      github.event.repository.private == false &&
+      (github.event_name == 'pull_request' || github.event_name == 'push')
+    runs-on: macos-15
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Exercise actual Vision and CoreGraphics with synthetic fixture only
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = macOS
+          test "$(uname -m)" = arm64
+          test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = 031af8dd76109cca87b2b6af48cf6722b9e2081d
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_vision_fixture.swift)" = 48e205d05ff177cf8d1231f8fa3017bd06beb94d
+          test "$(git hash-object tools/production_qa/test_morwen_public_recovery_clean_vision.py)" = 68cdf49fed798e2e64143f0c2c246359a031820e
+          dir="$(mktemp -d "$RUNNER_TEMP/clean-vision-fixture.XXXXXX")"
+          swiftc tools/production_qa/morwen_public_recovery_clean_body_row.swift -o "$dir/row"
+          "$dir/row" --selftest
+          swiftc tools/production_qa/morwen_public_recovery_clean_vision_fixture.swift -o "$dir/fixture"
+          "$dir/fixture" "$dir"
+          python3 tools/production_qa/test_morwen_public_recovery_clean_vision.py "$dir/row" "$dir"
   clean-body-authoring:
     # Existing protected main-push route. Never expose environment secrets to PR code.
     # The reviewed merge message deliberately selects this one detached production batch.
@@ -114,7 +147,7 @@ jobs:
       github.run_attempt == 1 &&
       vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true' &&
       startsWith(github.event.head_commit.message, '[MORWEN-CLEAN-DIAGNOSTIC-C33]')
-    needs: test
+    needs: [test, vision-fixture]
     runs-on: macos-15
     timeout-minutes: 45
     environment: two-private-preservation
