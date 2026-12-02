@@ -96,3 +96,59 @@ class MeasurementWorkerTests(unittest.TestCase):
         self.assertEqual(m.fetch_contract(api,"synthetic",m.digest(raw)),c)
         with self.assertRaises(ValueError):m.fetch_contract(api,"synthetic","0"*64)
         self.assertFalse(any(url.endswith("/heads/main") for url in calls))
+
+    def test_failure_pack_allowlist_and_integrity(self):
+        from pathlib import Path
+        import json
+        import tempfile
+        import zipfile
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            session=root/"standard-session"
+            session.mkdir(mode=0o700)
+            (session/"export-started").write_bytes(b"STARTED")
+            (session/"startup.log").write_text("never include")
+            (session/"reopened-copy.vroid").write_bytes(b"never include")
+            role=root/"standard"
+            role.mkdir(mode=0o700)
+            for n in ("measurement-home","measurement-open-dialog","measurement-open-selected",
+                      "measurement-reopened-editor","export-editor"):
+                Image.new("RGB",(1024,768)).save(role/(n+".png"))
+            (role/"vrm-options.png").write_bytes(b"corrupt")
+            (role/"measurement.vrm").write_bytes(b"never include")
+            (role/"export-editor.txt").write_text("never include")
+            (role/"arbitrary.png").write_bytes(b"never include")
+            out=root/"failure.zip"
+            pin=m.failure_package(root,out,"a"*64,"1","b"*40)
+            self.assertEqual(pin,m.digest(out.read_bytes()))
+            with zipfile.ZipFile(out) as z:
+                self.assertIsNone(z.testzip())
+                names=set(z.namelist())
+                self.assertEqual(len(names),6)
+                self.assertNotIn("standard/measurement-home.png",names)
+                self.assertTrue(all(n.endswith(".png") or n.endswith(".json") for n in names))
+                receipt=json.loads(z.read("failure-receipt.json"))
+                self.assertEqual(receipt["roles"]["standard"]["markers"],["export-started"])
+                self.assertEqual(receipt["roles"]["standard"]["rejected"],["vrm-options"])
+                self.assertEqual(receipt["D4"],"NOT_ASSESSED")
+                hashes=json.loads(z.read("SHA256SUMS.json"))
+                self.assertEqual(set(hashes),names-{"SHA256SUMS.json"})
+                self.assertTrue(all(m.digest(z.read(n))==v for n,v in hashes.items()))
+            with self.assertRaises(FileExistsError):
+                m.failure_package(root,out,"a"*64,"1","b"*40)
+
+    def test_failure_pack_no_captures(self):
+        from pathlib import Path
+        import json
+        import tempfile
+        import zipfile
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            out=root/"failure.zip"
+            m.failure_package(root,out,"a"*64,"1","b"*40)
+            with zipfile.ZipFile(out) as z:
+                self.assertEqual(set(z.namelist()),{"failure-receipt.json","SHA256SUMS.json"})
+                receipt=json.loads(z.read("failure-receipt.json"))
+                self.assertEqual(receipt["roles"]["candidate"]["captures"],[])
+                self.assertFalse(receipt["formal_adoption"])

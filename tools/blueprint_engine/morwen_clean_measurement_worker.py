@@ -13,6 +13,8 @@ import re
 import subprocess
 import sys
 import time
+import io
+import zipfile
 
 from blueprint_engine import morwen_body_source_pair as pair
 from blueprint_engine import morwen_clean_measurement_export as export
@@ -188,6 +190,7 @@ def gui_roles(root):
         session=root/(role+"-session")
         session.mkdir(mode=0o700)
         (session/"evidence").mkdir(mode=0o700)
+        write_new(session/"startup-started",b"STARTED")
         with (session/"startup.log").open("xb") as log:
             subprocess.run(["bash",str(prefix)],cwd=session,stdout=log,stderr=log,check=True,timeout=360)
             access=(session/"evidence/input-access.txt").read_text().splitlines()
@@ -200,10 +203,12 @@ def gui_roles(root):
                 subprocess.run(["swift",str(temp/"vroid-click.swift"),str(shot),"Skip","Welcome to VRoid Studio"],
                                stdout=log,stderr=log,check=True)
                 time.sleep(5)
+            write_new(session/"export-started",b"STARTED")
             subprocess.run([sys.executable,"-m","blueprint_engine.morwen_clean_measurement_export",
                             str(gui),str(document),str(root/role),str(root/(role+"-profile.json")),
                             c["profile_sha256"][role],str(root/"pair"),c["pair_receipt_sha256"],role],
                            stdout=log,stderr=log,check=True,timeout=600)
+            write_new(session/"export-returned",b"RETURNED")
         # Normal quit only. Never kill a dirty editor or replace a live model.
         subprocess.run(["osascript","-e",'tell application id "net.pixiv.vroid.macosx" to quit'],
                        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=30)
@@ -217,6 +222,7 @@ def gui_roles(root):
         need(not os.path.lexists(retired),"retired copy already exists")
         document.rename(retired)
         export.check_source(retired,root/"pair"/(role+".vroid"),data["source_sha256"][role],data["native_members"][role])
+        write_new(session/"quit-verified",b"VERIFIED")
     print("CLEAN_MEASUREMENT_BOTH_ROLE_EXPORTS_REVIEW_REQUIRED")
 
 def preserve(root,e,event):
@@ -230,6 +236,12 @@ def preserve(root,e,event):
     output=root/"Morwen-clean-measurement-pair.zip"
     digest_value=export.pack_measurement_pair(root/"pair",c["pair_receipt_sha256"],
         {r:root/r for r in ROLES},{r:(root/(r+"-profile.json"),c["profile_sha256"][r]) for r in ROLES},output)
+    register_private_package(root,e,token,output,digest_value,"pair")
+    print("CLEAN_MEASUREMENT_PRIVATE_BINREG_READBACK_VERIFIED")
+
+def register_private_package(root,e,token,output,digest_value,kind):
+    need(kind in ("pair","failure"),"registration scope")
+    private_repo(request,token)
     probe=native.unique_json(native.read_regular(root/"binreg-probe.json",262144))
     need(probe.get("checks",{}).get("visibility")=="private","private probe required")
     routes=probe.get("route_order",[])
@@ -239,19 +251,100 @@ def preserve(root,e,event):
     need(route is not None,"private registration route/size unqualified")
     run=e["GITHUB_RUN_ID"]
     req=dict(schema="binreg/1",repo=DEST,base="main",branch="asset/morwen-measurement-"+run,
-             agent="chatgpt",task="morwen-clean-measurement-"+run,message="Register private clean VRM measurement pair",
+             agent="chatgpt",task="morwen-clean-measurement-"+run+"-"+kind,message="Register private clean VRM measurement "+kind,
              pr=dict(open=True,automerge=False,title="Private Morwen measurement candidate"),
              files=[dict(src=output.name,dest="assets/candidates/morwen-measurement/"+run+"/"+output.name,
                          approval="candidate-private",approval_ref="Protected reviewed measurement run "+run,
-                         rights="Private measurement only; exact reviewed VRM metadata in package")])
-    req_path=root/"binreg-request.json"
+                         rights="Private measurement only; no public distribution or formal adoption")])
+    req_path=root/("binreg-"+kind+"-request.json")
     write_new(req_path,encoded(req))
-    result=binreg(root,token,["push",str(req_path),"--transport",route],"binreg-result")
+    result=binreg(root,token,["push",str(req_path),"--transport",route],"binreg-"+kind+"-result")
     rows=result.get("readback",[])
     need(result.get("visibility")=="private" and result.get("status")=="REGISTERED"
          and result.get("receipt") and len(rows)==1 and rows[0].get("ok") is True
          and digest(output.read_bytes())==digest_value,"private registration readback")
-    print("CLEAN_MEASUREMENT_PRIVATE_BINREG_READBACK_VERIFIED")
+
+# Only bounded fixed-name full-frame evidence. No native/VRM data, raw logs,
+# OCR, profile contents, arbitrary paths or credentials.
+FAILURE_STAGES={"startup-started":b"STARTED","export-started":b"STARTED",
+                "export-returned":b"RETURNED","quit-verified":b"VERIFIED"}
+FAILURE_SHOTS=("measurement-home","measurement-open-dialog","measurement-open-selected",
+               "measurement-reopened-editor","export-editor","export-menu","vrm-options",
+               *tuple(f"vrm-metadata-{p}-{i}" for p in range(2) for i in range(5)),
+               *tuple(f"metadata-{f}-{p}" for f in ("name","version","creator") for p in ("before","after")),
+               "vrm-metadata-bottom","vrm-permissions","vrm-native-save")
+
+def failure_package(root,output,contract_pin,run,revision):
+    root,output=Path(root),Path(output)
+    export.private_directory(root)
+    need(output.parent==root and sha(contract_pin) and sha(revision,40)
+         and re.fullmatch("[1-9][0-9]{0,19}",run),"failure package identity")
+    entries={}
+    roles={}
+    for role in ROLES:
+        session=root/(role+"-session")
+        directory=root/role
+        state={"markers":[],"captures":[],"rejected":[]}
+        roles[role]=state
+        if os.path.lexists(session):
+            export.private_directory(session)
+            for name,value in FAILURE_STAGES.items():
+                p=session/name
+                if os.path.lexists(p):
+                    if not p.is_symlink() and p.is_file() and p.stat().st_size<=32:
+                        if p.read_bytes()==value:
+                            state["markers"].append(name)
+        if not os.path.lexists(directory):
+            continue
+        export.private_directory(directory)
+        # Latest four available qualified full-screen captures per role.
+        for name in reversed(FAILURE_SHOTS):
+            p=directory/(name+".png")
+            if not os.path.lexists(p):
+                continue
+            try:
+                raw=native.read_regular(p,native.PNG_CAP)
+                native.png_evidence(raw)
+                need(sum(map(len,entries.values()))+len(raw)<=24*1024*1024,"diagnostic budget")
+            except (ValueError,OSError):
+                state["rejected"].append(name)
+                continue
+            entries[role+"/"+p.name]=raw
+            state["captures"].append(name)
+            if len(state["captures"])==4:
+                break
+    entries["failure-receipt.json"]=encoded(dict(status="PRIVATE_MEASUREMENT_FAILURE_DIAGNOSTIC_ONLY",
+        run_id=run,revision=revision,contract_sha256=contract_pin,roles=roles,
+        formal_adoption=False,D4="NOT_ASSESSED",anatomical_ratio="NOT_MEASURED",
+        limitations=["No claim of export success; bounded screenshots only.",
+                     "No native/VRM output included; no inferred failure cause."]))
+    entries["SHA256SUMS.json"]=encoded({n:digest(raw) for n,raw in entries.items()})
+    buf=io.BytesIO()
+    with zipfile.ZipFile(buf,"w",zipfile.ZIP_STORED) as z:
+        for name,raw in sorted(entries.items()):
+            info=zipfile.ZipInfo(name)
+            info.external_attr=0o100600<<16
+            z.writestr(info,raw)
+    raw=buf.getvalue()
+    need(len(raw)<=native.CAP,"diagnostic cap")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        need(z.testzip() is None and set(z.namelist())==set(entries)
+             and all(z.read(n)==v for n,v in entries.items()),"diagnostic readback")
+    write_new(output,raw)
+    return digest(raw)
+
+def preserve_failure(root,e,event):
+    pin=admission(e,event)
+    token=e.get("DEST_TOKEN")
+    need(bool(token),"existing protected credential required")
+    private_repo(request,token)
+    raw=native.read_regular(root/"contract.json",65536)
+    need(digest(raw)==pin,"failure contract binding")
+    contract_schema(native.unique_json(raw))
+    output=root/"Morwen-clean-measurement-failure.zip"
+    digest_value=failure_package(root,output,pin,e["GITHUB_RUN_ID"],e["GITHUB_SHA"])
+    register_private_package(root,e,token,output,digest_value,"failure")
+    print("CLEAN_MEASUREMENT_FAILURE_DIAGNOSTIC_PRIVATE_READBACK_VERIFIED")
 
 
 def review_packet(seed, standard_path, morph_path, output):
@@ -308,6 +401,7 @@ def main():
         event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
         if step=="prepare": prepare(root,os.environ,event)
         elif step=="preserve": preserve(root,os.environ,event)
+        elif step=="preserve-failure": preserve_failure(root,os.environ,event)
         else: raise ValueError("unknown step")
 
 if __name__=="__main__":

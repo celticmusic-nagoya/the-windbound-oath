@@ -415,6 +415,7 @@ jobs:
           ) > install.log 2>&1 || { echo CLEAN_QUALIFICATION_INSTALL_BLOCKED; exit 1; }
           echo CLEAN_QUALIFICATION_SIGNED_INSTALL_PASS
       - name: Restore reopen and export two clean roles without credentials
+        id: measurement_gui
         shell: bash
         run: |
           set -euo pipefail
@@ -425,3 +426,9 @@ jobs:
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
         run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker preserve'
+      - name: Preserve bounded observed GUI failure evidence privately
+        if: failure() && steps.measurement_gui.outcome == 'failure'
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+        run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker preserve-failure'
