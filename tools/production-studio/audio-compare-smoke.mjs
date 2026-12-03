@@ -293,6 +293,17 @@ try{
    await p.setViewportSize({width:1280,height:844});
    await p.locator('#music-library').screenshot({path:'qa-output/music-direct-desktop.png'});
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   const harpIndex=committedCatalog.findIndex(t=>t.file==='D18-R02-B.ogg');
+   assert.ok(harpIndex>=0);
+   await p.locator('#music-direct-player').evaluate(a=>{a.play=()=>Promise.reject(new DOMException('Test playback rejection','NotAllowedError'));});
+   await p.locator('#music-direct-list button').nth(harpIndex).click();
+   await p.waitForFunction(()=>document.getElementById('music-direct-status').textContent.includes('下の再生ボタン'));
+   assert.match(await p.locator('#music-direct-status').innerText(),/権利確認済み（CC0素材）.*正式採用前.*照合済み/);
+   assert.match(await p.locator('#mini-track').innerText(),/権利確認済み（CC0素材）.*正式採用前/);
+   await p.locator('#music-direct-player').evaluate(a=>{delete a.play;});
+   await p.locator('#mini-toggle').click();
+   await p.waitForFunction(()=>{const a=document.getElementById('music-direct-player');return !a.paused&&a.currentTime>0;});
+   console.log('PASS: rights/adoption and integrity labels survive blocked autoplay; manual mini-player recovery');
  }finally{await liveBrowser.close();}
  console.log('PASS: all '+committedCatalog.length+' committed Oggs exact hashes, credits, rights/adoption labels, direct native playback/duration/loop with default Chromium policy');
  const directErrors=[];directPage.on('pageerror',e=>directErrors.push(e.message));
@@ -361,6 +372,7 @@ try{
  assert.equal(requests,1);assert.match(await directPage.locator('#music-direct-status').innerText(),/照合済み/);
  await directPage.locator('#music-direct-list button').nth(1).click();
  await directPage.waitForFunction(()=>document.getElementById('music-direct-status').textContent.includes('SHA-256不一致'));
+ assert.match(await directPage.locator('#music-direct-status').innerText(),/正式採用前.*SHA-256不一致/);
  assert.equal(await directPage.locator('#music-direct-player').getAttribute('src'),null);
  assert.equal(await directPage.locator('#studio-mini-player').isVisible(),false);
  assert.deepEqual(directErrors,[]);await directPage.close();

@@ -239,7 +239,9 @@ function privateReviewState(t){
 let directGeneration=0,directURL=null,directAbort=null,directTrack=null;
 function resetDirect(){directGeneration++;directAbort?.abort();directAbort=null;directPlayer.pause();directPlayer.removeAttribute("src");directPlayer.load();directPlayer.hidden=true;if(directURL)URL.revokeObjectURL(directURL);directURL=null;directTrack=null;if(miniSource===directPlayer)miniSource=null;updateMini();}
 async function playDirect(t){
-  resetDirect();const token=directGeneration,controller=new AbortController();directAbort=controller;directStatus.textContent=t.title+"｜取得・照合中";
+  resetDirect();const token=directGeneration,controller=new AbortController();directAbort=controller;
+  const label=t.title+(t.credit?" — "+t.credit:"")+"｜"+directReviewState(t);
+  directStatus.textContent=label+"｜取得・照合中";
   try{
     const response=await fetch(new URL("music-preview/"+t.file,location.href),{signal:controller.signal,credentials:"omit",redirect:"error"});
     require(response.ok,"音源を取得できません");
@@ -249,9 +251,9 @@ async function playDirect(t){
     require(blob.size===t.bytes&&await hash(await blob.arrayBuffer())===t.sha,"音源SHA-256不一致");
     if(token!==directGeneration)return;
     directURL=URL.createObjectURL(blob);directPlayer.src=directURL;directPlayer.hidden=false;directPlayer.loop=t.loop===true;directTrack=t;miniSource=directPlayer;updateMini();
-    directStatus.textContent=t.title+(t.credit?" — "+t.credit:"")+"｜照合済み・"+directReviewState(t);
-    try{await directPlayer.play();}catch{if(token===directGeneration)directStatus.textContent=t.title+(t.credit?" — "+t.credit:"")+"｜下の再生ボタンで開始してください";}
-  }catch(e){if(token===directGeneration)directStatus.textContent="再生できません："+e.message;}
+    directStatus.textContent=label+"｜照合済み";
+    try{await directPlayer.play();}catch{if(token===directGeneration)directStatus.textContent=label+"｜照合済み・下の再生ボタンで開始してください";}
+  }catch(e){if(token===directGeneration)directStatus.textContent=label+"｜再生できません："+e.message;}
   finally{if(token===directGeneration)directAbort=null;}
 }
 const eligible=directCatalog.filter(t=>t&&/^[a-zA-Z0-9_-]+\.ogg$/.test(t.file)&&/^[0-9a-f]{64}$/.test(t.sha)&&Number.isSafeInteger(t.bytes)&&t.bytes>0&&t.bytes<=16*1024*1024&&typeof t.title==="string"&&t.title.length>0);
