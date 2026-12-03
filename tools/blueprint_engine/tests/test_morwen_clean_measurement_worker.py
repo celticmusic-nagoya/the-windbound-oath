@@ -264,20 +264,50 @@ class MeasurementWorkerTests(unittest.TestCase):
                     self.assertEqual(kwargs,dict(binary=True,limit=a["size"]))
                     return blobs[role]
             raise AssertionError(url)
+        public_calls=[]
+        def public_get(url):
+            public_calls.append(url)
+            for role,a in archives.items():
+                prefix="https://api.github.com/repos/"+m.REPO+"/actions/runs/"+a["run_id"]
+                rid=int(a["run_id"])
+                if url==prefix:
+                    return dict(id=rid,head_sha=a["revision"],workflow_id=433470232,
+                                path=".github/workflows/morwen-public-native-recovery.yml",
+                                event="push",head_branch="main",run_attempt=1,
+                                actor=dict(id=315379131),repository=dict(id=1408120919),
+                                head_repository=dict(id=1408120919),status="completed",conclusion="success")
+                if url==prefix+"/attempts/1/jobs?per_page=100":
+                    names=(("Actual VRoid New Fem Save Reopen (disposable standard document)",
+                            "Preserve new standard native before morphology")
+                           if role=="standard" else
+                           ("Actual VRoid checkpoint reopen (exact verified fresh standard)",
+                            "Actual first body morphology edit, save and reopen",
+                            "Preserve actual new edited native in existing protected private repository"))
+                    return dict(total_count=1,jobs=[dict(name="clean-body-authoring",
+                                run_id=rid,run_attempt=1,status="completed",
+                                steps=[dict(name=n,status="completed",conclusion="success") for n in names])])
+            raise AssertionError(url)
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); p=root/"seed.json";p.write_bytes(m.encoded(seed))
             pin=m.digest(p.read_bytes())
             out=root/"review"
-            c=m.fetch_review_packet(p,pin,out,api,"synthetic")
+            c=m.fetch_review_packet(p,pin,out,api,"synthetic",public_get)
             self.assertEqual(c["review_state"],"PENDING_CONTRACT_REVIEW_NOT_EXECUTABLE")
             self.assertEqual(set(x.name for x in root.iterdir()),{"seed.json","review"})
             self.assertEqual(set(x.name for x in out.iterdir()),{"pair-receipt.json","pending-contract.json"})
             self.assertEqual(len(calls),6)
-            with self.assertRaises(ValueError): m.fetch_review_packet(p,pin,out,api,"synthetic")
-            with self.assertRaises(ValueError): m.fetch_review_packet(p,"f"*64,root/"wrong",api,"synthetic")
+            self.assertEqual(len(public_calls),4)
+            def bad_public(url):
+                raise ValueError("public source unavailable")
+            with self.assertRaises(ValueError):
+                m.fetch_review_packet(p,pin,root/"no-source",api,"synthetic",bad_public)
+            self.assertEqual(len(calls),6)
+            self.assertFalse((root/"no-source").exists())
+            with self.assertRaises(ValueError): m.fetch_review_packet(p,pin,out,api,"synthetic",public_get)
+            with self.assertRaises(ValueError): m.fetch_review_packet(p,"f"*64,root/"wrong",api,"synthetic",public_get)
             self.assertEqual(len(calls),6)
             blobs["morph"]=b"wrong"
-            with self.assertRaises(ValueError): m.fetch_review_packet(p,pin,root/"bad",api,"synthetic")
+            with self.assertRaises(ValueError): m.fetch_review_packet(p,pin,root/"bad",api,"synthetic",public_get)
             self.assertFalse((root/"bad").exists())
             self.assertEqual(set(x.name for x in root.iterdir()),{"seed.json","review"})
 

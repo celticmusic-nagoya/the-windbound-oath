@@ -231,6 +231,39 @@ def validate_source_run(role, archive, run, jobs):
             "status": "SOURCE_RUN_PROVENANCE_ONLY"}
 
 
+def public_source_get(url):
+    """Unauthenticated public Actions metadata only; never send the private token."""
+    import urllib.request
+    from release_transport import NoRedirect
+    prefix = "https://api.github.com/repos/" + REPO + "/actions/runs/"
+    need(url.startswith(prefix) and re.fullmatch(
+         r"[1-9][0-9]{0,19}(?:/attempts/1/jobs\?per_page=100)?",
+         url[len(prefix):]) is not None, "public source endpoint")
+    req = urllib.request.Request(url, headers={
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "TWO-source-provenance"}, method="GET")
+    with urllib.request.build_opener(NoRedirect()).open(req, timeout=20) as response:
+        raw = response.read(2 * 1024 * 1024 + 1)
+    need(len(raw) <= 2 * 1024 * 1024, "public source metadata size")
+    return native.unique_json(raw)
+
+
+def fetch_source_run_provenance(archives, public_get):
+    """Fetch only exact archive-pinned public runs, never launch or claim a writer."""
+    need(set(archives) == {"standard", "morph"}, "source roles")
+    result = {}
+    for role in ("standard", "morph"):
+        archive = archives[role]
+        run_id = archive["run_id"]
+        need(isinstance(run_id, str) and re.fullmatch(r"[1-9][0-9]{0,19}", run_id),
+             "source run pin")
+        url = "https://api.github.com/repos/" + REPO + "/actions/runs/" + run_id
+        result[role] = validate_source_run(
+            role, archive, public_get(url), public_get(url + "/attempts/1/jobs?per_page=100"))
+    return result
+
+
 def stage(root,c,api,token):
     for role in ("standard","morph"):
         archive = c["archives"][role]
@@ -664,7 +697,7 @@ def review_packet(seed, standard_path, morph_path, output):
     return pending
 
 
-def fetch_review_packet(seed_path, seed_pin, output, api, token):
+def fetch_review_packet(seed_path, seed_pin, output, api, token, public_get=public_source_get):
     """Read-only reviewer convenience path, never an activation or write route.
 
     Uses the verified private Release reader or a pinned Git copy. No GitHub writes, application
@@ -695,6 +728,9 @@ def fetch_review_packet(seed_path, seed_pin, output, api, token):
     out=Path(output)
     export.private_directory(out.parent)
     need(not os.path.lexists(out),"refuse existing review output")
+    # Public source provenance is checked before any private archive download.
+    # No private credential, contract digest, or native bytes enter the public request.
+    fetch_source_run_provenance(archives, public_get)
     def get_only(credential,method,url,**kwargs):
         need(method=="GET","reviewer route is read-only")
         return api(credential,method,url,**kwargs)
