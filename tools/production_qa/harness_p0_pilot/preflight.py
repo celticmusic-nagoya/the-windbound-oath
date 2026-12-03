@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 import pathlib
 import subprocess
 import sys
@@ -11,9 +12,11 @@ def inspect(root, relative):
     path = root / relative
     if pathlib.Path(relative).is_absolute() or '..' in pathlib.Path(relative).parts:
         raise ValueError('unsafe relative path')
-    if not path.resolve().is_relative_to(root) or not path.is_file():
+    resolved = path.resolve()
+    if not resolved.is_relative_to(root) or not resolved.is_file():
         raise ValueError('missing or external file')
-    if any(part in {'vendor', 'node_modules', '.git', '__pycache__'} for part in path.relative_to(root).parts):
+    excluded = {'vendor', 'node_modules', '.git', '__pycache__'}
+    if any(excluded.intersection(candidate.relative_to(root).parts) for candidate in (path, resolved)):
         raise ValueError('excluded path')
     content = path.read_bytes()
     report = {'path': relative, 'sha256': hashlib.sha256(content).hexdigest()}
@@ -30,7 +33,12 @@ def inspect(root, relative):
                 return result
             def nonfinite(value):
                 raise ValueError('non-finite JSON value: ' + value)
-            json.loads(content, object_pairs_hook=unique, parse_constant=nonfinite)
+            def finite_float(value):
+                parsed = float(value)
+                if not math.isfinite(parsed):
+                    nonfinite(value)
+                return parsed
+            json.loads(content, object_pairs_hook=unique, parse_constant=nonfinite, parse_float=finite_float)
         elif path.suffix in {'.js', '.mjs', '.cjs', '.sh'}:
             command = ['bash', '-n', str(path)] if path.suffix == '.sh' else ['node', '--check', str(path)]
             result = subprocess.run(command, capture_output=True, text=True, timeout=15)

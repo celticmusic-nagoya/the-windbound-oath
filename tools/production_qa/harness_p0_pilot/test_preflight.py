@@ -33,6 +33,7 @@ class TestPreflight(unittest.TestCase):
     def test_bad_json(self): self.check('bad.json', '{"x":}', 1)
     def test_duplicate_json(self): self.check('dup.json', '{"x":1,"x":2}', 1)
     def test_nonfinite_json(self): self.check('nan.json', '{"x":NaN}', 1)
+    def test_overflow_json(self): self.check('overflow.json', '{"x":1e999}', 1)
     def test_vendor(self): self.check('vendor/x.js', 'const a=1;', 1)
     def test_unsupported(self): self.check('x.txt', 'hello', 1)
     def test_missing(self):
@@ -45,6 +46,15 @@ class TestPreflight(unittest.TestCase):
         (self.root / 'link.py').symlink_to(SCRIPT)
         result = subprocess.run([sys.executable, str(SCRIPT), '--root', str(self.root), 'link.py'], capture_output=True, text=True)
         self.assertEqual(result.returncode, 1)
+
+    def test_symlink_to_vendor(self):
+        vendor = self.root / 'vendor'
+        vendor.mkdir()
+        (vendor / 'x.py').write_text('x = 1')
+        (self.root / 'alias.py').symlink_to(vendor / 'x.py')
+        result = subprocess.run([sys.executable, str(SCRIPT), '--root', str(self.root), 'alias.py'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(json.loads(result.stdout)['results'][0]['detail'], 'excluded path')
 
 
 if __name__ == '__main__':
