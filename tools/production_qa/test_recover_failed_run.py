@@ -1,5 +1,5 @@
 import copy, json, subprocess, tempfile, pathlib, unittest
-from recover_failed_run import recover, recovery_receipt, Hold, ROUTES, REPO, RID, BOT, OWNER, ref_for
+from recover_failed_run import inspect_live_handoff, recover, recovery_receipt, Hold, ROUTES, REPO, RID, BOT, OWNER, ref_for
 
 class RecoveryTests(unittest.TestCase):
     def setUp(self):
@@ -112,6 +112,42 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertTrue(receipt['release_attempted'])
         self.assertEqual(receipt['lease_outcome'], 'RECONCILE_REQUIRED')
+
+    def test_cloud_post_write_handoff_readonly(self):
+        self.data[self.jobpath]['jobs'][0]['conclusion']='success'
+        self.data[self.jobpath]['jobs'][2]['conclusion']='failure'
+        result=inspect_live_handoff(self.api,self.refs.get)
+        self.assertEqual(result['status'],'HOLD')
+        self.assertTrue(result['producer_success'])
+        self.assertEqual(result['reason'],'EXTERNAL_STOP_ACK_AND_CHECKPOINT_REQUIRED')
+        self.assertFalse(result['writer_authorized'])
+        self.assertFalse(self.calls)
+        self.assertEqual(self.refs[self.ref],self.token)
+
+    def test_cloud_handoff_changed_ref(self):
+        self.refs[self.ref]='f'*40
+        self.assertRaises(Hold,inspect_live_handoff,self.api,self.refs.get)
+
+    def test_cloud_handoff_active(self):
+        self.data[self.activepaths[0]]=dict(total_count=1,workflow_runs=[{'id':999}])
+        result=inspect_live_handoff(self.api,self.refs.get)
+        self.assertEqual(result['reason'],'ACTIVE_WORKER')
+        self.assertFalse(result['writer_authorized'])
+
+    def test_cloud_handoff_bad_lineage(self):
+        self.data[self.parentpath]['object']['sha']='0'*40
+        self.assertRaises(Hold,inspect_live_handoff,self.api,self.refs.get)
+
+    def test_cloud_handoff_absent_not_authorized(self):
+        self.data[self.refpath]=[]
+        del self.refs[self.ref]
+        result=inspect_live_handoff(self.api,self.refs.get)
+        self.assertEqual(result['status'],'NO_LEASE_OBSERVED')
+        self.assertFalse(result['writer_authorized'])
+
+    def test_cloud_handoff_bad_job(self):
+        self.data[self.jobpath]['jobs'][0]['run_attempt']=2
+        self.assertRaises(Hold,inspect_live_handoff,self.api,self.refs.get)
 
     def test_receipt_success(self):
         receipt, status = recovery_receipt(self.api, self.refs.get, self.delete, self.run, True)

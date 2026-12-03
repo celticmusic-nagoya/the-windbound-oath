@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: Completed run ID (dry-run only)
+        description: Completed numeric run ID or live (read-only diagnostics)
         required: true
         type: string
 permissions:
@@ -45,8 +45,13 @@ jobs:
           python3 tools/production_qa/test_morwen_transfer_claim.py
           python3 tools/production_qa/test_morwen_transfer_bound.py
           python3 tools/production_qa/test_morwen_transfer_shallow_checkout.py
+      - name: Inspect live bound writer from hosted Git and API without writes
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'infra/recovery-cloud-readonly-20261203'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/production_qa/recover_failed_run.py --inspect-live-handoff
   historical-dry-run:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.ref == 'refs/heads/main' && github.event.inputs.run_id != 'live'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -62,6 +67,27 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           gh auth setup-git --hostname github.com
           python3 tools/production_qa/recover_failed_run.py
+  live-handoff-diagnostic:
+    # Reusable browser entry: no write capability, no native input or launch.
+    if: >-
+      github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.event.inputs.run_id == 'live'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Inspect live bound writer without mutation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/production_qa/recover_failed_run.py --inspect-live-handoff
   recover:
     permissions:
       actions: read
