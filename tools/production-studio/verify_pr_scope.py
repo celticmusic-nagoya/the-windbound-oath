@@ -16,7 +16,14 @@ ALLOWED = {
 }
 RECEIPT = re.compile(r"\.binreg/receipts/\d{8}-([0-9a-f]{16})\.json")
 OGG = re.compile(r"tools/production-studio/music-preview/[A-Za-z0-9][A-Za-z0-9._-]*\.ogg")
-LIMIT = 95 * 1024 * 1024
+LIMIT = 16 * 1024 * 1024  # existing direct player limit
+PREVIEW_DIR = "tools/production-studio/music-preview/"
+PREVIEW_METADATA = {PREVIEW_DIR + name for name in ("README.md", "CREDITS-D09-D18.txt")}
+PROTECTED_SUFFIXES = (
+    ".ogg", ".opus", ".wav", ".flac", ".aiff", ".aif", ".mp3", ".m4a", ".aac",
+    ".mid", ".midi", ".abc", ".sf2", ".sf3", ".sfz", ".zip", ".7z", ".rar",
+    ".tar", ".gz", ".bz2", ".xz", ".blend", ".vroid", ".psd", ".kra", ".als",
+)
 
 
 def require(ok, reason):
@@ -38,8 +45,24 @@ def blob_sha(data):
 
 def verify_scope(changes, read, repo, branch, base):
     covered = set()
+    required = set()
     for path, status in changes.items():
-        if path.startswith("tools/production-studio/") or path in ALLOWED:
+        if path.startswith(PREVIEW_DIR):
+            if path in PREVIEW_METADATA:
+                require(status in ("A", "M"), "preview metadata must remain present")
+                raw = read(path)
+                require(len(raw) <= 131072 and b"\0" not in raw, "invalid preview metadata")
+                raw.decode("utf-8", errors="strict")
+            else:
+                require(OGG.fullmatch(path) is not None and status == "A",
+                        "only newly added review Ogg allowed: " + path)
+                required.add(path)
+            continue
+        if path.startswith("tools/production-studio/"):
+            require(not path.lower().endswith(PROTECTED_SUFFIXES),
+                    "protected audio/archive/native file outside preview intake: " + path)
+            continue
+        if path in ALLOWED:
             continue
         match = RECEIPT.fullmatch(path)
         require(match is not None and status == "A", "outside Studio scope: " + path)
@@ -74,6 +97,8 @@ def verify_scope(changes, read, repo, branch, base):
             require(hashlib.sha256(data).hexdigest() == entry.get("sha256"), "Ogg SHA-256 mismatch")
             require(blob_sha(data) == entry.get("git_blob"), "Ogg Git blob mismatch")
             covered.add(dest)
+    require(required == covered, "unregistered Ogg or unexpected receipt destination: " +
+            repr(sorted(required.symmetric_difference(covered))))
     return covered
 
 
@@ -183,6 +208,38 @@ class ScopeTests(unittest.TestCase):
         self.data = b"OggSdifferent-test"
         with self.assertRaises(ValueError):
             self.check()
+
+    def test_unregistered_preview(self):
+        del self.changes[self.path]
+        with self.assertRaisesRegex(ValueError, "unregistered Ogg"):
+            self.check()
+
+    def test_preview_allowlist(self):
+        for name in ("master.flac", "private.zip", "source.mid", "score.abc",
+                     "nested/test.ogg", "extra.txt", "renamed.bin", "x.OGG"):
+            path = PREVIEW_DIR + name
+            self.changes[path] = "A"
+            with self.assertRaises(ValueError):
+                self.check()
+            del self.changes[path]
+
+    def test_protected_outside_preview(self):
+        for name in ("archive.zip", "master.FLAC", "native.blend", "raw.wav", "candidate.ogg"):
+            path = "tools/production-studio/published/" + name
+            self.changes[path] = "A"
+            with self.assertRaises(ValueError):
+                self.check()
+            del self.changes[path]
+
+    def test_preview_metadata(self):
+        changes = {PREVIEW_DIR + "README.md": "M"}
+        self.assertEqual(verify_scope(changes, lambda p: b"valid text", "owner/repo", "work/test", "main"), set())
+        for content in (b"\x00binary", b"\xff"):
+            with self.assertRaises((ValueError, UnicodeError)):
+                verify_scope(changes, lambda p: content, "owner/repo", "work/test", "main")
+        changes[PREVIEW_DIR + "README.md"] = "D"
+        with self.assertRaises(ValueError):
+            verify_scope(changes, lambda p: b"text", "owner/repo", "work/test", "main")
 
     def test_duplicate_json_key(self):
         with self.assertRaises(ValueError):

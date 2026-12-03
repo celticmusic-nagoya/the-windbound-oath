@@ -230,6 +230,12 @@ const direct=document.createElement("section");direct.id="music-direct";direct.s
 direct.innerHTML='<h4 id="music-direct-title">すぐに試聴</h4><p id="music-direct-status" role="status"></p><audio id="music-direct-player" controls preload="none" hidden style="width:100%"></audio><div id="music-direct-list" class="audio-actions" style="display:grid;gap:8px"></div>';
 section.querySelector('label[for="music-pack"]').before(direct);
 const directStatus=direct.querySelector("#music-direct-status"),directPlayer=direct.querySelector("audio"),directList=direct.querySelector("#music-direct-list");
+function directReviewState(t){return t.file==="D18-R02-B.ogg"?"権利確認済み（CC0素材）・正式採用前":"Studio公開許可済み・正式採用前";}
+function privateReviewState(t){
+  if(t.file==="D18-R02-A.ogg")return "公開不可（権利未確認・歴史的比較資料）・正式採用前";
+  if(t.file==="D18-R01.ogg")return "非公開比較元・公開権利未確認・正式採用前";
+  return "私用試聴・公開権利／採用状態は個別確認";
+}
 let directGeneration=0,directURL=null,directAbort=null,directTrack=null;
 function resetDirect(){directGeneration++;directAbort?.abort();directAbort=null;directPlayer.pause();directPlayer.removeAttribute("src");directPlayer.load();directPlayer.hidden=true;if(directURL)URL.revokeObjectURL(directURL);directURL=null;directTrack=null;if(miniSource===directPlayer)miniSource=null;updateMini();}
 async function playDirect(t){
@@ -243,14 +249,14 @@ async function playDirect(t){
     require(blob.size===t.bytes&&await hash(await blob.arrayBuffer())===t.sha,"音源SHA-256不一致");
     if(token!==directGeneration)return;
     directURL=URL.createObjectURL(blob);directPlayer.src=directURL;directPlayer.hidden=false;directPlayer.loop=t.loop===true;directTrack=t;miniSource=directPlayer;updateMini();
-    directStatus.textContent=t.title+(t.credit?" — "+t.credit:"")+"｜照合済み・試聴候補";
+    directStatus.textContent=t.title+(t.credit?" — "+t.credit:"")+"｜照合済み・"+directReviewState(t);
     try{await directPlayer.play();}catch{if(token===directGeneration)directStatus.textContent=t.title+(t.credit?" — "+t.credit:"")+"｜下の再生ボタンで開始してください";}
   }catch(e){if(token===directGeneration)directStatus.textContent="再生できません："+e.message;}
   finally{if(token===directGeneration)directAbort=null;}
 }
 const eligible=directCatalog.filter(t=>t&&/^[a-zA-Z0-9_-]+\.ogg$/.test(t.file)&&/^[0-9a-f]{64}$/.test(t.sha)&&Number.isSafeInteger(t.bytes)&&t.bytes>0&&t.bytes<=16*1024*1024&&typeof t.title==="string"&&t.title.length>0);
 directStatus.textContent=eligible.length?eligible.length+"曲｜曲名をタップして再生（ZIP不要・未採用候補）":"直接再生用の公開許可済み音源は未登録です。保存済みの私用音源は下から利用できます。";
-for(const t of eligible){const button=document.createElement("button");button.type="button";button.textContent="▶ "+t.title+(t.credit?" — "+t.credit:"");button.style.cssText="min-height:48px;text-align:left;white-space:normal";button.addEventListener("click",()=>playDirect(t));directList.append(button);}
+for(const t of eligible){const button=document.createElement("button");button.type="button";button.textContent="▶ "+t.title+(t.credit?" — "+t.credit:"")+" ｜ "+directReviewState(t);button.style.cssText="min-height:48px;text-align:left;white-space:normal";button.addEventListener("click",()=>playDirect(t));directList.append(button);}
 if(eligible.some(t=>t.credits==="CREDITS-D09-D18.txt")){
  const link=document.createElement("a");link.id="music-direct-credits";link.href="music-preview/CREDITS-D09-D18.txt";link.textContent="楽曲・録音素材のクレジット／ライセンス・加工内容";link.rel="noopener noreferrer";direct.append(link);
 }
@@ -286,7 +292,7 @@ function updateMini(){
  mini.hidden=!visible;document.body.classList.toggle("has-mini-player",visible);
  if(!visible)return;
  const duration=Number.isFinite(p.duration)&&p.duration>0?p.duration:0;
- miniTitle.textContent=t.title+(p===directPlayer&&t.credit?" — "+t.credit:"");miniToggle.textContent=p.paused?"▶":"Ⅱ";miniToggle.setAttribute("aria-label",p.paused?"再生":"一時停止");
+ miniTitle.textContent=t.title+(p===directPlayer&&t.credit?" — "+t.credit:"")+" ｜ "+(p===directPlayer?directReviewState(t):privateReviewState(t));miniToggle.textContent=p.paused?"▶":"Ⅱ";miniToggle.setAttribute("aria-label",p.paused?"再生":"一時停止");
  miniSeek.disabled=!duration;miniSeek.max=String(duration||1);miniSeek.value=String(Math.min(p.currentTime,duration));miniElapsed.textContent=timeLabel(p.currentTime);miniDuration.textContent=timeLabel(duration);
 }
 for(const p of [directPlayer,player]){
@@ -323,12 +329,12 @@ async function importPack(file,token){
   require(Array.isArray(catalog)&&catalog.length===version.count,"楽曲一覧不正");const verified=[];for(const t of catalog){const bytes=entries.get(t.file);require(bytes&&bytes.byteLength===t.bytes&&await hash(bytes)===t.sha&&new TextDecoder().decode(bytes.slice(0,4))==="OggS","音源SHA不一致");verified.push({ ...t,bytes });}
   if(token!==gen)return;
   verifiedZip=new Blob([data],{type:"application/zip"});verifiedVersion=version;versionSelect.value=version.key;cacheControls();tracks=verified;urls=tracks.map(t=>URL.createObjectURL(new Blob([t.bytes],{type:"audio/ogg; codecs=opus"})));
-  for(let i=0;i<tracks.length;i++){const t=tracks[i];for(const select of [a,b]){const option=document.createElement("option");option.value=String(i);option.textContent=t.title+" / "+t.seconds.toFixed(1)+"秒";select.append(option);}}
+  for(let i=0;i<tracks.length;i++){const t=tracks[i];for(const select of [a,b]){const option=document.createElement("option");option.value=String(i);option.textContent=t.title+" / "+t.seconds.toFixed(1)+"秒 ｜ "+privateReviewState(t);select.append(option);}}
   for(let i=0;i<tracks.length;i++){
     const t=tracks[i],button=document.createElement("button");
     button.type="button";button.dataset.trackIndex=String(i);button.setAttribute("aria-pressed","false");
     button.style.cssText="min-height:48px;text-align:left;white-space:normal;overflow-wrap:anywhere";
-    button.textContent="▶ "+t.title+" ｜ "+t.group+" ・ "+t.seconds.toFixed(1)+"秒";
+    button.textContent="▶ "+t.title+" ｜ "+t.group+" ・ "+t.seconds.toFixed(1)+"秒 ｜ "+privateReviewState(t);
     button.addEventListener("click",()=>choose(i,{restart:true}));quick.append(button);
   }
   for(const name of new Set(tracks.map(t=>t.group)))group.add(new Option(name,name));
@@ -346,7 +352,7 @@ function updateList(){
   count.textContent=ids.length+" / "+tracks.length+" 曲";
   prev.disabled=pos<=0;next.disabled=ids.length===0||pos===ids.length-1;
 }
-function updateMode(){if(active<0)return;const t=tracks[active];player.loop=!sequential.checked&&t.loop;now.textContent=t.title+(sequential.checked?"｜連続再生":t.loop?"｜ループ":"｜1回再生");}
+function updateMode(){if(active<0)return;const t=tracks[active];player.loop=!sequential.checked&&t.loop;now.textContent=t.title+(sequential.checked?"｜連続再生":t.loop?"｜ループ":"｜1回再生")+"｜"+privateReviewState(t);}
 function step(delta){const ids=visibleIndices(),pos=ids.indexOf(active),i=ids[pos+delta];if(i!==undefined)choose(i,{restart:true});}
 group.addEventListener("change",updateList);
 sequential.addEventListener("change",updateMode);
