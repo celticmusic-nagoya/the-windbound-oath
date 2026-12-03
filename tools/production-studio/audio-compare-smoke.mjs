@@ -233,7 +233,7 @@ try{
  assert.equal(await page.locator('#music-quick-list button').count(),10);
  console.log('PASS: fourth private 16-track library pin, opt-in save/reload, no autoplay, last-track native playback, selective deletion, legacy recovery');
  // D18 comparison: synthetic Oggs only; private exact pack stays off GitHub.
- const d18Fixture=execFileSync('python3',['-c', "import io,zipfile,json,hashlib,sys; src=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); b=io.BytesIO(); z=zipfile.ZipFile(b,'w',zipfile.ZIP_STORED); rows=[]; d=src.read('history-0.ogg')\nfor i in range(2):\n n=['D18-R01.ogg','D18-R02-A.ogg'][i]; z.writestr(n,d); rows.append(dict(file=n,bytes=len(d),sha=hashlib.sha256(d).hexdigest(),title='d18 %d'%i,seconds=4,group='D18',loop=False))\nz.writestr('catalog.json',json.dumps(rows)); z.writestr('README.txt','Synthetic fixture'); z.close(); sys.stdout.buffer.write(b.getvalue())"],{input:historyFixture});
+ const d18Fixture=execFileSync('python3',['-c', "import io,zipfile,json,hashlib,sys,subprocess; src=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); b=io.BytesIO(); z=zipfile.ZipFile(b,'w',zipfile.ZIP_STORED); rows=[]; a=src.read('history-0.ogg'); c=subprocess.check_output(['ffmpeg','-v','error','-f','lavfi','-i','sine=frequency=660:sample_rate=48000:duration=6','-c:a','libopus','-f','ogg','pipe:1']); assert a!=c\nfor i,(d,seconds) in enumerate([(a,4),(c,6)]):\n n=['D18-R01.ogg','D18-R02-A.ogg'][i]; z.writestr(n,d); rows.append(dict(file=n,bytes=len(d),sha=hashlib.sha256(d).hexdigest(),title='d18 %d'%i,seconds=seconds,group='D18',loop=False))\nz.writestr('catalog.json',json.dumps(rows)); z.writestr('README.txt','Synthetic fixture'); z.close(); sys.stdout.buffer.write(b.getvalue())"],{input:historyFixture});
  const d18Pin='const d18Review={bytes:5427579,sha:"20454afb31d3c5d91d2cb898ca559c9abb2f185735767da1f51cc492dff5c594"};';
  assert.ok(realScript.includes(d18Pin));
  await page.unroute('**/audio-compare.js');
@@ -247,8 +247,20 @@ try{
  assert.match(await page.locator('#music-quick-list button').nth(0).innerText(),/非公開比較元/);
  assert.match(await page.locator('#music-quick-list button').nth(1).innerText(),/公開不可.*歴史的比較資料/);
  assert.match(await page.locator('#music-track-b option').nth(1).innerText(),/公開不可/);
+ await page.locator('#music-play-a').click();
+ await page.waitForFunction(()=>{const p=document.getElementById('music-player');return !p.paused&&p.currentTime>0&&Math.abs(p.duration-4)<.02;});
+ assert.match(await page.locator('#mini-review-state').innerText(),/非公開比較元/);
+ const aSource=await page.locator('#music-player').evaluate(p=>{p.currentTime=2;return p.currentSrc;});
+ await page.waitForFunction(()=>{const p=document.getElementById('music-player');return !p.paused&&!p.seeking&&p.currentTime>=2;});
+ await page.locator('#music-player').evaluate(p=>{
+   p.dataset.switchPaused='no';delete p.dataset.switchEvidence;
+   p.addEventListener('pause',()=>{p.dataset.switchPaused='yes';},{once:true});
+   p.addEventListener('playing',()=>{p.dataset.switchEvidence=JSON.stringify({src:p.currentSrc,position:p.currentTime,duration:p.duration,pausedOld:p.dataset.switchPaused});},{once:true});
+ });
  await page.locator('#music-play-b').click();
- await page.waitForFunction(()=>{const p=document.getElementById('music-player');return !p.paused&&p.currentTime>0;});
+ await page.waitForFunction(()=>{const p=document.getElementById('music-player');return Boolean(p.dataset.switchEvidence)&&!p.paused&&p.currentTime>0;});
+ const switched=JSON.parse(await page.locator('#music-player').getAttribute('data-switch-evidence'));
+ assert.notEqual(switched.src,aSource);assert.equal(switched.pausedOld,'yes');assert.ok(Math.abs(switched.duration-6)<.02);assert.ok(switched.position<.5,'D18 B must start at the beginning, not A position');
  assert.match(await page.locator('#mini-track').innerText(),/d18 1/);
  assert.match(await page.locator('#mini-review-state').innerText(),/公開不可.*正式採用前/);
  await page.locator('#music-cache-save').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('12月3日')&&document.querySelector('#music-cache-status').textContent.includes('次回は自動照合'));
@@ -257,7 +269,7 @@ try{
  await page.locator('#music-cache-delete').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('削除しました'));
  await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('標準版')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
  assert.equal(await page.locator('#music-quick-list button').count(),10);
- console.log('PASS: fifth private 2-track D18 library, A/B defaults, native playback, opt-in cache and legacy recovery');
+ console.log('PASS: fifth private 2-track D18 library, distinct synthetic A/B source switch, pause and restart at zero, HOLD label, opt-in cache and legacy recovery');
  // Clean-browser direct playback uses a synthetic tone only.
  const tone=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','sine=frequency=330:sample_rate=48000:duration=4','-c:a','libopus','-f','ogg','pipe:1']);
  const pin={file:'synthetic.ogg',sha:createHash('sha256').update(tone).digest('hex'),bytes:tone.length,title:'Direct synthetic tone',loop:false};
@@ -305,6 +317,9 @@ try{
    await p.locator('#music-direct-player').evaluate(a=>{delete a.play;});
    await p.locator('#mini-toggle').click();
    await p.waitForFunction(()=>{const a=document.getElementById('music-direct-player');return !a.paused&&a.currentTime>0;});
+    await p.waitForFunction(()=>document.getElementById('music-direct-status').textContent.endsWith('｜照合済み'));
+    assert.match(await p.locator('#music-direct-status').innerText(),/権利確認済み（CC0素材）.*正式採用前.*照合済み$/);
+    assert.doesNotMatch(await p.locator('#music-direct-status').innerText(),/下の再生ボタン/);
    for(const width of [320,390,1280]){
      await p.setViewportSize({width,height:844});
      assert.ok(await p.locator('#mini-review-state').isVisible());

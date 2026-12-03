@@ -237,10 +237,12 @@ function privateReviewState(t){
   return "私用試聴・公開権利／採用状態は個別確認";
 }
 let directGeneration=0,directURL=null,directAbort=null,directTrack=null;
+ function directLabel(t){return t.title+(t.credit?" — "+t.credit:"")+"｜"+directReviewState(t);}
+ directPlayer.addEventListener("playing",()=>{if(directTrack&&directURL&&directPlayer.currentSrc===directURL&&!directPlayer.paused)directStatus.textContent=directLabel(directTrack)+"｜照合済み";});
 function resetDirect(){directGeneration++;directAbort?.abort();directAbort=null;directPlayer.pause();directPlayer.removeAttribute("src");directPlayer.load();directPlayer.hidden=true;if(directURL)URL.revokeObjectURL(directURL);directURL=null;directTrack=null;if(miniSource===directPlayer)miniSource=null;updateMini();}
 async function playDirect(t){
   resetDirect();const token=directGeneration,controller=new AbortController();directAbort=controller;
-  const label=t.title+(t.credit?" — "+t.credit:"")+"｜"+directReviewState(t);
+  const label=directLabel(t);
   directStatus.textContent=label+"｜取得・照合中";
   try{
     const response=await fetch(new URL("music-preview/"+t.file,location.href),{signal:controller.signal,credentials:"omit",redirect:"error"});
@@ -252,7 +254,7 @@ async function playDirect(t){
     if(token!==directGeneration)return;
     directURL=URL.createObjectURL(blob);directPlayer.src=directURL;directPlayer.hidden=false;directPlayer.loop=t.loop===true;directTrack=t;miniSource=directPlayer;updateMini();
     directStatus.textContent=label+"｜照合済み";
-    try{await directPlayer.play();}catch{if(token===directGeneration)directStatus.textContent=label+"｜照合済み・下の再生ボタンで開始してください";}
+    try{await directPlayer.play();}catch{if(token===directGeneration&&directPlayer.paused)directStatus.textContent=label+"｜照合済み・下の再生ボタンで開始してください";}
   }catch(e){if(token===directGeneration)directStatus.textContent=label+"｜再生できません："+e.message;}
   finally{if(token===directGeneration)directAbort=null;}
 }
