@@ -279,6 +279,28 @@ try{
  await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('標準版')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
  assert.equal(await page.locator('#music-quick-list button').count(),10);
  console.log('PASS: fifth private 2-track D18 library, distinct synthetic A/B source switch, pause and restart at zero, HOLD label, opt-in cache and legacy recovery');
+ // Celtic/Nordic review: synthetic fixture; no production audio in GitHub.
+ const celticFixture=execFileSync('python3',['-c', "import io,zipfile,json,hashlib,sys; src=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); d=src.read('history-0.ogg'); b=io.BytesIO(); z=zipfile.ZipFile(b,'w',zipfile.ZIP_STORED); rows=[]\nfor i,n in enumerate(['Morning-at-Rilde-R01.ogg','Heather-and-Rowan-R01.ogg','The-Lantern-Round-R01.ogg','Across-the-Wind-R01.ogg']):\n z.writestr(n,d); rows.append(dict(file=n,bytes=len(d),sha=hashlib.sha256(d).hexdigest(),title='celtic %d'%i,seconds=4,group='民族音楽',loop=False))\nz.writestr('catalog.json',json.dumps(rows)); z.writestr('README.txt','Synthetic fixture'); z.close(); sys.stdout.buffer.write(b.getvalue())"],{input:historyFixture});
+ const celticPin='const celticNordicReview={bytes:7206072,sha:"8c77c1784cba85365c5e8db30c543fbcd572922d04f6348f31cee7bfa1c6b7ea"};';
+ assert.ok(realScript.includes(celticPin));
+ await page.unroute('**/audio-compare.js');
+ await page.route('**/audio-compare.js',r=>r.fulfill({contentType:'application/javascript',body:realScript.replace(pinned,'const pack={bytes:'+fixturePack.length+',sha:"'+fixtureSha+'"};').replace(celticPin,'const celticNordicReview={bytes:'+celticFixture.length+',sha:"'+createHash('sha256').update(celticFixture).digest('hex')+'"};')}));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
+ await put('music-pack','celtic.zip',celticFixture,'application/zip');await page.locator('#music-pack-load').click();
+ await page.waitForFunction(()=>document.querySelector('#music-pack-status').textContent.includes('4/4'));
+ assert.equal(await page.locator('#music-quick-list button').count(),4);
+ assert.equal(await page.locator('#music-track-a').inputValue(),'0');
+ assert.equal(await page.locator('#music-track-b').inputValue(),'1');
+ assert.match(await page.locator('#music-quick-list button').last().innerText(),/演奏品質HOLD/);
+ await page.locator('#music-quick-list button').last().click();
+ await page.waitForFunction(()=>{const p=document.getElementById('music-player');return !p.paused&&p.currentTime>0;});
+ await page.locator('#music-cache-save').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('ケルト・北欧')&&document.querySelector('#music-cache-status').textContent.includes('次回は自動照合'));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('ケルト・北欧')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
+ assert.equal(await page.locator('#music-player').getAttribute('src'),null);
+ await page.locator('#music-cache-delete').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('削除しました'));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('標準版')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
+ assert.equal(await page.locator('#music-quick-list button').count(),10);
+ console.log('PASS: Celtic/Nordic four-track private review, compact defaults, HOLD label, native playback, cache and legacy recovery');
  // Clean-browser direct playback uses a synthetic tone only.
  const tone=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','sine=frequency=330:sample_rate=48000:duration=4','-c:a','libopus','-f','ogg','pipe:1']);
  const pin={file:'synthetic.ogg',sha:createHash('sha256').update(tone).digest('hex'),bytes:tone.length,title:'Direct synthetic tone',loop:false};
