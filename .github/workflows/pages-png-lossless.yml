@@ -1,0 +1,30 @@
+name: Pages PNG lossless pilot (no deployment)
+on:
+  pull_request:
+    paths:
+      - 'tools/production_qa/pages_png_lossless.py'
+      - '.github/workflows/pages-png-lossless.yml'
+permissions:
+  contents: read
+concurrency:
+  group: pages-png-lossless-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  sample:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Cheap preflight
+        run: |
+          python3 -m py_compile tools/production_qa/pages_png_lossless.py
+          python3 tools/production_qa/pages_png_lossless.py selftest
+      - name: Measure exact public PNG samples in memory
+        run: |
+          python3 tools/production_qa/pages_png_lossless.py sample . > "$RUNNER_TEMP/pages-png-pilot.json"
+          cat "$RUNNER_TEMP/pages-png-pilot.json"
+          test -z "$(git diff --name-only)"
