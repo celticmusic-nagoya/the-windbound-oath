@@ -11,7 +11,7 @@ on:
       - 'js/field/moss-forest-runtime.js'
       - 'tests/moss/public_dev_environment.test.js'
       - 'tests/moss/public_dev_browser.py'
-      - 'tests/run_changed.py'
+      - 'tools/qa/run_changed.py'
       - 'tests/run_all.sh'
       - 'tools/qa/run_regressions.py'
       - 'dev-fresh-20261108.html'
@@ -72,12 +72,12 @@ jobs:
         id: scope
         run: |
           mkdir -p "$RUNNER_TEMP/two-dev-qa"
-          python tests/run_changed.py HEAD^1 --plan > "$RUNNER_TEMP/two-dev-qa/plan.json"
+          python tools/qa/run_changed.py HEAD^1 --plan > "$RUNNER_TEMP/two-dev-qa/plan.json"
           mode=$(jq -er .mode "$RUNNER_TEMP/two-dev-qa/plan.json")
           printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
       - name: Verify DEV runtime with the existing regression runner
         if: steps.scope.outputs.mode == 'DEV_GUARD'
-        run: python tests/run_changed.py HEAD^1 --evidence-dir "$RUNNER_TEMP/two-dev-qa/execution"
+        run: python tools/qa/run_changed.py HEAD^1 --evidence-dir "$RUNNER_TEMP/two-dev-qa/execution"
       - name: Preserve DEV guard coverage for wider PRs
         if: steps.scope.outputs.mode != 'DEV_GUARD'
         run: |

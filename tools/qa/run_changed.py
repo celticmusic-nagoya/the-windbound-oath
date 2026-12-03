@@ -11,8 +11,7 @@ import subprocess
 import sys
 
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools" / "qa"))
+ROOT = Path(__file__).resolve().parents[2]
 from run_regressions import classification
 DEV_GUARD_TESTS = (
     "tests/moss/dev_menu_runtime_guard.test.js",

@@ -4,6 +4,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 out="${TEST_RESULTS_DIR:-$(mktemp -d /tmp/windbound-regression.XXXXXX)}"
 mkdir -p "$out"
+out=$(cd "$out" && pwd) || exit 2
 # Never attach to or stop somebody else's server on the test port.
 if ! python3 -c 'import socket; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind(("127.0.0.1",8765)); s.close()' 2>"$out/port.log"; then
   echo 'Port 8765 is already in use; stop your test server before running this suite.'
@@ -28,7 +29,9 @@ while IFS= read -r test; do
   # dedicated walk/seal regressions; exercise A2 here.
   [[ "$test" == tests/moss/walk_map.py ]] && command+=(moss_forest_02_mossy_ravine.json)
   log="${test//\//_}.log"
-  timeout "${TEST_TIMEOUT_SECONDS:-900}" "${command[@]}" >"$out/$log" 2>&1
+  qa_out="${QA_OUT:-$out/artifacts/${log%.log}}"
+  mkdir -p "$qa_out" || exit 2
+  QA_OUT="$qa_out" timeout "${TEST_TIMEOUT_SECONDS:-900}" "${command[@]}" >"$out/$log" 2>&1
   code=$?; count=$((count+1))
   printf '%s\t%s\n' "$test" "$code" >>"$out/results.tsv"
   printf '%s exit=%s\n' "$test" "$code"
