@@ -183,6 +183,54 @@ def download_git_archive(api, token, role, archive, locator):
     return data
 
 
+def validate_source_run(role, archive, run, jobs):
+    """Read-only provenance check, not launch eligibility or writer authority.
+
+    Select the source run from the immutable archive pin, never a historical
+    run number or the latest run. The standard may have been preserved before
+    later morphology failed. A successful step is not proof of archive bytes.
+    """
+    need(role in ("standard", "morph"), "source role")
+    run_id = archive["run_id"]
+    need(isinstance(run_id, str) and re.fullmatch(r"[1-9][0-9]{0,19}", run_id)
+         and sha(archive["revision"], 40), "source run pin")
+    need(type(run.get("id")) is int and str(run["id"]) == run_id
+         and run.get("head_sha") == archive["revision"]
+         and run.get("workflow_id") == 433470232
+         and run.get("path") == ".github/workflows/morwen-public-native-recovery.yml"
+         and run.get("event") == "push" and run.get("head_branch") == "main"
+         and run.get("run_attempt") == 1 and run.get("actor", {}).get("id") == 315379131
+         and run.get("repository", {}).get("id") == 1408120919
+         and run.get("head_repository", {}).get("id") == 1408120919
+         and run.get("status") == "completed"
+         and run.get("conclusion") in ("success", "failure"), "source run identity")
+    rows = jobs.get("jobs")
+    need(isinstance(rows, list) and 0 < len(rows) == jobs.get("total_count") <= 100
+         and all(j.get("run_id") == run["id"] and j.get("run_attempt") == 1
+                 and j.get("status") == "completed" for j in rows), "source jobs incomplete")
+    body = [j for j in rows if j.get("name") == "clean-body-authoring"]
+    need(len(body) == 1, "source authoring job ambiguous")
+    steps = body[0].get("steps")
+    need(isinstance(steps, list), "source steps missing")
+    required = (
+        ("Actual VRoid New Fem Save Reopen (disposable standard document)",
+         "Preserve new standard native before morphology")
+        if role == "standard" else
+        ("Actual VRoid checkpoint reopen (exact verified fresh standard)",
+         "Actual first body morphology edit, save and reopen",
+         "Preserve actual new edited native in existing protected private repository")
+    )
+    positions = []
+    for name in required:
+        matches = [(i, step) for i, step in enumerate(steps) if step.get("name") == name]
+        need(len(matches) == 1 and matches[0][1].get("status") == "completed"
+             and matches[0][1].get("conclusion") == "success", "source preservation step")
+        positions.append(matches[0][0])
+    need(positions == sorted(positions), "source step order")
+    return {"role": role, "run_id": run_id, "revision": archive["revision"],
+            "status": "SOURCE_RUN_PROVENANCE_ONLY"}
+
+
 def stage(root,c,api,token):
     for role in ("standard","morph"):
         archive = c["archives"][role]

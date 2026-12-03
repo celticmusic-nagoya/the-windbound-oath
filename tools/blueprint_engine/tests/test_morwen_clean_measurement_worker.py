@@ -30,6 +30,51 @@ class MeasurementWorkerTests(unittest.TestCase):
         v["head_commit"]["message"]=m.PREFIX
         with self.assertRaises(ValueError): m.admission(e,v)
 
+    def test_source_run_provenance_dynamic(self):
+        for role, run_id, conclusion, names in (
+            ("standard", 900001, "failure", (
+                "Actual VRoid New Fem Save Reopen (disposable standard document)",
+                "Preserve new standard native before morphology")),
+            ("morph", 900002, "success", (
+                "Actual VRoid checkpoint reopen (exact verified fresh standard)",
+                "Actual first body morphology edit, save and reopen",
+                "Preserve actual new edited native in existing protected private repository")),
+        ):
+            archive = dict(run_id=str(run_id), revision="d" * 40)
+            run = dict(id=run_id, head_sha=archive["revision"], workflow_id=433470232,
+                       path=".github/workflows/morwen-public-native-recovery.yml",
+                       event="push", head_branch="main", run_attempt=1,
+                       actor=dict(id=315379131), repository=dict(id=1408120919),
+                       head_repository=dict(id=1408120919), status="completed",
+                       conclusion=conclusion)
+            steps = [dict(name=name, status="completed", conclusion="success") for name in names]
+            jobs = dict(total_count=1, jobs=[dict(name="clean-body-authoring",
+                        run_id=run_id, run_attempt=1, status="completed", steps=steps)])
+            result = m.validate_source_run(role, archive, run, jobs)
+            self.assertEqual(result["run_id"], str(run_id))
+            self.assertEqual(result["status"], "SOURCE_RUN_PROVENANCE_ONLY")
+            for key, value in (("id", run_id + 1), ("head_sha", "e" * 40),
+                               ("run_attempt", 2), ("status", "in_progress"),
+                               ("event", "pull_request"), ("workflow_id", 1),
+                               ("actor", dict(id=1)), ("repository", dict(id=1)),
+                               ("head_repository", dict(id=1))):
+                with self.subTest(role=role, key=key), self.assertRaises(ValueError):
+                    m.validate_source_run(role, archive, dict(run, **{key: value}), jobs)
+            for mutation in (
+                lambda x: x.update(total_count=2),
+                lambda x: x["jobs"][0].update(run_id=run_id+1),
+                lambda x: x["jobs"][0].update(status="in_progress"),
+                lambda x: x["jobs"][0]["steps"][-1].update(conclusion="skipped"),
+                lambda x: x["jobs"][0]["steps"][-1].update(status="in_progress"),
+                lambda x: x["jobs"][0]["steps"].reverse(),
+                lambda x: x["jobs"][0]["steps"].append(x["jobs"][0]["steps"][-1]),
+            ):
+                bad = copy.deepcopy(jobs)
+                mutation(bad)
+                with self.assertRaises(ValueError):
+                    m.validate_source_run(role, archive, run, bad)
+
+
     def test_contract(self):
         def pin(k):
             return dict(sha256=str(k)*64,size=10,run_id=str(k),revision=str(k)*40,release_id=k,asset_id=k+10)
