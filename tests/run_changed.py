@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Run regressions for the committed merge-base diff through tests/run_all.sh."""
+import argparse
+import csv
+from importlib.metadata import PackageNotFoundError, version
+import json
+import os
+import re
+from pathlib import Path
+import subprocess
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools" / "qa"))
+from run_regressions import classification
+DEV_GUARD_TESTS = (
+    "tests/moss/dev_menu_runtime_guard.test.js",
+    "tests/moss/public_dev_environment.test.js",
+    "tests/moss/public_dev_browser.py",
+)
+DEV_GUARD_INPUTS = frozenset(("js/runtime-environment.js", *DEV_GUARD_TESTS))
+
+
+def read_changes(base, head):
+    output = subprocess.check_output(
+        ["git", "diff", "--name-status", "--find-renames", "-z", base, head, "--"]
+    )
+    fields = iter(output.rstrip(b"\0").split(b"\0")) if output else iter(())
+    changes = []
+    for field in fields:
+        status = field.decode("ascii")
+        paths = [os.fsdecode(next(fields))]
+        if status.startswith(("R", "C")):
+            paths.append(os.fsdecode(next(fields)))
+        changes.append({"status": status, "paths": paths})
+    return changes
+
+
+def tool_versions():
+    versions = {"python": sys.version.split()[0]}
+    try:
+        versions["playwright"] = version("playwright")
+    except PackageNotFoundError:
+        versions["playwright"] = None
+
+    for name, executable in (
+        ("node", "node"),
+        ("bash", "bash"),
+        ("system_chromium", os.environ.get("PW_CHROMIUM_EXECUTABLE")),
+    ):
+        try:
+            versions[name] = subprocess.check_output(
+                [executable, "--version"], text=True
+            ).splitlines()[0] if executable else None
+        except (OSError, subprocess.CalledProcessError):
+            versions[name] = None
+    return versions
+
+
+def run_regressions(report, evidence_dir):
+    # Use a fresh destination so a previous results.tsv cannot be read as evidence.
+    evidence_dir.mkdir(parents=False, exist_ok=False)
+    output = evidence_dir / "selection.json"
+    temporary = output.with_suffix(".tmp")
+
+    def save():
+        temporary.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        temporary.replace(output)
+
+    tests = report["tests"]
+    report.update(state="NOT_RUN", tools=tool_versions(), exit_code=None, results=[])
+    save()
+    if report["mode"] == "NO_CHANGES":
+        return 0
+
+    env = dict(os.environ, TEST_RESULTS_DIR=str(evidence_dir))
+    report["state"] = "RUNNING"
+    save()
+    code = subprocess.run(["bash", "tests/run_all.sh", *tests], env=env, check=False).returncode
+    summary = evidence_dir / "results.tsv"
+    results = {}
+    if summary.is_file():
+        with summary.open(newline="", encoding="utf-8") as stream:
+            for row in csv.DictReader(stream, delimiter="\t"):
+                test = row["test"]
+                exit_code = int(row["exit_code"])
+                log = evidence_dir / (test.replace("/", "_") + ".log")
+                output_text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+                label, _, _ = classification(test, exit_code, output_text)
+                if exit_code == 77:
+                    state = "SKIP"
+                elif label != "合格":
+                    state = "FAIL"
+                elif not log.is_file():
+                    state = "NOT_RUN"
+                elif re.search(r"^SKIP(?:PED)?(?:[: \t]|$)|^OK \(skipped=[1-9]\d*\)$", output_text, re.MULTILINE):
+                    state = "SKIP"
+                else:
+                    state = "PASS"
+                results[test] = {"test": test, "exit_code": exit_code, "state": state}
+
+    for test in tests:
+        if test not in results:
+            results[test] = {"test": test, "exit_code": None, "state": "NOT_RUN"}
+    states = {row["state"] for row in results.values()}
+    state = "FAIL" if code or "FAIL" in states else (
+        "INCOMPLETE" if not states or states - {"PASS"} else "PASS"
+    )
+    report.update(state=state, exit_code=code, results=list(results.values()))
+    save()
+    return code or {"PASS": 0, "FAIL": 1, "INCOMPLETE": 2}[state]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("base", help="Base commit or local ref, such as origin/main")
+    parser.add_argument("--plan", action="store_true", help="Print selection without running tests")
+    parser.add_argument("--evidence-dir", type=Path, help="New directory for execution evidence")
+    args = parser.parse_args()
+    if not args.plan and args.evidence_dir is None:
+        parser.error("--evidence-dir is required for execution")
+    evidence_dir = args.evidence_dir.resolve() if args.evidence_dir else None
+    os.chdir(ROOT)
+    if subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=normal", "-z"]):
+        parser.error("use a clean checkout so the committed diff matches the tested inputs")
+
+    base = subprocess.check_output(
+        ["git", "rev-parse", "--verify", "--end-of-options", f"{args.base}^{{commit}}"],
+        text=True,
+    ).strip()
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    merge_base = subprocess.check_output(["git", "merge-base", base, head], text=True).strip()
+    changes = read_changes(merge_base, head)
+
+    # Select a narrow suite only for modifications to known existing files.
+    # Deletions, renames, new/unknown files and settings always use full regression.
+    if not changes:
+        mode, tests = "NO_CHANGES", ()
+    elif all(change["status"] == "M" and change["paths"][0] in DEV_GUARD_INPUTS
+             for change in changes) and all(Path(test).is_file() for test in DEV_GUARD_TESTS):
+        mode, tests = "DEV_GUARD", DEV_GUARD_TESTS
+    else:
+        mode, tests = "FULL", ()
+
+    report = {"base": base, "merge_base": merge_base, "head": head,
+              "changes": changes, "mode": mode, "tests": tests}
+    print(json.dumps(report), flush=True)
+    if args.plan:
+        return 0
+    return run_regressions(report, evidence_dir)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

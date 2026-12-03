@@ -55,6 +55,7 @@ with sync_playwright() as p:
             page = context.new_page()
             errors_js = []
             page.on("pageerror", lambda e: errors_js.append(str(e)))
+            captured = False
             try:
                 env_responses = []
                 page.on("response", lambda r: env_responses.append(r) if "/js/runtime-environment.js" in r.url else None)
@@ -78,6 +79,12 @@ with sync_playwright() as p:
                 expect(page.locator("#title-screen")).to_be_hidden(timeout=60000)
                 page.wait_for_function("window.SaveContinue && SaveContinue.phase === 'READY'", timeout=90000)
                 page.wait_for_function("!window.LoadingInput?.busy", timeout=90000)
+                if not LIVE:
+                    # The field queues its opening dialogue after load readiness.
+                    # Capture the same dialogue state before the DEV controls can dismiss it.
+                    page.wait_for_function("document.body.classList.contains('dialogueOpen')")
+                    page.screenshot(path=str(OUT / (name + ".png")), animations="disabled", timeout=10000)
+                    captured = True
                 if enabled:
                     expect(page.locator("#devBtn")).to_be_visible(timeout=90000)
                     expect(page.locator("#devBuildIndicator")).to_be_visible()
@@ -103,7 +110,8 @@ with sync_playwright() as p:
                 results.append({"case": name, "mode": MODE, "status": "BLOCKED" if str(e).startswith("BLOCKED:") else "FAIL", "error": str(e), "page_errors": errors_js, "url": page.url, "diagnostic": diagnostic})
             finally:
                 try:
-                    page.screenshot(path=str(OUT / (name + ".png")), timeout=10000)
+                    if not captured:
+                        page.screenshot(path=str(OUT / (name + ".png")), animations="disabled", timeout=10000)
                 except Exception as e:
                     print("Screenshot unavailable:", e)
                 context.close()
