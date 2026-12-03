@@ -37,6 +37,10 @@ def classification(path, code, output):
     fails=re.findall(r'^FAIL .*$',output,re.MULTILINE)
     counts=[int(n) for n in re.findall(r'^FAILS\s+(\d+)(?=\s|$)',output,re.MULTILINE)]
     bad=code!=0 or bool(fails) or any(counts)
+    if not fails and not any(counts) and (
+        code == 77 or (code == 0 and re.search(r'^SKIP(?:PED)?(?:[: \t]|$)|^OK \(skipped=[1-9]\d*\)$', output, re.MULTILINE))
+    ):
+        return 'SKIP',fails,counts
     if not bad:return '合格',fails,counts
     infrastructure=code in (124,125,126,127) or 'Traceback (most recent call last)' in output or 'PAGEERR' in output or bool(re.search(r'(?:errors|errs|CONSOLE)\s+\[(?!\s*\])',output))
     known=KNOWN.get(path)
@@ -78,9 +82,9 @@ def stop(proc):
 def report(out,meta,rows):
     (out/'results.json').write_text(json.dumps({**meta,'results':rows},ensure_ascii=False,indent=2)+'\n')
     text='# 全回帰結果（O）\n\n'+f"source HEAD `{meta['source_head']}` / main基準 `{meta['main_base']}`、port {meta['port']}、直列、各test自前server、timeout {meta['timeout']}秒。\n\n"
-    text+='合格 / main既存 / 新規 / 未実施の分類。main既存はm13/m4の既知文言失敗だけ（別原因/timeoutは新規）。失敗を許容してexit0にはしない。\n\n| テスト | 分類 | exit | 秒 | FAIL行数 / FAILS | ログ |\n|---|---|---|---|---|---|\n'
+    text+='合格 / main既存 / 新規 / SKIP / 未実施の分類。main既存はm13/m4の既知文言失敗だけ（別原因/timeoutは新規）。失敗を許容してexit0にはしない。\n\n| テスト | 分類 | exit | 秒 | FAIL行数 / FAILS | ログ |\n|---|---|---|---|---|---|\n'
     for r in rows:text+=f"| {r['test']} | {r['classification']} | {r.get('exit_code','—')} | {r.get('seconds','—')} | {len(r.get('failure_lines',[]))} / {r.get('reported_fails',[])} | {r.get('log','—')} |\n"
-    counts={k:sum(r['classification']==k for r in rows)for k in ('合格','main既存','新規','未実施')}
+    counts={k:sum(r['classification']==k for r in rows)for k in ('合格','main既存','新規','SKIP','未実施')}
     text+='\n集計: '+', '.join(f'{k} {v}'for k,v in counts.items())+'。\n'
     text+='\n原テストのassert/待機は変更せず、URL port/Chromium実行ファイル/出力先だけ環境adapterで指定。git archiveのsnapshot内で一時素材・manifestを変更するtestもあり、元checkoutの素材/追跡ファイルを変更しない。benchmarkのsnapshot内には.gitがなく、個別benchmarkのgit SHAはnullになり得る。source HEADとtest SHA256は本結果JSONが保持する。\n'
     (out/'results.md').write_text(text)
@@ -151,7 +155,8 @@ def main():
             ['bash', 'tests/run_all.sh', '--list'], cwd=snapshot, text=True,
         ).splitlines()
         paths = [path for path in paths if path != 'tests/run_python.py' and '__pycache__' not in path]
-        if any(not path.endswith(('.test.js', '.test.cjs', '.test.mjs', '.py')) for path in paths):
+        if any(Path(path).is_absolute() or '..' in Path(path).parts or
+               not path.endswith(('.test.js', '.test.cjs', '.test.mjs', '.py')) for path in paths):
             raise SystemExit('Unsupported test format')
         if not paths:raise SystemExit('No tests discovered')
         rows=[{'test':path,'classification':'未実施'}for path in paths];report(out,metadata,rows)
@@ -194,7 +199,7 @@ def main():
             report(out,metadata,rows)
             print(f"{category} {path} exit={code} seconds={rows[i]['seconds']}",flush=True)
             for f in failures:print(f,flush=True)
-        print('Finished: '+str({k:sum(r['classification']==k for r in rows)for k in ('合格','main既存','新規','未実施')}),flush=True)
+        print('Finished: '+str({k:sum(r['classification']==k for r in rows)for k in ('合格','main既存','新規','SKIP','未実施')}),flush=True)
         sys.exit(1 if any(r['classification']!='合格'for r in rows)else 0)
 
 if __name__=='__main__':main()

@@ -11,7 +11,8 @@ diagnostics = {}
 
 def host_metrics():
     cpu_stat = Path('/sys/fs/cgroup/cpu.stat')
-    return {'load_1_5_15': os.getloadavg(), 'affinity_cpus': len(os.sched_getaffinity(0)),
+    return {'load_1_5_15': os.getloadavg() if hasattr(os, 'getloadavg') else None,
+            'affinity_cpus': len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else os.cpu_count(),
             'cpu_stat': cpu_stat.read_text() if cpu_stat.is_file() else None}
 
 def check(ok,name,detail=''):

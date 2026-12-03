@@ -130,14 +130,12 @@ def run_regressions(report, evidence_dir):
                 log = evidence_dir / (test.replace("/", "_") + ".log")
                 output_text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
                 label, _, _ = classification(test, exit_code, output_text)
-                if exit_code == 77:
+                if label == "SKIP":
                     state = "SKIP"
                 elif label != "合格":
                     state = "FAIL"
                 elif not log.is_file():
                     state = "NOT_RUN"
-                elif re.search(r"^SKIP(?:PED)?(?:[: \t]|$)|^OK \(skipped=[1-9]\d*\)$", output_text, re.MULTILINE):
-                    state = "SKIP"
                 else:
                     state = "PASS"
                 results[test] = {"test": test, "exit_code": exit_code, "state": state}
