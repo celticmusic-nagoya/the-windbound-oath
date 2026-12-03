@@ -104,7 +104,8 @@ class RunChangedTest(unittest.TestCase):
                 self.assertEqual(qa.returncode, 1)
                 rows = json.loads((Path(evidence) / "results.json").read_text())["results"]
                 self.assertEqual([row["test"] for row in rows], expected_paths)
-                self.assertEqual([row["exit_code"] for row in rows], [0, 7, 0, 0])
+                self.assertEqual([row["exit_code"] for row in rows], [0, 7, 0, 0],
+                                 (Path(evidence) / "tests_python.py.log").read_text())
 
 
 if __name__ == "__main__":

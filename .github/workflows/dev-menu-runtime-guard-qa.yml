@@ -67,8 +67,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m unittest discover -s tools/qa -p test_run_changed.py -v
       - run: python -m pip install playwright==1.55.0
+      - run: python -m unittest discover -s tools/qa -p test_run_changed.py -v
       - run: python -m playwright install --with-deps chromium
       - name: Select regression coverage on the PR merge commit
         id: scope
