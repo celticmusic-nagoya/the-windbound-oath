@@ -31,10 +31,16 @@ expect_diagnostic() {
   fi
   printf 'Detected %s\n' "$expected"
 }
-for extension in js mjs cjs; do
-  expect_diagnostic no-undef "${eslint[@]}" --stdin --stdin-filename "fixture.$extension" \
-    <<< 'missingReference();'
-done
+check_globals() {
+  local extension=$1 allowed=$2 forbidden=$3
+  local lint_stdin=("${eslint[@]}" --stdin --stdin-filename "fixture.$extension")
+  "${lint_stdin[@]}" <<< "$allowed"
+  printf 'Accepted fixture.%s globals\n' "$extension"
+  expect_diagnostic "'$forbidden' is not defined" "${lint_stdin[@]}"     <<< "void $forbidden;"
+}
+check_globals js 'window.document.getElementById("status");' process
+check_globals mjs 'export const bytes = Buffer.from(process.version);' require
+check_globals cjs 'module.exports = require("node:path").basename(__filename);' document
 printf 'print(missing_reference)\n' > "$fixtures/invalid.py"
 expect_diagnostic F821 "${ruff[@]}" "$fixtures/invalid.py"
 cat > "$fixtures/invalid.sh" <<'SHELL'
