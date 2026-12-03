@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Run regressions for the committed merge-base diff through tests/run_all.sh."""
 import argparse
-import csv
 from importlib.metadata import PackageNotFoundError, version
 import json
 import os
@@ -117,12 +116,17 @@ def run_regressions(report, evidence_dir):
     summary = evidence_dir / "results.tsv"
     results = {}
     if summary.is_file():
-        with summary.open(newline="", encoding="utf-8") as stream:
-            for row in csv.DictReader(stream, delimiter="\t"):
-                test = row["test"]
-                if test not in planned or not (row.get("exit_code") or "").lstrip("-").isdigit():
+        with summary.open("rb") as stream:
+            if stream.readline() != b"test\texit_code\n":
+                stream.seek(0, os.SEEK_END)
+            for row in stream:
+                match = re.fullmatch(rb"([^\t\r\n]+)\t([0-9]{1,3})\n", row)
+                if match is None:
                     continue
-                exit_code = int(row["exit_code"])
+                test = os.fsdecode(match[1])
+                if test not in planned or int(match[2]) > 255:
+                    continue
+                exit_code = int(match[2])
                 log = evidence_dir / (test.replace("/", "_") + ".log")
                 output_text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
                 label, _, _ = classification(test, exit_code, output_text)

@@ -18,7 +18,7 @@ class RunChangedTest(unittest.TestCase):
             root = Path(tmp)
             (root / "tests").mkdir()
             (root / "tests/run_all.sh").write_text(
-                'printf "test\\texit_code\\nfirst.test.js\\t0\\nsecond.test.js\\t" > "$TEST_RESULTS_DIR/results.tsv"\n'
+                'printf "test\\texit_code\\nfirst.test.js\\t0\\nsecond.test.js\\t1" > "$TEST_RESULTS_DIR/results.tsv"\n'
                 'printf "PASS\\n" > "$TEST_RESULTS_DIR/first.test.js.log"\n'
                 'touch "$TEST_RESULTS_DIR/ready"\n'
                 'sleep 30\n'

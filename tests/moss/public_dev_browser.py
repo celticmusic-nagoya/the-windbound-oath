@@ -2,7 +2,9 @@
 import hashlib
 import json
 import mimetypes
+import os
 import sys
+from tempfile import mkdtemp
 from urllib.parse import urlsplit, unquote
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -10,8 +12,10 @@ from playwright.sync_api import sync_playwright, expect
 PUBLIC = "https://celticmusic-nagoya.github.io/the-windbound-oath/"
 DEV = "https://raw.githack.com/celticmusic-nagoya/the-windbound-oath/main/index.html"
 EXPECTED = hashlib.sha256(Path("js/runtime-environment.js").read_bytes()).hexdigest()
-OUT = Path("browser-dev-qa")
-OUT.mkdir(exist_ok=True)
+OUTPUT_ROOT = Path(os.environ.get("QA_OUT", "browser-dev-qa"))
+OUTPUT_ROOT.mkdir(parents=True, exist_ok=True)
+OUT = Path(mkdtemp(prefix="run-", dir=OUTPUT_ROOT))
+print(f"Browser QA output: {OUT}", flush=True)
 LIVE = "--live" in sys.argv
 MODE = "live" if LIVE else "checkout-origin-fixture"
 ROOT = Path.cwd().resolve()

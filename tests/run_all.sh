@@ -3,7 +3,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 list_tests() {
-  find tests -type f \( -name '*.py' -o -name '*.test.js' \) \
+  find tests -type f \( -name '*.py' -o -name '*.test.js' -o -name '*.test.cjs' -o -name '*.test.mjs' \) \
     ! -path '*/__pycache__/*' ! -path 'tests/run_python.py' | sort
 }
 if [[ ${1:-} == --list ]]; then
@@ -43,7 +43,11 @@ printf 'test\texit_code\n' >"$out/results.tsv"
 failed=0; count=0
 while IFS= read -r test; do
   [[ "$test" == tests/run_python.py ]] && continue
-  [[ "$test" == *.test.js ]] && command=(node "$test") || command=(python3 -u tests/run_python.py "$test")
+  case "$test" in
+    *.test.js|*.test.cjs|*.test.mjs) command=(node "$test") ;;
+    *.py) command=(python3 -u tests/run_python.py "$test") ;;
+    *) printf 'Unsupported test: %s\n' "$test" >&2; exit 2 ;;
+  esac
   # This generic route utility requires a map argument. A1 and A3 already have
   # dedicated walk/seal regressions; exercise A2 here.
   [[ "$test" == tests/moss/walk_map.py ]] && command+=(moss_forest_02_mossy_ravine.json)

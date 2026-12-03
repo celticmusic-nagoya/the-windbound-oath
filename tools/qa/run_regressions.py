@@ -132,9 +132,12 @@ def main():
     metadata={'source_head':head,'main_base':base,'port':args.port,'timeout':args.timeout,'known_failures':KNOWN,'snapshot_mode':'git archive committed HEAD','gameplay_ready':args.gameplay_ready,'git_history':args.git_history}
     with tempfile.TemporaryDirectory(prefix='codex-regression-') as temporary:
         snapshot=Path(temporary)/'repo';snapshot.mkdir()
-        archive=Path(temporary)/'source.tar'
-        subprocess.run(['git','archive','--format=tar','--output',str(archive),head],cwd=ROOT,check=True)
-        with tarfile.open(archive)as tar:tar.extractall(snapshot,filter='data')
+        # Stream the committed tree so full QA needs only one materialized copy.
+        with subprocess.Popen(['git', 'archive', '--format=tar', head], cwd=ROOT, stdout=subprocess.PIPE) as archive:
+            with archive.stdout, tarfile.open(fileobj=archive.stdout, mode='r|') as tar:
+                tar.extractall(snapshot, filter='data')
+            if archive.wait():
+                raise SystemExit('Failed to materialize the committed QA snapshot')
         if args.git_history:
             # Independent index/ref; read existing immutable objects without copying credentials,
             # remotes, hooks, source index or worktree changes into the fixture.
@@ -144,19 +147,23 @@ def main():
             subprocess.run(['git','symbolic-ref','HEAD','refs/heads/qa-snapshot'],cwd=snapshot,check=True)
             subprocess.run(['git','update-ref','refs/heads/qa-snapshot',head],cwd=snapshot,check=True)
             subprocess.run(['git','read-tree',head],cwd=snapshot,check=True)
-        paths=args.tests or sorted(str(p.relative_to(snapshot))for p in (snapshot/'tests').rglob('*')if p.suffix=='.py' or p.name.endswith('.test.js'))
-        paths=[p for p in paths if p!='tests/run_python.py' and '__pycache__'not in p]
+        paths = args.tests or subprocess.check_output(
+            ['bash', 'tests/run_all.sh', '--list'], cwd=snapshot, text=True,
+        ).splitlines()
+        paths = [path for path in paths if path != 'tests/run_python.py' and '__pycache__' not in path]
+        if any(not path.endswith(('.test.js', '.test.cjs', '.test.mjs', '.py')) for path in paths):
+            raise SystemExit('Unsupported test format')
         if not paths:raise SystemExit('No tests discovered')
         rows=[{'test':path,'classification':'未実施'}for path in paths];report(out,metadata,rows)
         Path('/tmp/claude-0').mkdir(exist_ok=True)
         for i,path in enumerate(paths):
             if not (snapshot/path).is_file():raise SystemExit('Unknown test '+path)
             logpath=out/(path.replace('/','_')+'.log');serverlog=out/(path.replace('/','_')+'.server.log')
-            artifacts=out/'artifacts'/Path(path).stem;artifacts.mkdir(parents=True,exist_ok=True)
+            artifacts=out/'artifacts'/path;artifacts.mkdir(parents=True,exist_ok=True)
             extra=[]
             if path=='tests/moss/walk_map.py':extra=['moss_forest_02_mossy_ravine.json']
             if path=='tests/moss/m19_plan_bench.py':extra=['--out',str(artifacts)]
-            env=dict(os.environ,PORT=str(args.port),OUT=str(artifacts/'perf.json')if path=='tests/moss/m19_perf.py'else str(artifacts),QA_GAMEPLAY_BOOT='1' if args.gameplay_ready else '0')
+            env=dict(os.environ,QA_OUT=str(artifacts),PORT=str(args.port),OUT=str(artifacts/'perf.json')if path=='tests/moss/m19_perf.py'else str(artifacts),QA_GAMEPLAY_BOOT='1' if args.gameplay_ready else '0')
             before=hashlib.sha256((snapshot/path).read_bytes()).hexdigest()
             started=time.monotonic();server=None;process=None;code=125
             print(f'[{i+1}/{len(paths)}] RUN {path}',flush=True)
@@ -172,7 +179,7 @@ def main():
                             urllib.request.urlopen(f'http://127.0.0.1:{args.port}/index.html',timeout=.5).close();ready=True;break
                         except OSError:time.sleep(.1)
                     if not ready:raise RuntimeError('Owned server failed readiness')
-                    command=['node',path]if path.endswith('.test.js')else[sys.executable,'-u',str(Path(__file__).resolve()),'--child',path,'--root',str(snapshot),'--port',str(args.port),'--extra-json',json.dumps(extra)]
+                    command=['node',path]if path.endswith(('.test.js', '.test.cjs', '.test.mjs'))else[sys.executable,'-u',str(Path(__file__).resolve()),'--child',path,'--root',str(snapshot),'--port',str(args.port),'--extra-json',json.dumps(extra)]
                     process=subprocess.Popen(command,cwd=snapshot,env=env,stdout=log,stderr=log,start_new_session=True)
                     try:code=process.wait(timeout=args.timeout)
                     except subprocess.TimeoutExpired:stop(process);code=124;log.write('\nTIMEOUT: test exceeded configured limit\n')

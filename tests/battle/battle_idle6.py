@@ -7,6 +7,13 @@ from playwright.sync_api import sync_playwright
 import numpy as np
 from PIL import Image
 ROOT=Path(__file__).resolve().parents[2];fails=[];timing=[]
+diagnostics = {}
+
+def host_metrics():
+    cpu_stat = Path('/sys/fs/cgroup/cpu.stat')
+    return {'load_1_5_15': os.getloadavg(), 'affinity_cpus': len(os.sched_getaffinity(0)),
+            'cpu_stat': cpu_stat.read_text() if cpu_stat.is_file() else None}
+
 def check(ok,name,detail=''):
     print(('ok   ' if ok else 'FAIL ')+name,detail)
     if not ok:fails.append(name)
@@ -35,6 +42,12 @@ check('ms:Object.freeze([220,180,220,160,110,260])' in js and 'ms:Object.freeze(
 check((ROOT/'img/battle/characters/aidan/idle/aidan_idle_00.png').exists() and 'aidan_breathe_v1' in js,'previous 4-frame idle kept as backup')
 with server(8816) as base,sync_playwright() as p:
     b=p.chromium.launch(executable_path=(os.getenv('PW_CHROMIUM_EXECUTABLE') or (os.path.exists('/usr/bin/chromium') and '/usr/bin/chromium') or None))
+    if os.environ.get('QA_OUT'):
+        try:
+            gpu = b.new_browser_cdp_session().send("SystemInfo.getInfo")["gpu"]
+            diagnostics = {"browser": b.version, "gpu": gpu, "before": host_metrics()}
+        except Exception as error:
+            diagnostics["error"] = str(error)
     pg=b.new_page(viewport={'width':1280,'height':720});errs=[];pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.goto(base+'/index.html');pg.wait_for_function('window.BattleIdleMotion&&window.BattleActorState');pg.wait_for_timeout(1800)
     pg.evaluate("closeDialogue()");pg.wait_for_timeout(300)
@@ -74,5 +87,5 @@ with server(8816) as base,sync_playwright() as p:
     ok=pg2.evaluate("[...document.images].filter(i=>i.id&&(!i.complete||i.naturalWidth===0)).map(i=>i.id+':'+i.src)")
     check(ok==[],'dev preview page: all images load',ok);b.close()
 if os.environ.get('QA_OUT'):
-    (Path(os.environ['QA_OUT'])/'idle-timing.json').write_text(json.dumps({'clock':'native RAF','tolerance_ms':45,'completed':True,'records':timing,'failure_names':fails,'page_errors':errs},indent=2))
+    (Path(os.environ['QA_OUT'])/'idle-timing.json').write_text(json.dumps({'clock':'native RAF','tolerance_ms':45,'completed':True,'records':timing,'failure_names':fails,'page_errors':errs, 'diagnostics': {**diagnostics, 'after': host_metrics()}},indent=2))
 print('FAILS',fails);sys.exit(1 if fails else 0)
