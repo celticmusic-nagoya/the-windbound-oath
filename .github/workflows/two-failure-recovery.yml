@@ -45,6 +45,11 @@ jobs:
           python3 tools/production_qa/test_morwen_transfer_claim.py
           python3 tools/production_qa/test_morwen_transfer_bound.py
           python3 tools/production_qa/test_morwen_transfer_shallow_checkout.py
+      - name: Inspect live bound writer from hosted Git and API without writes
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'infra/recovery-cloud-readonly-20261203'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/production_qa/recover_failed_run.py --inspect-live-handoff
   historical-dry-run:
     if: github.event_name == 'workflow_dispatch' && github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
