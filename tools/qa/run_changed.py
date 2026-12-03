@@ -7,6 +7,7 @@ import json
 import os
 import re
 from pathlib import Path
+import signal
 import subprocess
 import sys
 
@@ -80,15 +81,47 @@ def run_regressions(report, evidence_dir):
         return 0
 
     env = dict(os.environ, TEST_RESULTS_DIR=str(evidence_dir))
-    report["state"] = "RUNNING"
-    save()
-    code = subprocess.run(["bash", "tests/run_all.sh", *tests], env=env, check=False).returncode
+    interrupted = None
+
+    def mark_interrupted(signum, _frame):
+        nonlocal interrupted
+        interrupted = interrupted or signum
+
+    handlers = {sig: signal.signal(sig, mark_interrupted) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        report["state"] = "RUNNING"
+        save()
+        try:
+            with subprocess.Popen(["bash", "tests/run_all.sh", *tests], env=env, start_new_session=True) as runner:
+                while runner.poll() is None and interrupted is None:
+                    try:
+                        runner.wait(timeout=0.25)
+                    except subprocess.TimeoutExpired:
+                        continue
+                if interrupted is not None or runner.returncode < 0:
+                    try:
+                        os.killpg(runner.pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                try:
+                    code = runner.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    os.killpg(runner.pid, signal.SIGKILL)
+                    code = runner.wait()
+        except OSError as error:
+            report["error"] = str(error)
+            code = 125
+    finally:
+        for sig, handler in handlers.items():
+            signal.signal(sig, handler)
     summary = evidence_dir / "results.tsv"
     results = {}
     if summary.is_file():
         with summary.open(newline="", encoding="utf-8") as stream:
             for row in csv.DictReader(stream, delimiter="\t"):
                 test = row["test"]
+                if test not in planned or not (row.get("exit_code") or "").lstrip("-").isdigit():
+                    continue
                 exit_code = int(row["exit_code"])
                 log = evidence_dir / (test.replace("/", "_") + ".log")
                 output_text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
@@ -112,8 +145,13 @@ def run_regressions(report, evidence_dir):
     state = "FAIL" if code or "FAIL" in states else (
         "INCOMPLETE" if not states or states - {"PASS"} else "PASS"
     )
+    if interrupted is not None or code < 0:
+        state = "INTERRUPTED"
+        report["signal"] = interrupted or -code
     report.update(state=state, exit_code=code, results=list(results.values()))
     save()
+    if state == "INTERRUPTED":
+        return 128 + report["signal"]
     return code or {"PASS": 0, "FAIL": 1, "INCOMPLETE": 2}[state]
 
 
@@ -150,7 +188,7 @@ def main():
 
     report = {"base": base, "merge_base": merge_base, "head": head,
               "changes": changes, "mode": mode, "tests": tests}
-    print(json.dumps(report), flush=True)
+    print(json.dumps({**report, "state": "PLANNED" if args.plan else "NOT_RUN"}), flush=True)
     if args.plan:
         return 0
     return run_regressions(report, evidence_dir)

@@ -20,7 +20,18 @@ if ! python3 -c 'import socket; s=socket.socket(); s.setsockopt(socket.SOL_SOCKE
 fi
 python3 -m http.server 8765 --bind 127.0.0.1 >"$out/server.log" 2>&1 &
 server_pid=$!
-trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+active_test=
+cleanup() {
+  if [[ -n $active_test ]]; then
+    kill "$active_test" 2>/dev/null || true
+    wait "$active_test" 2>/dev/null || true
+  fi
+  kill "$server_pid" 2>/dev/null || true
+  wait "$server_pid" 2>/dev/null || true
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 ready=0
 for ((i=0;i<50;i++)); do
   if ! kill -0 "$server_pid" 2>/dev/null; then cat "$out/server.log"; exit 2; fi
@@ -39,8 +50,12 @@ while IFS= read -r test; do
   log="${test//\//_}.log"
   qa_out="${QA_OUT:-$out/artifacts/${log%.log}}"
   mkdir -p "$qa_out" || exit 2
-  QA_OUT="$qa_out" timeout "${TEST_TIMEOUT_SECONDS:-900}" "${command[@]}" >"$out/$log" 2>&1
-  code=$?; count=$((count+1))
+  QA_OUT="$qa_out" timeout "${TEST_TIMEOUT_SECONDS:-900}" "${command[@]}" >"$out/$log" 2>&1 &
+  active_test=$!
+  wait "$active_test"
+  code=$?
+  active_test=
+  count=$((count+1))
   printf '%s\t%s\n' "$test" "$code" >>"$out/results.tsv"
   printf '%s exit=%s\n' "$test" "$code"
   if ((code)); then failed=$((failed+1)); tail -8 "$out/$log"; fi

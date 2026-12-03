@@ -55,7 +55,7 @@ with sync_playwright() as p:
             page = context.new_page()
             errors_js = []
             page.on("pageerror", lambda e: errors_js.append(str(e)))
-            captured = False
+            baseline = None
             try:
                 env_responses = []
                 page.on("response", lambda r: env_responses.append(r) if "/js/runtime-environment.js" in r.url else None)
@@ -83,8 +83,7 @@ with sync_playwright() as p:
                     # The field queues its opening dialogue after load readiness.
                     # Capture the same dialogue state before the DEV controls can dismiss it.
                     page.wait_for_function("document.body.classList.contains('dialogueOpen')")
-                    page.screenshot(path=str(OUT / (name + ".png")), animations="disabled", timeout=10000)
-                    captured = True
+                    baseline = page.screenshot(animations="disabled", timeout=10000)
                 if enabled:
                     expect(page.locator("#devBtn")).to_be_visible(timeout=90000)
                     expect(page.locator("#devBuildIndicator")).to_be_visible()
@@ -100,7 +99,13 @@ with sync_playwright() as p:
                     assert page.evaluate("typeof window.MotionTest === 'undefined' && devJump('opening') === false && BattleCritical.force() === false")
                     assert page.evaluate("PrologueCombat.instantKill('normal') === false")
                 assert not errors_js, f"page errors: {errors_js}"
-                results.append({"case": name, "mode": MODE, "status": "PASS", "script_sha256": actual, "url": page.url})
+                if baseline is None:
+                    baseline = page.screenshot(animations="disabled", timeout=10000)
+                path = OUT / "stable" / (name + ".png")
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(baseline)
+                results.append({"case": name, "mode": MODE, "status": "PASS", "script_sha256": actual,
+                                "url": page.url, "image": str(path.relative_to(OUT))})
             except Exception as e:
                 errors.append(name + ": " + str(e))
                 try:
@@ -108,12 +113,14 @@ with sync_playwright() as p:
                 except Exception:
                     diagnostic = {}
                 results.append({"case": name, "mode": MODE, "status": "BLOCKED" if str(e).startswith("BLOCKED:") else "FAIL", "error": str(e), "page_errors": errors_js, "url": page.url, "diagnostic": diagnostic})
-            finally:
                 try:
-                    if not captured:
-                        page.screenshot(path=str(OUT / (name + ".png")), animations="disabled", timeout=10000)
-                except Exception as e:
-                    print("Screenshot unavailable:", e)
+                    path = OUT / "diagnostic" / (name + ".png")
+                    path.parent.mkdir(exist_ok=True)
+                    page.screenshot(path=str(path), timeout=10000)
+                    results[-1]["image"] = str(path.relative_to(OUT))
+                except Exception as screenshot_error:
+                    print("Screenshot unavailable:", screenshot_error)
+            finally:
                 context.close()
                 (OUT / "results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     browser.close()
