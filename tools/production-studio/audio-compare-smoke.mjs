@@ -253,14 +253,23 @@ try{
  const aSource=await page.locator('#music-player').evaluate(p=>{p.currentTime=2;return p.currentSrc;});
  await page.waitForFunction(()=>{const p=document.getElementById('music-player');return !p.paused&&!p.seeking&&p.currentTime>=2;});
  await page.locator('#music-player').evaluate(p=>{
-   p.dataset.switchPaused='no';delete p.dataset.switchEvidence;
-   p.addEventListener('pause',()=>{p.dataset.switchPaused='yes';},{once:true});
-   p.addEventListener('playing',()=>{p.dataset.switchEvidence=JSON.stringify({src:p.currentSrc,position:p.currentTime,duration:p.duration,pausedOld:p.dataset.switchPaused});},{once:true});
+   delete p.dataset.switchPause;delete p.dataset.switchEvidence;
+   const nativePause=p.pause;
+   p.pause=function(){
+     const before={src:this.currentSrc,paused:this.paused,position:this.currentTime};
+     try{return nativePause.call(this);}
+     finally{this.dataset.switchPause=JSON.stringify({before,after:{src:this.currentSrc,paused:this.paused}});delete this.pause;}
+   };
+   p.addEventListener('playing',()=>{p.dataset.switchEvidence=JSON.stringify({src:p.currentSrc,position:p.currentTime,duration:p.duration});},{once:true});
  });
  await page.locator('#music-play-b').click();
  await page.waitForFunction(()=>{const p=document.getElementById('music-player');return Boolean(p.dataset.switchEvidence)&&!p.paused&&p.currentTime>0;});
  const switched=JSON.parse(await page.locator('#music-player').getAttribute('data-switch-evidence'));
- assert.notEqual(switched.src,aSource);assert.equal(switched.pausedOld,'yes');assert.ok(Math.abs(switched.duration-6)<.02);assert.ok(switched.position<.5,'D18 B must start at the beginning, not A position');
+ const stopped=JSON.parse(await page.locator('#music-player').getAttribute('data-switch-pause'));
+ assert.equal(stopped.before.src,aSource);assert.equal(stopped.before.paused,false);assert.ok(stopped.before.position>=2);
+ assert.equal(stopped.after.src,aSource);assert.equal(stopped.after.paused,true);
+ assert.notEqual(switched.src,aSource);assert.ok(Math.abs(switched.duration-6)<.02);assert.ok(switched.position<.5,'D18 B must start at the beginning, not A position');
+ assert.equal(await page.locator('#music-player').evaluate(p=>Object.hasOwn(p,'pause')),false);
  assert.match(await page.locator('#mini-track').innerText(),/d18 1/);
  assert.match(await page.locator('#mini-review-state').innerText(),/公開不可.*正式採用前/);
  await page.locator('#music-cache-save').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('12月3日')&&document.querySelector('#music-cache-status').textContent.includes('次回は自動照合'));
