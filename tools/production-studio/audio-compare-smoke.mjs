@@ -232,16 +232,64 @@ try{
  await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('標準版')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
  assert.equal(await page.locator('#music-quick-list button').count(),10);
  console.log('PASS: fourth private 16-track library pin, opt-in save/reload, no autoplay, last-track native playback, selective deletion, legacy recovery');
+ // D18 comparison: synthetic Oggs only; private exact pack stays off GitHub.
+ const d18Fixture=execFileSync('python3',['-c', "import io,zipfile,json,hashlib,sys,subprocess; src=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); b=io.BytesIO(); z=zipfile.ZipFile(b,'w',zipfile.ZIP_STORED); rows=[]; a=src.read('history-0.ogg'); c=subprocess.check_output(['ffmpeg','-v','error','-f','lavfi','-i','sine=frequency=660:sample_rate=48000:duration=6','-c:a','libopus','-f','ogg','pipe:1']); assert a!=c\nfor i,(d,seconds) in enumerate([(a,4),(c,6)]):\n n=['D18-R01.ogg','D18-R02-A.ogg'][i]; z.writestr(n,d); rows.append(dict(file=n,bytes=len(d),sha=hashlib.sha256(d).hexdigest(),title='d18 %d'%i,seconds=seconds,group='D18',loop=False))\nz.writestr('catalog.json',json.dumps(rows)); z.writestr('README.txt','Synthetic fixture'); z.close(); sys.stdout.buffer.write(b.getvalue())"],{input:historyFixture});
+ const d18Pin='const d18Review={bytes:5427579,sha:"20454afb31d3c5d91d2cb898ca559c9abb2f185735767da1f51cc492dff5c594"};';
+ assert.ok(realScript.includes(d18Pin));
+ await page.unroute('**/audio-compare.js');
+ await page.route('**/audio-compare.js',r=>r.fulfill({contentType:'application/javascript',body:realScript.replace(pinned,'const pack={bytes:'+fixturePack.length+',sha:"'+fixtureSha+'"};').replace(d18Pin,'const d18Review={bytes:'+d18Fixture.length+',sha:"'+createHash('sha256').update(d18Fixture).digest('hex')+'"};')}));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
+ await put('music-pack','d18.zip',d18Fixture,'application/zip');await page.locator('#music-pack-load').click();
+ await page.waitForFunction(()=>document.querySelector('#music-pack-status').textContent.includes('2/2'));
+ assert.equal(await page.locator('#music-quick-list button').count(),2);
+ assert.equal(await page.locator('#music-track-a').inputValue(),'0');
+ assert.equal(await page.locator('#music-track-b').inputValue(),'1');
+ assert.match(await page.locator('#music-quick-list button').nth(0).innerText(),/非公開比較元/);
+ assert.match(await page.locator('#music-quick-list button').nth(1).innerText(),/公開不可.*歴史的比較資料/);
+ assert.match(await page.locator('#music-track-b option').nth(1).innerText(),/公開不可/);
+ await page.locator('#music-play-a').click();
+ await page.waitForFunction(()=>{const p=document.getElementById('music-player');return !p.paused&&p.currentTime>0&&Math.abs(p.duration-4)<.02;});
+ assert.match(await page.locator('#mini-review-state').innerText(),/非公開比較元/);
+ const aSource=await page.locator('#music-player').evaluate(p=>{p.currentTime=2;return p.currentSrc;});
+ await page.waitForFunction(()=>{const p=document.getElementById('music-player');return !p.paused&&!p.seeking&&p.currentTime>=2;});
+ await page.locator('#music-player').evaluate(p=>{
+   delete p.dataset.switchPause;delete p.dataset.switchEvidence;
+   const nativePause=p.pause;
+   p.pause=function(){
+     const before={src:this.currentSrc,paused:this.paused,position:this.currentTime};
+     try{return nativePause.call(this);}
+     finally{this.dataset.switchPause=JSON.stringify({before,after:{src:this.currentSrc,paused:this.paused}});delete this.pause;}
+   };
+   p.addEventListener('playing',()=>{p.dataset.switchEvidence=JSON.stringify({src:p.currentSrc,position:p.currentTime,duration:p.duration});},{once:true});
+ });
+ await page.locator('#music-play-b').click();
+ await page.waitForFunction(()=>{const p=document.getElementById('music-player');return Boolean(p.dataset.switchEvidence)&&!p.paused&&p.currentTime>0;});
+ const switched=JSON.parse(await page.locator('#music-player').getAttribute('data-switch-evidence'));
+ const stopped=JSON.parse(await page.locator('#music-player').getAttribute('data-switch-pause'));
+ assert.equal(stopped.before.src,aSource);assert.equal(stopped.before.paused,false);assert.ok(stopped.before.position>=2);
+ assert.equal(stopped.after.src,aSource);assert.equal(stopped.after.paused,true);
+ assert.notEqual(switched.src,aSource);assert.ok(Math.abs(switched.duration-6)<.02);assert.ok(switched.position<.5,'D18 B must start at the beginning, not A position');
+ assert.equal(await page.locator('#music-player').evaluate(p=>Object.hasOwn(p,'pause')),false);
+ assert.match(await page.locator('#mini-track').innerText(),/d18 1/);
+ assert.match(await page.locator('#mini-review-state').innerText(),/公開不可.*正式採用前/);
+ await page.locator('#music-cache-save').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('12月3日')&&document.querySelector('#music-cache-status').textContent.includes('次回は自動照合'));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('12月3日')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
+ assert.equal(await page.locator('#music-player').getAttribute('src'),null);
+ await page.locator('#music-cache-delete').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('削除しました'));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('標準版')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
+ assert.equal(await page.locator('#music-quick-list button').count(),10);
+ console.log('PASS: fifth private 2-track D18 library, distinct synthetic A/B source switch, pause and restart at zero, HOLD label, opt-in cache and legacy recovery');
  // Clean-browser direct playback uses a synthetic tone only.
  const tone=execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','sine=frequency=330:sample_rate=48000:duration=4','-c:a','libopus','-f','ogg','pipe:1']);
  const pin={file:'synthetic.ogg',sha:createHash('sha256').update(tone).digest('hex'),bytes:tone.length,title:'Direct synthetic tone',loop:false};
  const directPage=await browser.newPage({viewport:{width:390,height:844}});
  const committedCatalog=JSON.parse(actualScript.match(/^const directCatalog=(\[[^\n]*\]);$/m)[1]);
- assert.equal(committedCatalog.length,10);
- assert.equal(new Set(committedCatalog.map(t=>t.file)).size,10);
+ assert.equal(committedCatalog.length,11);
+ assert.equal(new Set(committedCatalog.map(t=>t.file)).size,11);
  for(const t of committedCatalog){const bytes=await readFile(join('music-preview',t.file));assert.equal(bytes.length,t.bytes);assert.equal(createHash('sha256').update(bytes).digest('hex'),t.sha);assert.equal(bytes.subarray(0,4).toString(),'OggS');}
  const creditBytes=await readFile(join('music-preview','CREDITS-D09-D18.txt'));
- assert.equal(creditBytes.length,4236);assert.equal(createHash('sha256').update(creditBytes).digest('hex'),'d2baed48bc053272faaa89cb5dba48467a8232a0c9f6d46c7707155f7706b3a2');
+ assert.equal(creditBytes.length,4958);assert.equal(createHash('sha256').update(creditBytes).digest('hex'),'79915aa376230346673ed09f9519e768b46a2a7204005e3a95f9f0511ca2b02a');
+ const harpPreview=committedCatalog.find(t=>t.file==='D18-R02-B.ogg');assert.equal(harpPreview.sha,'94b9a920e90e43ea991f45544584417b7b8f670d02388216596633246d8b09a8');assert.equal(harpPreview.loop,false);assert.ok(creditBytes.toString().includes('Versilian Community Sample Library (VCSL), CC0 1.0'));
  for(const t of committedCatalog.filter(t=>t.credit))assert.ok(creditBytes.toString().includes(t.title+' — by Yuki Vael'));
  assert.ok(committedCatalog.every(t=>t.credit==='by Yuki Vael'));
  const liveBrowser=await chromium.launch();
@@ -257,7 +305,8 @@ try{
      await p.locator('#music-direct-list button').nth(i).click();
      await p.waitForFunction(()=>{const a=document.getElementById('music-direct-player');return a.readyState>=2&&!a.paused&&a.currentTime>0;});
      assert.match(await p.locator('#music-direct-status').innerText(),/照合済み/);
-     assert.match(await p.locator('#music-direct-list button').nth(i).innerText(),/by Yuki Vael/);
+     assert.match(await p.locator('#music-direct-list button').nth(i).innerText(),/by Yuki Vael.*正式採用前/);
+     if(committedCatalog[i].file==='D18-R02-B.ogg')assert.match(await p.locator('#music-direct-status').innerText(),/権利確認済み（CC0素材）/);
      assert.match(await p.locator('#mini-track').innerText(),/by Yuki Vael/);
      const media=await p.locator('#music-direct-player').evaluate(a=>({duration:a.duration,loop:a.loop}));
      assert.ok(Math.abs(media.duration-committedCatalog[i].seconds)<.02);assert.equal(media.loop,committedCatalog[i].loop);
@@ -266,8 +315,34 @@ try{
    await p.setViewportSize({width:1280,height:844});
    await p.locator('#music-library').screenshot({path:'qa-output/music-direct-desktop.png'});
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   const harpIndex=committedCatalog.findIndex(t=>t.file==='D18-R02-B.ogg');
+   assert.ok(harpIndex>=0);
+   await p.locator('#music-direct-player').evaluate(a=>{a.play=()=>Promise.reject(new DOMException('Test playback rejection','NotAllowedError'));});
+   await p.locator('#music-direct-list button').nth(harpIndex).click();
+   await p.waitForFunction(()=>document.getElementById('music-direct-status').textContent.includes('下の再生ボタン'));
+   assert.match(await p.locator('#music-direct-status').innerText(),/権利確認済み（CC0素材）.*正式採用前.*照合済み/);
+   assert.match(await p.locator('#mini-review-state').innerText(),/権利確認済み（CC0素材）.*正式採用前/);
+   assert.match(await p.locator('#mini-track').getAttribute('title'),/Concert Harp Edition/);
+   await p.locator('#music-direct-player').evaluate(a=>{delete a.play;});
+   await p.locator('#mini-toggle').click();
+   await p.waitForFunction(()=>{const a=document.getElementById('music-direct-player');return !a.paused&&a.currentTime>0;});
+    await p.waitForFunction(()=>document.getElementById('music-direct-status').textContent.endsWith('｜照合済み'));
+    assert.match(await p.locator('#music-direct-status').innerText(),/権利確認済み（CC0素材）.*正式採用前.*照合済み$/);
+    assert.doesNotMatch(await p.locator('#music-direct-status').innerText(),/下の再生ボタン/);
+   for(const width of [320,390,1280]){
+     await p.setViewportSize({width,height:844});
+     assert.ok(await p.locator('#mini-review-state').isVisible());
+     assert.ok(await p.evaluate(()=>{
+       const s=document.querySelector('#mini-review-state'),m=document.querySelector('#studio-mini-player'),n=document.querySelector('.studio-nav'),t=document.querySelector('.mini-timeline'),r=s.getBoundingClientRect(),box=m.getBoundingClientRect();
+       return s.scrollWidth<=s.clientWidth&&s.scrollHeight<=s.clientHeight&&r.left>=box.left&&r.right<=box.right&&r.bottom<=t.getBoundingClientRect().top&&(innerWidth>=1000||box.bottom<=n.getBoundingClientRect().top)&&parseFloat(getComputedStyle(document.body).paddingBottom)>=innerHeight-box.top&&document.documentElement.scrollWidth<=innerWidth;
+     }), 'mini review label clipped or overlaps navigation at '+width);
+   }
+   await p.setViewportSize({width:390,height:844});
+   await p.screenshot({path:'qa-output/mini-player-d18-mobile.png'});
+   console.log('PASS: full-width mini review label, title tooltip, no clipping/navigation overlap at 320/390/1280px');
+   console.log('PASS: rights/adoption and integrity labels survive blocked autoplay; manual mini-player recovery');
  }finally{await liveBrowser.close();}
- console.log('PASS: all 10 committed Oggs exact hashes, credits, direct native playback/duration/loop with default Chromium policy');
+ console.log('PASS: all '+committedCatalog.length+' committed Oggs exact hashes, credits, rights/adoption labels, direct native playback/duration/loop with default Chromium policy');
  const directErrors=[];directPage.on('pageerror',e=>directErrors.push(e.message));
  let requests=0;
  await directPage.route('https://**/*',route=>route.fulfill({status:503,body:'fixture offline'}));
@@ -334,6 +409,7 @@ try{
  assert.equal(requests,1);assert.match(await directPage.locator('#music-direct-status').innerText(),/照合済み/);
  await directPage.locator('#music-direct-list button').nth(1).click();
  await directPage.waitForFunction(()=>document.getElementById('music-direct-status').textContent.includes('SHA-256不一致'));
+ assert.match(await directPage.locator('#music-direct-status').innerText(),/正式採用前.*SHA-256不一致/);
  assert.equal(await directPage.locator('#music-direct-player').getAttribute('src'),null);
  assert.equal(await directPage.locator('#studio-mini-player').isVisible(),false);
  assert.deepEqual(directErrors,[]);await directPage.close();

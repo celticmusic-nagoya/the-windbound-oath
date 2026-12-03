@@ -141,16 +141,17 @@ main>button,#audio-review button,#handoff-cards button,#recent-category-grid but
 #studio-mini-player .mini-info{min-width:0;display:grid;gap:2px}
 #studio-mini-player .mini-kicker{font-size:.64rem;letter-spacing:.08em;color:#c0d2cd}
 #mini-track{padding:0;color:#f5e4c4;font-size:.92rem;font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#mini-review-state{grid-column:1/-1;min-width:0;font-size:.75rem;line-height:1.45;color:#c0d2cd;white-space:normal;overflow-wrap:anywhere}
 #studio-mini-player button{min-width:44px;min-height:44px;padding:4px;background:#e0c99b;color:#152228;font-size:1.15rem;border-radius:8px}
 #studio-mini-player #mini-dismiss{background:#31464a;color:#edf2ef}
 .mini-timeline{grid-column:1/-1;display:grid;grid-template-columns:40px minmax(0,1fr) 40px;gap:8px;align-items:center;font-size:.75rem;font-variant-numeric:tabular-nums}
 #mini-seek{width:100%;min-width:0;margin:0;accent-color:#e0c99b;min-height:30px}
 #mini-duration{text-align:right}
-body.has-mini-player{padding-bottom:124px}
+body.has-mini-player{padding-bottom:172px}
 @media(max-width:999px){
  #studio-mini-player{left:8px;right:8px;bottom:calc(72px + env(safe-area-inset-bottom,0px));padding:7px 9px}
- body.has-mini-player{padding-bottom:calc(194px + env(safe-area-inset-bottom,0px))}
- html:has(body.has-mini-player){scroll-padding-bottom:194px}
+ body.has-mini-player{padding-bottom:calc(242px + env(safe-area-inset-bottom,0px))}
+ html:has(body.has-mini-player){scroll-padding-bottom:242px}
 }
 
 /* Cross-domain search entry point; no API request per query. */

@@ -1,0 +1,25 @@
+{
+ "schema": "binreg/1",
+ "id": "ca0a4aa67604b059",
+ "repo": "celticmusic-nagoya/the-windbound-oath",
+ "visibility": "public",
+ "branch": "work/studio-d18-private-review-20261203",
+ "base": "main",
+ "transport": "git",
+ "agent": "chatgpt",
+ "task": "d18-r02-b-studio-20261203",
+ "automerge": false,
+ "pr_title": "Studio: D18 private comparison and rights-cleared harp preview",
+ "created": "2026-12-02T18:27:04Z",
+ "files": [
+  {
+   "dest": "tools/production-studio/music-preview/D18-R02-B.ogg",
+   "size": 3149520,
+   "sha256": "94b9a920e90e43ea991f45544584417b7b8f670d02388216596633246d8b09a8",
+   "git_blob": "16371d72c85703fe95555a850ab3561dbfdc3b61",
+   "approval": "studio-wip-authorized",
+   "approval_ref": "https://github.com/celticmusic-nagoya/the-windbound-oath/blob/afea5f8d7fa424073cca93b98eb73f36678583ec/tools/production-studio/music-preview/README.md",
+   "rights": "Original TWO composition; VCSL concert harp recordings only, CC0-1.0, upstream c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e, source acquisition https://github.com/celticmusic-nagoya/the-windbound-oath/pull/717#issuecomment-7332349579; rights-first preflight SHA256 b18c635b513a1074259da2406aa9e2a9f751cc2e6e77324ed87d5b713b0f9783. Ogg review only, no adoption or masters."
+  }
+ ]
+}

@@ -218,21 +218,32 @@ const anchor=document.getElementById("audio-mode");if(!anchor)return;
 const pack={bytes:8341098,sha:"31e411ec200ad622af0d2cd1ca2bac3eb2f44d6937e6800d0f4ee36a7f08f6c9"};
 const history={bytes:12273815,sha:"3fde66f823cdeef09237d4ff6969e1d27eb49517355baccf6438a234c72f5d83"};
 // Explicitly publication-approved preview renditions only; never private masters.
-const directCatalog=[{"file":"rilde-a01-vael.ogg","title":"Rilde Village — A01","bytes":408480,"sha":"52cd205c94864f570ba4b338102dbf818b356e38df1e696efbca20992fc5d82c","loop":true,"seconds":24,"credit":"by Yuki Vael"},{"file":"rilde-a02-vael.ogg","title":"Rilde Village — A02","bytes":356478,"sha":"8508922fea01543cd3051105d4e8ef4918b129b7dec3b806e9c05a38a4aec0b1","loop":true,"seconds":24,"credit":"by Yuki Vael"},{"file":"D09-The-Silver-Grove.ogg","title":"The Silver Grove","bytes":1282018,"sha":"4b3714d1e36335209ac2469248560b3df0e14c02f4ddca935dac2a1825f95beb","seconds":57.584625,"loop":false,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"},{"file":"D11-The-Oath-at-Dawn.ogg","title":"The Oath at Dawn","bytes":1596892,"sha":"1e3b4f958140cb2d2b58dcc3f9e00a0c449df5999bc9bd92a3625da985b45406","seconds":73.11110416666666,"loop":false,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"},{"file":"D12-The-Wandering-Green.ogg","title":"The Wandering Green","bytes":1870956,"sha":"98434d6d146c706a25f71af1481540b29ad05274fbef0b6f23409cd1a3bfad94","seconds":80,"loop":true,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"},{"file":"D14-Beneath-the-Hollow.ogg","title":"Beneath the Hollow","bytes":1745817,"sha":"eb90bbd52cdfc2629d8a1930bbbb0e439ff4a95e119ea3359a8700ca0c973534","seconds":80,"loop":true,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"},{"file":"D15-The-Broken-Crown.ogg","title":"The Broken Crown","bytes":1042585,"sha":"ff787fac124f8294640e029366ee22210da0c9b5a3e1389e57d19a023fb2aa8b","seconds":48,"loop":true,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"},{"file":"D16-After-the-Storm.ogg","title":"After the Storm","bytes":548484,"sha":"9269f0b0aebe74b8c73a2c8de8fbfb90fca601dd07529e8f1dfa86ba8ed0aa97","seconds":26,"loop":false,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"},{"file":"D17-The-Parting-Path.ogg","title":"The Parting Path","bytes":1550346,"sha":"842d07085f71779ef229eedf3239882ff307393b5f3faffe6eea52a1822717dc","seconds":67.95454166666667,"loop":false,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"},{"file":"D18-The-Road-Home.ogg","title":"The Road Home","bytes":1820961,"sha":"41bf45be2ef16763bee729085e26653e765542be1fca0c9a24ebf98d27884d79","seconds":82.5,"loop":false,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"}];
+const directCatalog=[{"file":"rilde-a01-vael.ogg","title":"Rilde Village — A01","bytes":408480,"sha":"52cd205c94864f570ba4b338102dbf818b356e38df1e696efbca20992fc5d82c","loop":true,"seconds":24,"credit":"by Yuki Vael"},{"file":"rilde-a02-vael.ogg","title":"Rilde Village — A02","bytes":356478,"sha":"8508922fea01543cd3051105d4e8ef4918b129b7dec3b806e9c05a38a4aec0b1","loop":true,"seconds":24,"credit":"by Yuki Vael"},{"file":"D09-The-Silver-Grove.ogg","title":"The Silver Grove","bytes":1282018,"sha":"4b3714d1e36335209ac2469248560b3df0e14c02f4ddca935dac2a1825f95beb","seconds":57.584625,"loop":false,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"},{"file":"D11-The-Oath-at-Dawn.ogg","title":"The Oath at Dawn","bytes":1596892,"sha":"1e3b4f958140cb2d2b58dcc3f9e00a0c449df5999bc9bd92a3625da985b45406","seconds":73.11110416666666,"loop":false,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"},{"file":"D12-The-Wandering-Green.ogg","title":"The Wandering Green","bytes":1870956,"sha":"98434d6d146c706a25f71af1481540b29ad05274fbef0b6f23409cd1a3bfad94","seconds":80,"loop":true,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"},{"file":"D14-Beneath-the-Hollow.ogg","title":"Beneath the Hollow","bytes":1745817,"sha":"eb90bbd52cdfc2629d8a1930bbbb0e439ff4a95e119ea3359a8700ca0c973534","seconds":80,"loop":true,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"},{"file":"D15-The-Broken-Crown.ogg","title":"The Broken Crown","bytes":1042585,"sha":"ff787fac124f8294640e029366ee22210da0c9b5a3e1389e57d19a023fb2aa8b","seconds":48,"loop":true,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"},{"file":"D16-After-the-Storm.ogg","title":"After the Storm","bytes":548484,"sha":"9269f0b0aebe74b8c73a2c8de8fbfb90fca601dd07529e8f1dfa86ba8ed0aa97","seconds":26,"loop":false,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"},{"file":"D17-The-Parting-Path.ogg","title":"The Parting Path","bytes":1550346,"sha":"842d07085f71779ef229eedf3239882ff307393b5f3faffe6eea52a1822717dc","seconds":67.95454166666667,"loop":false,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"},{"file":"D18-The-Road-Home.ogg","title":"The Road Home","bytes":1820961,"sha":"41bf45be2ef16763bee729085e26653e765542be1fca0c9a24ebf98d27884d79","seconds":82.5,"loop":false,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"},{"file":"D18-R02-B.ogg","title":"The Road Home — R02-B (Concert Harp Edition)","bytes":3149520,"sha":"94b9a920e90e43ea991f45544584417b7b8f670d02388216596633246d8b09a8","seconds":108.29089583333334,"loop":false,"credit":"by Yuki Vael","credits":"CREDITS-D09-D18.txt"}];
 const extended={bytes:26528792,sha:"935faaccc8dc85431fb62e4b8179e4db3ff163af42ff78067a464a210f34e425"};
 const recentReview={bytes:29022413,sha:"6928ecc6821f1c90c27b500ca0a13fa375d85568d13254d0cb00564464255f37"};
-const versions=[{...pack,key:"windbound-c48",label:"C48 標準版（10曲）",count:10},{...history,key:"windbound-c48-history",label:"C48 History Edition（12曲）",count:12},{...extended,key:"windbound-d10-local",label:"D10 拡張私用版（22曲）",count:22},{...recentReview,key:"two-review-20261202",label:"12月2日 新規制作レビュー（16候補）",count:16}];
+const d18Review={bytes:5427579,sha:"20454afb31d3c5d91d2cb898ca559c9abb2f185735767da1f51cc492dff5c594"};
+const versions=[{...pack,key:"windbound-c48",label:"C48 標準版（10曲）",count:10},{...history,key:"windbound-c48-history",label:"C48 History Edition（12曲）",count:12},{...extended,key:"windbound-d10-local",label:"D10 拡張私用版（22曲）",count:22},{...recentReview,key:"two-review-20261202",label:"12月2日 新規制作レビュー（16候補）",count:16},{...d18Review,key:"two-d18-review-20261203",label:"12月3日 D18 比較レビュー（2候補）",count:2}];
 const section=document.createElement("section");section.id="music-library";section.className="tile";section.setAttribute("aria-labelledby","music-library-title");
-section.innerHTML='<h3 id="music-library-title">WINDBOUND｜楽曲ライブラリ</h3><p class="note">主題・フィールド・タイトル・イベント・戦闘曲の比較・遷移デモ。C48標準版（10曲）、History Edition（12曲）、D10拡張私用版（22曲）、12月2日新規制作レビュー（16候補・by Yuki Vael）に対応。最初の登録後、端末保存を選べば次回からZIP選択不要。音声の送信なし。未採用候補／公開権利・聴感評価は別途確認。</p><label for="music-pack">試聴用ZIP</label><input id="music-pack" type="file" accept=".zip,application/zip" style="max-width:100%"><div class="audio-actions"><button id="music-pack-load" type="button">照合して楽曲を読み込む</button><button id="music-pack-clear" type="button">クリア</button><button id="music-cache-delete" type="button">端末保存を削除</button></div><label for="music-cache-version">端末保存の版</label><select id="music-cache-version" style="width:100%;min-width:0"></select><p id="music-cache-status" role="status">保存状態を確認中</p><p class="note">保存は任意。このブラウザ・同一オリジンの領域にZIPを保存します。共有端末では保存しないでください。保存は暗号化・認証・バックアップではありません。</p><p id="music-pack-status" role="status">未読込</p><div id="music-pack-results" hidden><button id="music-cache-save" type="button">この端末に保存する</button><label for="music-track-a">A｜比較元</label><select id="music-track-a" style="width:100%;min-width:0"></select><label for="music-track-b">B｜比較候補</label><select id="music-track-b" style="width:100%;min-width:0"></select><div class="audio-actions"><button id="music-play-a" type="button">Aを試聴</button><button id="music-play-b" type="button">Bを試聴</button></div><p id="music-now" role="status"></p><audio id="music-player" controls preload="metadata" style="width:100%"></audio><p class="note">A/B比較では同じ長さの主題・戦闘曲・遷移デモの再生位置を引き継ぎます。一覧の曲切替は曲頭から。連続再生は選択カテゴリの末尾で停止します。通常はループ指定を維持します。保存しない場合はページを閉じると読み込みは解除されます。</p></div>';
+section.innerHTML='<h3 id="music-library-title">WINDBOUND｜楽曲ライブラリ</h3><p class="note">主題・フィールド・タイトル・イベント・戦闘曲の比較・遷移デモ。C48標準版（10曲）、History Edition（12曲）、D10拡張私用版（22曲）、12月2日新規制作レビュー（16候補・by Yuki Vael）、12月3日 D18 比較レビュー（2候補）に対応。最初の登録後、端末保存を選べば次回からZIP選択不要。音声の送信なし。未採用候補／公開権利・聴感評価は別途確認。</p><label for="music-pack">試聴用ZIP</label><input id="music-pack" type="file" accept=".zip,application/zip" style="max-width:100%"><div class="audio-actions"><button id="music-pack-load" type="button">照合して楽曲を読み込む</button><button id="music-pack-clear" type="button">クリア</button><button id="music-cache-delete" type="button">端末保存を削除</button></div><label for="music-cache-version">端末保存の版</label><select id="music-cache-version" style="width:100%;min-width:0"></select><p id="music-cache-status" role="status">保存状態を確認中</p><p class="note">保存は任意。このブラウザ・同一オリジンの領域にZIPを保存します。共有端末では保存しないでください。保存は暗号化・認証・バックアップではありません。</p><p id="music-pack-status" role="status">未読込</p><div id="music-pack-results" hidden><button id="music-cache-save" type="button">この端末に保存する</button><label for="music-track-a">A｜比較元</label><select id="music-track-a" style="width:100%;min-width:0"></select><label for="music-track-b">B｜比較候補</label><select id="music-track-b" style="width:100%;min-width:0"></select><div class="audio-actions"><button id="music-play-a" type="button">Aを試聴</button><button id="music-play-b" type="button">Bを試聴</button></div><p id="music-now" role="status"></p><audio id="music-player" controls preload="metadata" style="width:100%"></audio><p class="note">A/B比較では同じ長さの主題・戦闘曲・遷移デモの再生位置を引き継ぎます。一覧の曲切替は曲頭から。連続再生は選択カテゴリの末尾で停止します。通常はループ指定を維持します。保存しない場合はページを閉じると読み込みは解除されます。</p></div>';
 const label=document.querySelector('label[for="audio-mode"]');(label||anchor).before(section);
 const direct=document.createElement("section");direct.id="music-direct";direct.setAttribute("aria-labelledby","music-direct-title");
 direct.innerHTML='<h4 id="music-direct-title">すぐに試聴</h4><p id="music-direct-status" role="status"></p><audio id="music-direct-player" controls preload="none" hidden style="width:100%"></audio><div id="music-direct-list" class="audio-actions" style="display:grid;gap:8px"></div>';
 section.querySelector('label[for="music-pack"]').before(direct);
 const directStatus=direct.querySelector("#music-direct-status"),directPlayer=direct.querySelector("audio"),directList=direct.querySelector("#music-direct-list");
+function directReviewState(t){return t.file==="D18-R02-B.ogg"?"権利確認済み（CC0素材）・正式採用前":"Studio公開許可済み・正式採用前";}
+function privateReviewState(t){
+  if(t.file==="D18-R02-A.ogg")return "公開不可（権利未確認・歴史的比較資料）・正式採用前";
+  if(t.file==="D18-R01.ogg")return "非公開比較元・公開権利未確認・正式採用前";
+  return "私用試聴・公開権利／採用状態は個別確認";
+}
 let directGeneration=0,directURL=null,directAbort=null,directTrack=null;
+ function directLabel(t){return t.title+(t.credit?" — "+t.credit:"")+"｜"+directReviewState(t);}
+ directPlayer.addEventListener("playing",()=>{if(directTrack&&directURL&&directPlayer.currentSrc===directURL&&!directPlayer.paused)directStatus.textContent=directLabel(directTrack)+"｜照合済み";});
 function resetDirect(){directGeneration++;directAbort?.abort();directAbort=null;directPlayer.pause();directPlayer.removeAttribute("src");directPlayer.load();directPlayer.hidden=true;if(directURL)URL.revokeObjectURL(directURL);directURL=null;directTrack=null;if(miniSource===directPlayer)miniSource=null;updateMini();}
 async function playDirect(t){
-  resetDirect();const token=directGeneration,controller=new AbortController();directAbort=controller;directStatus.textContent=t.title+"｜取得・照合中";
+  resetDirect();const token=directGeneration,controller=new AbortController();directAbort=controller;
+  const label=directLabel(t);
+  directStatus.textContent=label+"｜取得・照合中";
   try{
     const response=await fetch(new URL("music-preview/"+t.file,location.href),{signal:controller.signal,credentials:"omit",redirect:"error"});
     require(response.ok,"音源を取得できません");
@@ -242,14 +253,14 @@ async function playDirect(t){
     require(blob.size===t.bytes&&await hash(await blob.arrayBuffer())===t.sha,"音源SHA-256不一致");
     if(token!==directGeneration)return;
     directURL=URL.createObjectURL(blob);directPlayer.src=directURL;directPlayer.hidden=false;directPlayer.loop=t.loop===true;directTrack=t;miniSource=directPlayer;updateMini();
-    directStatus.textContent=t.title+(t.credit?" — "+t.credit:"")+"｜照合済み・試聴候補";
-    try{await directPlayer.play();}catch{if(token===directGeneration)directStatus.textContent=t.title+(t.credit?" — "+t.credit:"")+"｜下の再生ボタンで開始してください";}
-  }catch(e){if(token===directGeneration)directStatus.textContent="再生できません："+e.message;}
+    directStatus.textContent=label+"｜照合済み";
+    try{await directPlayer.play();}catch{if(token===directGeneration&&directPlayer.paused)directStatus.textContent=label+"｜照合済み・下の再生ボタンで開始してください";}
+  }catch(e){if(token===directGeneration)directStatus.textContent=label+"｜再生できません："+e.message;}
   finally{if(token===directGeneration)directAbort=null;}
 }
 const eligible=directCatalog.filter(t=>t&&/^[a-zA-Z0-9_-]+\.ogg$/.test(t.file)&&/^[0-9a-f]{64}$/.test(t.sha)&&Number.isSafeInteger(t.bytes)&&t.bytes>0&&t.bytes<=16*1024*1024&&typeof t.title==="string"&&t.title.length>0);
 directStatus.textContent=eligible.length?eligible.length+"曲｜曲名をタップして再生（ZIP不要・未採用候補）":"直接再生用の公開許可済み音源は未登録です。保存済みの私用音源は下から利用できます。";
-for(const t of eligible){const button=document.createElement("button");button.type="button";button.textContent="▶ "+t.title+(t.credit?" — "+t.credit:"");button.style.cssText="min-height:48px;text-align:left;white-space:normal";button.addEventListener("click",()=>playDirect(t));directList.append(button);}
+for(const t of eligible){const button=document.createElement("button");button.type="button";button.textContent="▶ "+t.title+(t.credit?" — "+t.credit:"")+" ｜ "+directReviewState(t);button.style.cssText="min-height:48px;text-align:left;white-space:normal";button.addEventListener("click",()=>playDirect(t));directList.append(button);}
 if(eligible.some(t=>t.credits==="CREDITS-D09-D18.txt")){
  const link=document.createElement("a");link.id="music-direct-credits";link.href="music-preview/CREDITS-D09-D18.txt";link.textContent="楽曲・録音素材のクレジット／ライセンス・加工内容";link.rel="noopener noreferrer";direct.append(link);
 }
@@ -274,9 +285,9 @@ let gen=0,tracks=[],active=-1,urls=[],verifiedZip=null,verifiedVersion=null;
 const save=get("music-cache-save"),forget=get("music-cache-delete"),cacheStatus=get("music-cache-status");
 // One shared mini controller; no second audio element, download or persistent history.
 const mini=document.createElement("aside");mini.id="studio-mini-player";mini.hidden=true;mini.setAttribute("aria-label","楽曲ミニプレイヤー");
-mini.innerHTML='<div class="mini-info"><span class="mini-kicker">NOW PLAYING / 試聴候補</span><a id="mini-track" href="#music-library"></a></div><button type="button" id="mini-toggle" aria-label="再生">▶</button><button type="button" id="mini-dismiss" aria-label="停止して閉じる">×</button><div class="mini-timeline"><span id="mini-elapsed">0:00</span><input id="mini-seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="再生位置"><span id="mini-duration">0:00</span></div>';
+mini.innerHTML='<div class="mini-info"><span class="mini-kicker">NOW PLAYING / 試聴候補</span><a id="mini-track" href="#music-library"></a></div><button type="button" id="mini-toggle" aria-label="再生">▶</button><button type="button" id="mini-dismiss" aria-label="停止して閉じる">×</button><div id="mini-review-state"></div><div class="mini-timeline"><span id="mini-elapsed">0:00</span><input id="mini-seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="再生位置"><span id="mini-duration">0:00</span></div>';
 document.body.append(mini);
-const miniTitle=get("mini-track"),miniToggle=get("mini-toggle"),miniDismiss=get("mini-dismiss"),miniSeek=get("mini-seek"),miniElapsed=get("mini-elapsed"),miniDuration=get("mini-duration");
+const miniTitle=get("mini-track"),miniReviewState=get("mini-review-state"),miniToggle=get("mini-toggle"),miniDismiss=get("mini-dismiss"),miniSeek=get("mini-seek"),miniElapsed=get("mini-elapsed"),miniDuration=get("mini-duration");
 let miniSource=null;
 function timeLabel(seconds){const s=Math.max(0,Math.floor(Number.isFinite(seconds)?seconds:0));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
 function updateMini(){
@@ -285,7 +296,7 @@ function updateMini(){
  mini.hidden=!visible;document.body.classList.toggle("has-mini-player",visible);
  if(!visible)return;
  const duration=Number.isFinite(p.duration)&&p.duration>0?p.duration:0;
- miniTitle.textContent=t.title+(p===directPlayer&&t.credit?" — "+t.credit:"");miniToggle.textContent=p.paused?"▶":"Ⅱ";miniToggle.setAttribute("aria-label",p.paused?"再生":"一時停止");
+ miniTitle.textContent=t.title+(p===directPlayer&&t.credit?" — "+t.credit:"");miniTitle.title=miniTitle.textContent;miniReviewState.textContent=p===directPlayer?directReviewState(t):privateReviewState(t);miniToggle.textContent=p.paused?"▶":"Ⅱ";miniToggle.setAttribute("aria-label",p.paused?"再生":"一時停止");
  miniSeek.disabled=!duration;miniSeek.max=String(duration||1);miniSeek.value=String(Math.min(p.currentTime,duration));miniElapsed.textContent=timeLabel(p.currentTime);miniDuration.textContent=timeLabel(duration);
 }
 for(const p of [directPlayer,player]){
@@ -322,16 +333,16 @@ async function importPack(file,token){
   require(Array.isArray(catalog)&&catalog.length===version.count,"楽曲一覧不正");const verified=[];for(const t of catalog){const bytes=entries.get(t.file);require(bytes&&bytes.byteLength===t.bytes&&await hash(bytes)===t.sha&&new TextDecoder().decode(bytes.slice(0,4))==="OggS","音源SHA不一致");verified.push({ ...t,bytes });}
   if(token!==gen)return;
   verifiedZip=new Blob([data],{type:"application/zip"});verifiedVersion=version;versionSelect.value=version.key;cacheControls();tracks=verified;urls=tracks.map(t=>URL.createObjectURL(new Blob([t.bytes],{type:"audio/ogg; codecs=opus"})));
-  for(let i=0;i<tracks.length;i++){const t=tracks[i];for(const select of [a,b]){const option=document.createElement("option");option.value=String(i);option.textContent=t.title+" / "+t.seconds.toFixed(1)+"秒";select.append(option);}}
+  for(let i=0;i<tracks.length;i++){const t=tracks[i];for(const select of [a,b]){const option=document.createElement("option");option.value=String(i);option.textContent=t.title+" / "+t.seconds.toFixed(1)+"秒 ｜ "+privateReviewState(t);select.append(option);}}
   for(let i=0;i<tracks.length;i++){
     const t=tracks[i],button=document.createElement("button");
     button.type="button";button.dataset.trackIndex=String(i);button.setAttribute("aria-pressed","false");
     button.style.cssText="min-height:48px;text-align:left;white-space:normal;overflow-wrap:anywhere";
-    button.textContent="▶ "+t.title+" ｜ "+t.group+" ・ "+t.seconds.toFixed(1)+"秒";
+    button.textContent="▶ "+t.title+" ｜ "+t.group+" ・ "+t.seconds.toFixed(1)+"秒 ｜ "+privateReviewState(t);
     button.addEventListener("click",()=>choose(i,{restart:true}));quick.append(button);
   }
   for(const name of new Set(tracks.map(t=>t.group)))group.add(new Option(name,name));
-  updateList();a.value=version.key==="two-review-20261202"?"0":"4";b.value=version.key==="two-review-20261202"?"1":"8";results.hidden=false;const disclosure=input.closest("details");if(disclosure)disclosure.open=true;status.textContent="照合 PASS："+version.count+"/"+version.count+"音源（端末内）｜"+version.label;
+  updateList();const compactReview=version.key==="two-review-20261202"||version.key==="two-d18-review-20261203";a.value=compactReview?"0":"4";b.value=compactReview?"1":"8";results.hidden=false;const disclosure=input.closest("details");if(disclosure)disclosure.open=true;status.textContent="照合 PASS："+version.count+"/"+version.count+"音源（端末内）｜"+version.label;
 }
 function visibleIndices(){return tracks.map((t,i)=>i).filter(i=>!group.value||tracks[i].group===group.value);}
 function updateList(){
@@ -345,7 +356,7 @@ function updateList(){
   count.textContent=ids.length+" / "+tracks.length+" 曲";
   prev.disabled=pos<=0;next.disabled=ids.length===0||pos===ids.length-1;
 }
-function updateMode(){if(active<0)return;const t=tracks[active];player.loop=!sequential.checked&&t.loop;now.textContent=t.title+(sequential.checked?"｜連続再生":t.loop?"｜ループ":"｜1回再生");}
+function updateMode(){if(active<0)return;const t=tracks[active];player.loop=!sequential.checked&&t.loop;now.textContent=t.title+(sequential.checked?"｜連続再生":t.loop?"｜ループ":"｜1回再生")+"｜"+privateReviewState(t);}
 function step(delta){const ids=visibleIndices(),pos=ids.indexOf(active),i=ids[pos+delta];if(i!==undefined)choose(i,{restart:true});}
 group.addEventListener("change",updateList);
 sequential.addEventListener("change",updateMode);
