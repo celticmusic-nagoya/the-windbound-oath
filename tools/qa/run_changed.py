@@ -68,6 +68,12 @@ def run_regressions(report, evidence_dir):
         temporary.replace(output)
 
     tests = report["tests"]
+    planned = tests
+    if report["mode"] == "FULL":
+        planned = subprocess.check_output(
+            ["bash", "tests/run_all.sh", "--list"], text=True
+        ).splitlines()
+    report["planned_tests"] = planned
     report.update(state="NOT_RUN", tools=tool_versions(), exit_code=None, results=[])
     save()
     if report["mode"] == "NO_CHANGES":
@@ -99,7 +105,7 @@ def run_regressions(report, evidence_dir):
                     state = "PASS"
                 results[test] = {"test": test, "exit_code": exit_code, "state": state}
 
-    for test in tests:
+    for test in planned:
         if test not in results:
             results[test] = {"test": test, "exit_code": None, "state": "NOT_RUN"}
     states = {row["state"] for row in results.values()}

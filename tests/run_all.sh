@@ -2,6 +2,14 @@
 # Run every standalone Python/browser and Node regression, preserving exit codes.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+list_tests() {
+  find tests -type f \( -name '*.py' -o -name '*.test.js' \) \
+    ! -path '*/__pycache__/*' ! -path 'tests/run_python.py' | sort
+}
+if [[ ${1:-} == --list ]]; then
+  list_tests
+  exit $?
+fi
 out="${TEST_RESULTS_DIR:-$(mktemp -d /tmp/windbound-regression.XXXXXX)}"
 mkdir -p "$out"
 out=$(cd "$out" && pwd) || exit 2
@@ -36,6 +44,6 @@ while IFS= read -r test; do
   printf '%s\t%s\n' "$test" "$code" >>"$out/results.tsv"
   printf '%s exit=%s\n' "$test" "$code"
   if ((code)); then failed=$((failed+1)); tail -8 "$out/$log"; fi
-done < <(if (($#)); then printf '%s\n' "$@"; else find tests -type f \( -name '*.py' -o -name '*.test.js' \) ! -path '*/__pycache__/*' | sort; fi)
+done < <(if (($#)); then printf '%s\n' "$@"; else list_tests; fi)
 printf 'Executed=%s Failed=%s Results=%s\n' "$count" "$failed" "$out"
 ((count>0 && failed==0))
