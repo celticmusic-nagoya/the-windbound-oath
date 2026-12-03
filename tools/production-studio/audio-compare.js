@@ -283,9 +283,9 @@ let gen=0,tracks=[],active=-1,urls=[],verifiedZip=null,verifiedVersion=null;
 const save=get("music-cache-save"),forget=get("music-cache-delete"),cacheStatus=get("music-cache-status");
 // One shared mini controller; no second audio element, download or persistent history.
 const mini=document.createElement("aside");mini.id="studio-mini-player";mini.hidden=true;mini.setAttribute("aria-label","楽曲ミニプレイヤー");
-mini.innerHTML='<div class="mini-info"><span class="mini-kicker">NOW PLAYING / 試聴候補</span><a id="mini-track" href="#music-library"></a></div><button type="button" id="mini-toggle" aria-label="再生">▶</button><button type="button" id="mini-dismiss" aria-label="停止して閉じる">×</button><div class="mini-timeline"><span id="mini-elapsed">0:00</span><input id="mini-seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="再生位置"><span id="mini-duration">0:00</span></div>';
+mini.innerHTML='<div class="mini-info"><span class="mini-kicker">NOW PLAYING / 試聴候補</span><a id="mini-track" href="#music-library"></a></div><button type="button" id="mini-toggle" aria-label="再生">▶</button><button type="button" id="mini-dismiss" aria-label="停止して閉じる">×</button><div id="mini-review-state"></div><div class="mini-timeline"><span id="mini-elapsed">0:00</span><input id="mini-seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="再生位置"><span id="mini-duration">0:00</span></div>';
 document.body.append(mini);
-const miniTitle=get("mini-track"),miniToggle=get("mini-toggle"),miniDismiss=get("mini-dismiss"),miniSeek=get("mini-seek"),miniElapsed=get("mini-elapsed"),miniDuration=get("mini-duration");
+const miniTitle=get("mini-track"),miniReviewState=get("mini-review-state"),miniToggle=get("mini-toggle"),miniDismiss=get("mini-dismiss"),miniSeek=get("mini-seek"),miniElapsed=get("mini-elapsed"),miniDuration=get("mini-duration");
 let miniSource=null;
 function timeLabel(seconds){const s=Math.max(0,Math.floor(Number.isFinite(seconds)?seconds:0));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
 function updateMini(){
@@ -294,7 +294,7 @@ function updateMini(){
  mini.hidden=!visible;document.body.classList.toggle("has-mini-player",visible);
  if(!visible)return;
  const duration=Number.isFinite(p.duration)&&p.duration>0?p.duration:0;
- miniTitle.textContent=t.title+(p===directPlayer&&t.credit?" — "+t.credit:"")+" ｜ "+(p===directPlayer?directReviewState(t):privateReviewState(t));miniToggle.textContent=p.paused?"▶":"Ⅱ";miniToggle.setAttribute("aria-label",p.paused?"再生":"一時停止");
+ miniTitle.textContent=t.title+(p===directPlayer&&t.credit?" — "+t.credit:"");miniTitle.title=miniTitle.textContent;miniReviewState.textContent=p===directPlayer?directReviewState(t):privateReviewState(t);miniToggle.textContent=p.paused?"▶":"Ⅱ";miniToggle.setAttribute("aria-label",p.paused?"再生":"一時停止");
  miniSeek.disabled=!duration;miniSeek.max=String(duration||1);miniSeek.value=String(Math.min(p.currentTime,duration));miniElapsed.textContent=timeLabel(p.currentTime);miniDuration.textContent=timeLabel(duration);
 }
 for(const p of [directPlayer,player]){

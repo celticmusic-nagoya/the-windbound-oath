@@ -249,7 +249,8 @@ try{
  assert.match(await page.locator('#music-track-b option').nth(1).innerText(),/公開不可/);
  await page.locator('#music-play-b').click();
  await page.waitForFunction(()=>{const p=document.getElementById('music-player');return !p.paused&&p.currentTime>0;});
- assert.match(await page.locator('#mini-track').innerText(),/d18 1.*公開不可/);
+ assert.match(await page.locator('#mini-track').innerText(),/d18 1/);
+ assert.match(await page.locator('#mini-review-state').innerText(),/公開不可.*正式採用前/);
  await page.locator('#music-cache-save').click();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('12月3日')&&document.querySelector('#music-cache-status').textContent.includes('次回は自動照合'));
  await page.reload();await page.waitForFunction(()=>document.querySelector('#music-cache-status').textContent.includes('12月3日')&&document.querySelector('#music-cache-status').textContent.includes('再照合済み'));
  assert.equal(await page.locator('#music-player').getAttribute('src'),null);
@@ -299,10 +300,22 @@ try{
    await p.locator('#music-direct-list button').nth(harpIndex).click();
    await p.waitForFunction(()=>document.getElementById('music-direct-status').textContent.includes('下の再生ボタン'));
    assert.match(await p.locator('#music-direct-status').innerText(),/権利確認済み（CC0素材）.*正式採用前.*照合済み/);
-   assert.match(await p.locator('#mini-track').innerText(),/権利確認済み（CC0素材）.*正式採用前/);
+   assert.match(await p.locator('#mini-review-state').innerText(),/権利確認済み（CC0素材）.*正式採用前/);
+   assert.match(await p.locator('#mini-track').getAttribute('title'),/Concert Harp Edition/);
    await p.locator('#music-direct-player').evaluate(a=>{delete a.play;});
    await p.locator('#mini-toggle').click();
    await p.waitForFunction(()=>{const a=document.getElementById('music-direct-player');return !a.paused&&a.currentTime>0;});
+   for(const width of [320,390,1280]){
+     await p.setViewportSize({width,height:844});
+     assert.ok(await p.locator('#mini-review-state').isVisible());
+     assert.ok(await p.evaluate(()=>{
+       const s=document.querySelector('#mini-review-state'),m=document.querySelector('#studio-mini-player'),n=document.querySelector('.studio-nav'),t=document.querySelector('.mini-timeline'),r=s.getBoundingClientRect(),box=m.getBoundingClientRect();
+       return s.scrollWidth<=s.clientWidth&&s.scrollHeight<=s.clientHeight&&r.left>=box.left&&r.right<=box.right&&r.bottom<=t.getBoundingClientRect().top&&(innerWidth>=1000||box.bottom<=n.getBoundingClientRect().top)&&parseFloat(getComputedStyle(document.body).paddingBottom)>=innerHeight-box.top&&document.documentElement.scrollWidth<=innerWidth;
+     }), 'mini review label clipped or overlaps navigation at '+width);
+   }
+   await p.setViewportSize({width:390,height:844});
+   await p.screenshot({path:'qa-output/mini-player-d18-mobile.png'});
+   console.log('PASS: full-width mini review label, title tooltip, no clipping/navigation overlap at 320/390/1280px');
    console.log('PASS: rights/adoption and integrity labels survive blocked autoplay; manual mini-player recovery');
  }finally{await liveBrowser.close();}
  console.log('PASS: all '+committedCatalog.length+' committed Oggs exact hashes, credits, rights/adoption labels, direct native playback/duration/loop with default Chromium policy');
