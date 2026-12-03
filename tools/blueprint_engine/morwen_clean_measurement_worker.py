@@ -32,6 +32,8 @@ PREFIX = "[MORWEN-CLEAN-MEASUREMENT]"
 CONTRACT_PATH = "reference/production/morwen-clean-measurement-contract.json"
 CONTRACT_BRANCH = "candidate/morwen-measurement-contract-20261202"
 ROLES = ("standard", "candidate")
+GIT_ARCHIVE_ROOT = "reference/production/morwen-clean-measurement-c71/native-checkpoints"
+GIT_ARCHIVE_PART_SIZE = 512 * 1024
 
 def need(ok, why):
     if not ok:
@@ -77,7 +79,7 @@ def private_repo(api, token):
          and info.get("full_name") == DEST, "private destination identity")
 
 def contract_schema(c):
-    need(set(c) == {"schema","review_state","archives","pair_receipt_sha256","profiles","profile_sha256"}
+    need(set(c) - {"git_archives"} == {"schema","review_state","archives","pair_receipt_sha256","profiles","profile_sha256"}
          and c["schema"] == "two.morwen.measurement.contract.v1"
          and c["review_state"] == "INDEPENDENTLY_REVIEWED_PRIVATE_MEASUREMENT_INPUTS"
          and sha(c["pair_receipt_sha256"]), "reviewed contract schema")
@@ -94,7 +96,17 @@ def contract_schema(c):
     for role in ROLES:
         need(sha(c["profile_sha256"][role]) and digest(encoded(c["profiles"][role])) == c["profile_sha256"][role],
              "reviewed profile pin")
+    if "git_archives" in c:
+        validate_git_locator(c["git_archives"])
     return c
+
+
+def validate_git_locator(git):
+    need(isinstance(git, dict) and set(git) == {"commit", "manifest_sha256"}
+         and sha(git["commit"], 40), "immutable private Git archive locator")
+    manifests = git["manifest_sha256"]
+    need(isinstance(manifests, dict) and set(manifests) == set(ROLES)
+         and all(sha(pin) for pin in manifests.values()), "Git archive manifest pins")
 
 def fetch_contract(api, token, pin):
     private_repo(api,token)
@@ -128,9 +140,57 @@ def download_archive(api,token,role,a):
     need(len(raw)==a["size"] and digest(raw)==a["sha256"],"archive bytes")
     return raw
 
+def download_git_archive(api, token, role, archive, locator):
+    """Restore exact Release bytes from a reviewed immutable private Git copy."""
+    private_repo(api, token)
+    folder = {"standard": "standard", "morph": "candidate"}[role]
+    prefix = f"{BASE}/contents/{GIT_ARCHIVE_ROOT}/{folder}"
+    commit = locator["commit"]
+
+    def fetch_file(name, cap):
+        obj = api(token, "GET", f"{prefix}/{name}?ref={commit}", limit=2 * cap + 4096)
+        need(obj.get("type") == "file" and obj.get("encoding") == "base64"
+             and type(obj.get("size")) is int and 0 < obj["size"] <= cap,
+             "private Git archive entry")
+        raw = base64.b64decode("".join(obj["content"].split()), validate=True)
+        need(len(raw) == obj["size"], "private Git archive entry size")
+        return raw
+
+    raw = fetch_file("chunks.json", 65536)
+    need(digest(raw) == locator["manifest_sha256"][folder], "Git archive manifest SHA-256")
+    manifest = native.unique_json(raw)
+    final = manifest["final"]
+    count = (archive["size"] + GIT_ARCHIVE_PART_SIZE - 1) // GIT_ARCHIVE_PART_SIZE
+    parts = manifest["parts"]
+    need(manifest.get("schema") == registry.SCHEMA and manifest.get("kind") == "chunked"
+         and manifest.get("encoding") == "raw" and final["size"] == archive["size"]
+         and final["sha256"] == archive["sha256"] and len(parts) == count, "Git archive manifest binding")
+    with tempfile.TemporaryDirectory(prefix="morwen-private-archive-") as scratch:
+        work = Path(scratch)
+        write_new(work / "chunks.json", raw)
+        for index, part in enumerate(parts, 1):
+            name = f"part-{index:05d}.bin"
+            size = min(GIT_ARCHIVE_PART_SIZE, archive["size"] - (index - 1) * GIT_ARCHIVE_PART_SIZE)
+            need(part["n"] == index and part["file"] == name and part["size"] == size
+                 and sha(part["sha256"]), "Git archive part order or size")
+            data = fetch_file(name, size)
+            need(len(data) == size and digest(data) == part["sha256"], "Git archive part SHA-256")
+            write_new(work / name, data)
+        restored = work / "archive.zip"
+        registry.chunk_in(work, restored)
+        data = native.read_regular(restored, native.CAP)
+    need(len(data) == archive["size"] and digest(data) == archive["sha256"], "restored archive SHA-256")
+    return data
+
+
 def stage(root,c,api,token):
     for role in ("standard","morph"):
-        write_new(root/(role+".zip"), download_archive(api,token,role,c["archives"][role]))
+        archive = c["archives"][role]
+        if "git_archives" in c:
+            data = download_git_archive(api, token, role, archive, c["git_archives"])
+        else:
+            data = download_archive(api, token, role, archive)
+        write_new(root / (role + ".zip"), data)
     pins={r:{k:v for k,v in a.items() if k not in ("release_id","asset_id")} for r,a in c["archives"].items()}
     data=pair.stage_pair(root/"standard.zip",root/"morph.zip",pins,root/"pair")
     need(digest((root/"pair/pair-receipt.json").read_bytes())==c["pair_receipt_sha256"],"reviewed pair receipt pin")
@@ -549,6 +609,9 @@ def review_packet(seed, standard_path, morph_path, output):
     pending=dict(schema="two.morwen.measurement.contract.v1",review_state="PENDING_CONTRACT_REVIEW_NOT_EXECUTABLE",
         archives=archives,pair_receipt_sha256=pin,profiles=profiles,
         profile_sha256={r:digest(encoded(v)) for r,v in profiles.items()})
+    if "git_archives" in seed:
+        validate_git_locator(seed["git_archives"])
+        pending["git_archives"] = seed["git_archives"]
     write_new(out/"pending-contract.json",encoded(pending))
     return pending
 
@@ -556,7 +619,7 @@ def review_packet(seed, standard_path, morph_path, output):
 def fetch_review_packet(seed_path, seed_pin, output, api, token):
     """Read-only reviewer convenience path, never an activation or write route.
 
-    Reuses the verified private Release reader. No GitHub writes, application
+    Uses the verified private Release reader or a pinned Git copy. No GitHub writes, application
     launch, credential changes, review approval, or native modifications.
     The separately supplied seed digest binds the independently verified pins.
     Downloaded ZIP bytes remain in a temporary owner-only scratch directory.
@@ -578,6 +641,9 @@ def fetch_review_packet(seed_path, seed_pin, output, api, token):
              and all(type(a[k]) is int and a[k]>0 for k in ("release_id","asset_id")),"invalid archive pin")
     need(all(archives["standard"][k]!=archives["morph"][k] for k in
              ("sha256","run_id","release_id","asset_id")),"distinct archives required")
+    locator = seed.get("git_archives")
+    if "git_archives" in seed:
+        validate_git_locator(locator)
     out=Path(output)
     export.private_directory(out.parent)
     need(not os.path.lexists(out),"refuse existing review output")
@@ -588,7 +654,11 @@ def fetch_review_packet(seed_path, seed_pin, output, api, token):
         work=Path(d)
         export.private_directory(work)
         for role in ("standard","morph"):
-            write_new(work/(role+".zip"),download_archive(get_only,token,role,archives[role]))
+            if locator is None:
+                data = download_archive(get_only, token, role, archives[role])
+            else:
+                data = download_git_archive(get_only, token, role, archives[role], locator)
+            write_new(work / (role + ".zip"), data)
         pending=review_packet(seed,work/"standard.zip",work/"morph.zip",out)
     return pending
 

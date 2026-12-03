@@ -1,4 +1,5 @@
 """Synthetic admission/contract tests. No GUI, network, private credentials."""
+import base64
 import copy
 import unittest
 from blueprint_engine import morwen_clean_measurement_worker as m
@@ -42,6 +43,43 @@ class MeasurementWorkerTests(unittest.TestCase):
                          lambda x:x.update(review_state="PENDING")):
             d=copy.deepcopy(c);mutation(d)
             with self.assertRaises(ValueError):m.contract_schema(d)
+
+    def test_pinned_git_archive_restore(self):
+        commit = "a" * 40
+        data = b"v" * m.GIT_ARCHIVE_PART_SIZE + b"roid"
+        chunks = [data[:m.GIT_ARCHIVE_PART_SIZE], data[m.GIT_ARCHIVE_PART_SIZE:]]
+        archive = dict(size=len(data), sha256=m.digest(data))
+        parts = [dict(n=index, file=f"part-{index:05d}.bin", size=len(raw), sha256=m.digest(raw))
+                 for index, raw in enumerate(chunks, 1)]
+        manifest = dict(schema=m.registry.SCHEMA, kind="chunked", encoding="raw",
+                        final=archive, parts=parts)
+        contents = {part["file"]: raw for part, raw in zip(parts, chunks)}
+        contents["chunks.json"] = m.encoded(manifest)
+        locator = dict(commit=commit, manifest_sha256={"candidate": m.digest(contents["chunks.json"])})
+        requests = []
+
+        def api(token, method, url, **kwargs):
+            self.assertEqual(method, "GET")
+            if url == m.BASE:
+                return dict(id=1420925740, private=True, full_name=m.DEST)
+            prefix = f"{m.BASE}/contents/{m.GIT_ARCHIVE_ROOT}/candidate/"
+            self.assertTrue(url.startswith(prefix) and url.endswith("?ref=" + commit))
+            name = url[len(prefix):].split("?")[0]
+            requests.append(name)
+            raw = contents[name]
+            return dict(type="file", encoding="base64", size=len(raw),
+                        content=base64.b64encode(raw).decode())
+
+        self.assertEqual(m.download_git_archive(api, "synthetic", "morph", archive, locator), data)
+        self.assertEqual(requests, ["chunks.json", "part-00001.bin", "part-00002.bin"])
+        contents["part-00002.bin"] = b"bad!"
+        with self.assertRaisesRegex(ValueError, "part SHA-256"):
+            m.download_git_archive(api, "synthetic", "morph", archive, locator)
+        parts.reverse()
+        contents["chunks.json"] = m.encoded(manifest)
+        locator["manifest_sha256"]["candidate"] = m.digest(contents["chunks.json"])
+        with self.assertRaisesRegex(ValueError, "part order"):
+            m.download_git_archive(api, "synthetic", "morph", archive, locator)
 
     def test_private_repo(self):
         def api(*args): return dict(id=1420925740,private=True,full_name=m.DEST)
