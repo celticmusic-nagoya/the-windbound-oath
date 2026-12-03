@@ -26,15 +26,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          python - <<'PY'
-          import os, subprocess
-          paths=subprocess.check_output(['git','diff','--name-only','-z',os.environ['BASE_SHA']+'...'+os.environ['HEAD_SHA']]).decode().split('\0')
-          paths=[p for p in paths if p]
-          allowed={'.github/workflows/production-studio-qa.yml','.github/workflows/production-studio-sync-preview.yml','.github/workflows/production-studio-prepare-pages.yml','.github/workflows/production-studio-publish.yml','.github/workflows/production-studio-discovery-audit.yml'}
-          bad=[p for p in paths if not (p.startswith('tools/production-studio/') or p in allowed)]
-          assert not bad,bad
-          print('PASS: complete PR scope',len(paths),'files')
-          PY
+          python verify_pr_scope.py --self-test
+          python verify_pr_scope.py
       - name: Retention and Python preflight
         run: |
           python -m py_compile artifact-sync.py retention.py test_retention.py test_selection_pins.py discover-gallery.py merge-gallery.py

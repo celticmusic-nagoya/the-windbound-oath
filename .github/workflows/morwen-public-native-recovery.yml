@@ -1,10 +1,12 @@
-name: Morwen private native lineage comparison (RESET08)
+name: Morwen clean native body candidate (reviewed main route)
 on:
   pull_request:
     paths:
       - '.github/workflows/morwen-public-native-recovery.yml'
       - 'tools/production_qa/morwen_public_recovery*'
       - 'tools/production_qa/test_morwen_public_recovery.py'
+      - 'tools/production_qa/test_morwen_public_recovery_clean*'
+      - 'tools/production_qa/transfer_private_release.py'
       - 'tools/production_qa/test_morwen_public_recovery_successor.py'
       - 'tools/production_qa/test_morwen_public_recovery_source_delta.py'
       - 'tools/production_qa/morwen_public_front*'
@@ -32,7 +34,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   test:
-    if: github.event_name == 'pull_request'
+    # Both PR and reviewed main push run the same credential-free checks.
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -86,24 +89,254 @@ jobs:
           bash -n tools/production_qa/morwen_w172_views.sh
           python3 -m py_compile tools/production_qa/morwen_public_recovery_reset08.py
           python3 tools/production_qa/morwen_public_recovery_reset08.py --selftest
-  recover:
-    if: github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor_id == '315379131' && github.run_attempt == 1 && vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true'
-    runs-on: ubuntu-24.04
+          bash -n tools/production_qa/morwen_public_recovery_clean_start.sh
+          bash -n tools/production_qa/morwen_public_recovery_clean_body.sh
+          python3 tools/production_qa/test_morwen_public_recovery_clean_start.py
+          python3 tools/production_qa/test_morwen_public_recovery_clean_package.py
+          python3 tools/production_qa/test_morwen_public_recovery_clean_body_preserve.py
+          python3 tools/production_qa/test_morwen_public_recovery_clean_body.py
+          python3 tools/production_qa/test_morwen_public_recovery_clean_panel_nav.py
+          if command -v swiftc >/dev/null; then
+            swiftc tools/production_qa/morwen_public_recovery_clean_body_row.swift -o "$RUNNER_TEMP/clean-body-row-test"
+            "$RUNNER_TEMP/clean-body-row-test" --selftest
+          else
+            echo ROW_SELECTOR_LINUX_NOT_RUN
+          fi
+  vision-fixture:
+    # Public standard runner, synthetic inputs only. No protected environment,
+    # application launch, native restoration, token, artifact or private transfer.
+    if: >-
+      github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
+      github.event.repository.private == false &&
+      (github.event_name == 'pull_request' || github.event_name == 'push')
+    runs-on: macos-15
     timeout-minutes: 8
-    environment: two-private-preservation
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Read-only lineage preflight without credentials
+      - name: Exercise actual Vision and CoreGraphics with synthetic fixture only
+        shell: bash
         run: |
           set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = macOS
+          test "$(uname -m)" = arm64
+          test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = d464a2b17b629b064a5ceedfc5c433265920fd54
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_vision_fixture.swift)" = 2c76d0c44ebf3a08bfbf1a889cb788852024e702
+          test "$(git hash-object tools/production_qa/test_morwen_public_recovery_clean_vision.py)" = acc4b85e6c7c6402ca3d90ecfc7b79797de8e17f
+          dir="$(mktemp -d "$RUNNER_TEMP/clean-vision-fixture.XXXXXX")"
+          swiftc tools/production_qa/morwen_public_recovery_clean_body_row.swift -o "$dir/row"
+          "$dir/row" --selftest
+          swiftc tools/production_qa/morwen_public_recovery_clean_vision_fixture.swift -o "$dir/fixture"
+          "$dir/fixture" "$dir"
+          python3 tools/production_qa/test_morwen_public_recovery_clean_vision.py "$dir/row" "$dir"
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_motion.py)" = 028f79efe882b2ca44aa7826925f380424c5c262
+          test "$(git hash-object tools/production_qa/test_morwen_public_recovery_clean_panel_motion.py)" = 3083db3b758f1814eae6c4edccc51e24be02289a
+          python3 tools/production_qa/test_morwen_public_recovery_clean_panel_motion.py "$dir/row" "$dir"
+  clean-body-authoring:
+    # Existing protected main-push route. Never expose environment secrets to PR code.
+    # The reviewed merge message deliberately selects this one detached production batch.
+    if: >-
+      github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
+      github.event.repository.private == false &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == '315379131' &&
+      github.run_attempt == 1 &&
+      vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true' &&
+      startsWith(github.event.head_commit.message, '[MORWEN-CLEAN-DIAGNOSTIC-C33]')
+    needs: [test, vision-fixture]
+    runs-on: macos-15
+    timeout-minutes: 45
+    environment: two-private-preservation
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3757fdd6ee6b41e4bc0aba12705ef1d431fea6fb
+          path: qualified-vroid
+          persist-credentials: false
+      - name: Verify pinned GUI controls in disposable runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = macOS
+          test "$(uname -m)" = arm64
+          test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
+          test "$(git -C qualified-vroid rev-parse HEAD)" = 3757fdd6ee6b41e4bc0aba12705ef1d431fea6fb
+          test "$(git -C qualified-vroid hash-object tools/production_qa/macos_gui.swift)" = 025f55ba45c67369f52d99f32be5b7b679b29f7c
           test "$(git hash-object tools/private-preservation/release_transport.py)" = a9c2d1a28e649b76608129636b294f6e2b45c97a
-          python3 -m py_compile tools/production_qa/morwen_public_recovery_reset08.py
-          python3 tools/production_qa/morwen_public_recovery_reset08.py --selftest
-      - name: Compare exact protected native records and preserve private result
+          test "$(git hash-object tools/production_qa/transfer_private_release.py)" = c669351c168ae6605ad3e127c6d140dcaa891e4a
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_startup.sh)" = abdb65aeebc9ade3bbebaba7dabb5599d7d1d55c
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_start.sh)" = e3d90daf991b31f34060f3478888a5b04762379e
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_package.py)" = eb9a063442717d52b73139442e96d79f7da2752e
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body.sh)" = b956a0e4e86629c0bc1aae4d8180c0e69814d01e
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_nav.py)" = 946e8eac55a4ebfc26ba60a6d5eb73508b03b579
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_motion.py)" = 028f79efe882b2ca44aa7826925f380424c5c262
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_row.swift)" = d464a2b17b629b064a5ceedfc5c433265920fd54
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_preserve.py)" = 457ef8b55164e24f945dd8bbc99f58949a175dcb
+          bash -n tools/production_qa/morwen_public_recovery_clean_start.sh
+          bash -n tools/production_qa/morwen_public_recovery_clean_body.sh
+          swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"
+          swiftc tools/production_qa/morwen_public_recovery_clean_body_row.swift -o "$RUNNER_TEMP/clean-body-row"
+          "$RUNNER_TEMP/clean-body-row" --selftest
+          mkdir -m 700 "$RUNNER_TEMP/morwen-clean-qualification"
+          mkdir -p "$HOME/Documents"
+          echo CLEAN_QUALIFICATION_CONTROLS_PASS
+      - name: Verify existing authorized private preservation destination before authoring
         env:
-          GH_TOKEN: ${{ github.token }}
           DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
           MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
-        run: python3 tools/production_qa/morwen_public_recovery_reset08.py compare
+          CANDIDATE_REVISION: ${{ github.sha }}
+        run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preflight
+      - name: Install exact previously qualified signed VRoid
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/morwen-clean-qualification"
+          (
+            curl --fail --location --proto '=https' --max-time 420 --output "$RUNNER_TEMP/vroid.dmg" 'https://download.vroid.com/dist/2cbXSb76Bf/VRoidStudio-v2.16.0-mac.dmg'
+            echo "d3d8900b6397e9ed7cea640c679b07dfff011eb9fc393533e26419f5fcf546f6  $RUNNER_TEMP/vroid.dmg" | shasum -a 256 -c
+            hdiutil verify "$RUNNER_TEMP/vroid.dmg"
+            mkdir "$RUNNER_TEMP/vroid-mount"
+            hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/vroid-mount" "$RUNNER_TEMP/vroid.dmg"
+            app="$(find "$RUNNER_TEMP/vroid-mount" -maxdepth 2 -name '*.app' -print -quit)"
+            test -n "$app"
+            codesign --verify --deep --strict "$app"
+            spctl --assess --type execute -vv "$app"
+            ditto "$app" "$RUNNER_TEMP/VRoidStudio.app"
+            hdiutil detach "$RUNNER_TEMP/vroid-mount"
+          ) > install.log 2>&1 || { echo CLEAN_QUALIFICATION_INSTALL_BLOCKED; exit 1; }
+          echo CLEAN_QUALIFICATION_SIGNED_INSTALL_PASS
+      - name: Restore exact verified new standard checkpoint
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+          CANDIDATE_REVISION: ${{ github.sha }}
+        run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py restore-standard
+      - name: Actual VRoid checkpoint reopen (exact verified fresh standard)
+        env:
+          MORWEN_RESUME_STANDARD: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/morwen-clean-qualification"
+          if ! bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_public_recovery_clean_start.sh" > gui.log 2>&1; then
+            for stage in clean-home-ready clean-base-choice clean-new-editor clean-save-menu clean-save-dialog clean-saved-editor clean-reopen-menu clean-reopen-home clean-open-dialog clean-open-selected clean-reopened-editor; do
+              if test -s "evidence/$stage.png" && test -s "evidence/$stage.txt"; then
+                printf 'CAPTURED %s\n' "$stage"
+              fi
+            done
+            if test -f evidence/qualification-stage.txt; then
+              stage="$(cat evidence/qualification-stage.txt)"
+              case "$stage" in
+                STARTUP_PREFIX|INPUT_ACCESS|DISPLAY_SIZE|HOME_READY_ANCHOR|HOME_REOPEN_ANCHOR|RESTORE_CHECKPOINT|HOME_New|HOME_Open|FOCUS_clean-*|CAPTURE_clean-*|OCR_clean-*|CHECK_clean-*)
+                  if [[ "$stage" =~ ^[A-Za-z_]+[a-z0-9-]*$ ]]; then printf 'STOP_STAGE %s\n' "$stage"; fi ;;
+              esac
+            fi
+            # Report only fixed UI label presence, never raw OCR strings.
+            if test -f evidence/clean-home-ready.txt; then
+              for label in 'Sample Models' 'Recently Edited' 'New' 'Open' 'Welcome to VRoid Studio' 'Get Started' 'Agree' 'Cancel'; do
+                if grep -Fq "$label" evidence/clean-home-ready.txt; then printf 'HOME_LABEL_PRESENT %s\n' "$label"; fi
+              done
+            fi
+            echo CLEAN_QUALIFICATION_GUI_BLOCKED
+            exit 1
+          fi
+          echo CLEAN_QUALIFICATION_NATIVE_SAVE_REOPEN_PASS
+      - name: Actual first body morphology edit, save and reopen
+        id: body_morphology
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          bash -n tools/production_qa/morwen_public_recovery_clean_body.sh
+          cd "$RUNNER_TEMP/morwen-clean-qualification"
+          if ! bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_public_recovery_clean_body.sh" > body.log 2>&1; then
+            if test -f evidence/body-stage.txt; then
+              stage="$(cat evidence/body-stage.txt)"
+              case "$stage" in
+                BODY_PANEL_FOCUS|BODY_HEAD_SIZE_LOCATE|BODY_HEAD_SIZE_EDIT|BODY_HEAD_SIZE_READBACK|BODY_SAVE|BODY_REOPEN|BODY_REOPEN_VALUE|CAPTURE_FOCUS_body-*|CAPTURE_SHOT_body-*|CAPTURE_FALLBACK_body-*|CAPTURE_POST_FOCUS_body-*|CAPTURE_OCR_body-*|CAPTURE_CHECK_body-*)
+                  if [[ "$stage" =~ ^[A-Z_]+(body-[a-z0-9-]+)?$ ]]; then printf 'BODY_STOP_STAGE %s\n' "$stage"; fi ;;
+              esac
+            fi
+            if test -f evidence/body-row-reason.txt; then
+              reason="$(cat evidence/body-row-reason.txt)"
+              case "$reason" in
+                ROW_LABEL_ABSENT|ROW_LABEL_AMBIGUOUS|ROW_VALUE_ABSENT|ROW_VALUE_AMBIGUOUS|ROW_VALUE_OUTSIDE_PROBE_RANGE|ROW_ARGS|ROW_AGREEMENT_FAILED|ROW_IMAGE_INVALID|ROW_VISION_ERROR|ROW_UNEXPECTED_EXIT) printf 'BODY_LOCATOR_REASON %s\n' "$reason" ;;
+              esac
+            fi
+            if test -f evidence/body-locator-attempts.tsv; then
+              rc="$(tail -n 1 evidence/body-locator-attempts.tsv | cut -f2)"
+              if [[ "$rc" =~ ^(0|[1-9][0-9]{0,2})$ ]] && (( rc <= 255 )); then
+                printf 'BODY_LOCATOR_EXIT_CODE %s\n' "$rc"
+              fi
+            fi
+            if test -f evidence/body-nav-reason.txt; then
+              reason="$(cat evidence/body-nav-reason.txt)"
+              case "$reason" in
+                SCROLL_DOWN_2|SCROLL_UP_2|SCROLL_DOWN_4|SCROLL_UP_4|HOLD_NO_BODY_ANCHORS|HOLD_VISIBLE_TARGET|HOLD_TARGET_BETWEEN_ANCHORS|HOLD_SCROLL_NO_PROGRESS|ADAPT_HOVER_DOWN|ADAPT_HOVER_UP|ADAPT_BODY_SHORTCUT|ADAPT_BODY_MOUSE|ADAPT_PANEL_TOGGLE|ADAPT_REOBSERVE|ADAPT_CLEAR_HOVER|HOLD_RECOVERY_EXHAUSTED|HOLD_UNSAFE_SCREEN) printf 'BODY_NAV_REASON %s\n' "$reason" ;;
+              esac
+            fi
+            echo CLEAN_BODY_NATIVE_EDIT_BLOCKED
+            exit 1
+          fi
+          echo CLEAN_BODY_FIRST_NATIVE_MORPH_SAVED_REOPENED
+      - name: Preserve actual new edited native in existing protected private repository
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+          CANDIDATE_REVISION: ${{ github.sha }}
+        run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preserve
+      - name: Preserve observed body failure evidence privately
+        if: failure() && steps.body_morphology.outcome == 'failure'
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+          CANDIDATE_REVISION: ${{ github.sha }}
+        run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preserve-body-failure
+      - name: Observe camera changes only after private native preservation
+        id: camera_observation
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/morwen-clean-qualification"
+          if ! bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_public_recovery_clean_body.sh" --observe-camera > camera.log 2>&1; then
+            echo CLEAN_CAMERA_OBSERVATION_BLOCKED_NATIVE_ALREADY_PRESERVED
+            exit 1
+          fi
+          state="$(cat evidence/camera-stage.txt)"
+          case "$state" in
+            HOLD_NO_CHANGE|RETURN_SIMILAR_UNVERIFIED|HOLD_OBSERVATION_BUDGET) printf 'CAMERA_OBSERVATION_STATUS %s\n' "$state" ;;
+            *) exit 1 ;;
+          esac
+      - name: Preserve unclassified camera observation privately
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+          CANDIDATE_REVISION: ${{ github.sha }}
+        run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preserve-camera-observation
+      - name: Preserve observed camera failure evidence privately
+        if: failure() && steps.camera_observation.outcome == 'failure'
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+          CANDIDATE_REVISION: ${{ github.sha }}
+        run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preserve-camera-failure
+  # Historical RESET08 recovery is retained in Git history. Do not dispatch it
+  # alongside the director-approved fresh source-free character candidate.

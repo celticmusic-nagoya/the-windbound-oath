@@ -1,0 +1,17 @@
+name: binreg
+on:
+  push:
+    branches-ignore: [main, master, gh-pages, studio-published]
+    paths: ['.binreg/**']
+  pull_request:
+    paths: ['.binreg/**', '**/*.png', '**/*.webp', '**/*.jpg', '**/*.glb', '**/*.vrm', '**/*.zip', '**/*.ogg', '**/*.wav', '**/*.mp3', '**/*.mp4', '**/*.blend', '**/*.vroid']
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: binreg-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  binreg:
+    # trusted ref: the checker/merger code never comes from the branch being checked
+    uses: celticmusic-nagoya/the-windbound-oath/.github/workflows/binreg-reusable.yml@main

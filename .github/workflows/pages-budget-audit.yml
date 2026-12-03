@@ -1,0 +1,79 @@
+name: Pages budget audit (isolated, no deployment)
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled]
+    paths:
+      - 'tools/production_qa/pages_budget_audit.py'
+      - '.github/workflows/pages-budget-audit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: pages-budget-audit-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  scan:
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.event.action != 'labeled' || github.event.label.name == 'pages-budget-rebuild')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Exact-source cheap preflight
+        run: |
+          python3 -m py_compile tools/production_qa/pages_budget_audit.py
+          python3 tools/production_qa/pages_budget_audit.py selftest
+      - name: Inventory retained-source reference candidates
+        run: |
+          python3 tools/production_qa/pages_budget_audit.py scan . > "$RUNNER_TEMP/pages-budget-scan.json"
+          # Full path-only occurrence inventory, no source line bodies or queries.
+          # The log is retained by Actions; do not upload the source tree.
+          cat "$RUNNER_TEMP/pages-budget-scan.json"
+  audit:
+    needs: scan
+    # Reporting-only synchronize events run the cheap scan. Explicitly label
+    # pages-budget-rebuild to repeat the build experiment for a changed scope.
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'opened' || github.event.action == 'reopened' || (github.event.action == 'labeled' && github.event.label.name == 'pages-budget-rebuild'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Stage two isolated tracked-tree copies
+        run: |
+          set -euo pipefail
+          mkdir .pages-budget-full-src .pages-budget-candidate-src
+          git archive HEAD | tar -xf - -C .pages-budget-full-src
+          git archive HEAD | tar -xf - -C .pages-budget-candidate-src \
+            --exclude='docs/field/qa' --exclude='docs/qa/evidence' \
+            --exclude='docs/art/qa' --exclude='docs/art/delivered' --exclude='docs/art/reference'
+          test ! -e .pages-budget-candidate-src/docs/field/qa
+          test ! -e .pages-budget-candidate-src/docs/qa/evidence
+          test ! -e .pages-budget-candidate-src/docs/art/qa
+          test ! -e .pages-budget-candidate-src/docs/art/delivered
+          test ! -e .pages-budget-candidate-src/docs/art/reference
+          test -z "$(git diff --name-only)"
+          df -h .
+      - name: Build baseline with existing Pages builder
+        uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697
+        with:
+          source: ./.pages-budget-full-src
+          destination: ./.pages-budget-full-out
+      - name: Build candidate with same Pages builder
+        uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697
+        with:
+          source: ./.pages-budget-candidate-src
+          destination: ./.pages-budget-candidate-out
+      - name: Compare built output paths and bytes; estimate compression
+        run: |
+          python3 tools/production_qa/pages_budget_audit.py compare .pages-budget-full-out .pages-budget-candidate-out > "$RUNNER_TEMP/pages-budget-compare.json"
+          cat "$RUNNER_TEMP/pages-budget-compare.json"
+          test -z "$(git diff --name-only)"
+          {
+            echo '### Isolated Pages budget audit — not a deployment'
+            echo 'Reference scan and build comparison are in the job log. Dynamic runtime and external deep links require separate QA.'
+            echo 'No site upload; compressed tar estimates are not GitHub artifact measurements.'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,112 @@
+{
+ "schema": "binreg-capabilities/1",
+ "updated": "2026-12-02",
+ "how_to_measure": "python3 tools/binary_registry/twoput.py probe --repo OWNER/REPO --write-test",
+ "selection_rule": "use probe route_order: git > api > inbox > release > manual-last-resort",
+ "agents": {
+  "claude-code-cloud": {
+   "status": "MEASURED",
+   "date": "2026-12-02",
+   "repo": "celticmusic-nagoya/the-windbound-oath",
+   "checks": {
+    "git_read": true,
+    "git_push": true,
+    "api_read": true,
+    "api_create_blob": false,
+    "pr_create_rest": true,
+    "ref_delete_git": false,
+    "actions_read": true,
+    "pr_merge_rest": true,
+    "pr_close_rest": true,
+    "cross_repo_private_push": true
+   },
+   "routes": [
+    "git",
+    "inbox(git transport)"
+   ],
+   "not_available": [
+    "api (proxy denies REST git writes: HTTP 403)",
+    "release (needs REST write) -> delegate >95MiB to inbox+Actions or an API-capable executor",
+    "branch deletion -> left to Actions cleanup"
+   ],
+   "evidence": [
+    "live git registration 7 fixtures, readback 7/7 sha256 match, commit bb04068 (merged as 2a078c5)",
+    "dedupe rerun ALREADY_REGISTERED",
+    "probe 2026-12-02T04:23Z",
+    "PR #725 merged to main via REST with expected head",
+    "e2e PR #726: git push -> binreg QA -> auto-merge to main -> Pages; published file sha256 83ba0a4a... equals local",
+    "the-windbound-oath-handoff (private): candidate files registered, reusable workflow runs 46813183109/46813189546 PASS",
+    "60 MiB chunked inbox (9 parts) -> Action intake -> PR #724, readback sha256 match"
+   ],
+   "notes": "merging into repositories other than TWO was not performed by this agent (held for owner); enable PRs opened in 10 repos"
+  },
+  "github-actions": {
+   "status": "MEASURED",
+   "date": "2026-12-02",
+   "token": "job GITHUB_TOKEN (contents:write, pull-requests:write)",
+   "checks": {
+    "git_push": true,
+    "api_create_blob": true,
+    "release_upload": true,
+    "pr_create": true,
+    "pr_merge": true
+   },
+   "routes": [
+    "git",
+    "api",
+    "inbox intake",
+    "release"
+   ],
+   "evidence": [
+    "run 46810359092 selftest: api create_blob/tree/commit/ref, dedupe, update_ref, chunked inbox over API (6 parts) + intake sha256, 97 MiB release upload + readback, oversize refusal: all PASS",
+    "run 46810021846 receipt-branch QA+PR+merge (PR #722)"
+   ]
+  },
+  "chatgpt": {
+   "status": "NOT_MEASURED_BY_THIS_SESSION",
+   "historical_evidence": "ChatGPT-originated reviewed branch pushes and PR comments are recorded in docs/production/VERIFIED_VROID_BLENDER_EXECUTION_AND_RECOVERY_20261126.md (W94 etc.); binary write capability not measured",
+   "expected_routes": [
+    "connector file-write -> SKILL §5 base64 inbox (Action assembles)",
+    "sandbox+network if available -> probe"
+   ],
+   "measure": "in a sandbox with network run probe; else write one 1-part inbox test per SKILL §5 and check the binreg run"
+  },
+  "codex": {
+   "status": "NOT_MEASURED_BY_THIS_SESSION",
+   "expected_routes": [
+    "local Codex CLI with authenticated git -> git",
+    "cloud task without push -> inbox via PR-attached branch or delegate"
+   ],
+   "measure": "run probe --write-test in the Codex environment and append result here"
+  },
+  "gemini": {
+   "status": "NOT_MEASURED_BY_THIS_SESSION",
+   "expected_routes": [
+    "Gemini CLI with shell+git -> git",
+    "web/chat without GitHub write -> no automatic route (manual last resort or hand to another agent)"
+   ],
+   "measure": "run probe --write-test where Gemini has a shell"
+  },
+  "work": {
+   "status": "NOT_MEASURED_BY_THIS_SESSION",
+   "note": "agent identity/runtime not specified in repository evidence; treat by measured capability only",
+   "measure": "run probe --write-test or SKILL §5 one-part inbox test"
+  }
+ },
+ "rollout": {
+  "the-windbound-oath": "ACTIVE (main)",
+  "pending_owner_merge": {
+   "the-windbound-oath-handoff": "#39",
+   "banna-beag": "#26",
+   "glendalough": "#49",
+   "yuki-vael": "#4",
+   "creative-portfolio": "#6",
+   "webdesign3-drill": "#37",
+   "ai-poikatsu-studio": "#20",
+   "the-windbound-oath-website": "#30",
+   "my-chat-app": "#3",
+   "sero-kizoku": "#1"
+  },
+  "codetap-app": "SKIPPED_EMPTY_REPOSITORY (no commits; add caller after first commit)"
+ }
+}
