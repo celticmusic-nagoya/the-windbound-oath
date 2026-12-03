@@ -26,6 +26,14 @@ Decision `TWO-MUSIC-CC0-ONLY-20261201`. For all future music and sound productio
 
 Preserve existing masters, editable sources and historical releases unchanged. Replace non-CC0 sources in distinct revised candidates, preserving musical quality, with prior composition retention optional under the 2026-12-02 quality-first decision; do not silently overwrite, remove, or relicense historical audio. A new output must prove its own source lineage, score/event integrity, listening and applicable QA before authorized release. This decision supersedes the previous allowance for CC BY external audio in future production. It does not itself adopt any candidate, bind audio to the game or authorize deletion. The director also disabled the scheduled sound-publication task; do not recreate it absent a new explicit request.
 
+## Director-approved Celtic and Nordic expansion (2026-12-03 JST)
+
+Decision `TWO-MUSIC-CELTIC-NORDIC-20261203`. The director explicitly extends quality-first replacement to already published recordings: a better original composition may supersede any existing public track, regardless of historical publication. Keep old masters, scores, bytes and release records intact; formal adoption and authorized public catalog update remain distinct operations.
+
+Expand the Celtic foundation beyond Ireland to Scottish strathspeys, Scotch snaps, airs and drone practices; Breton an dro, gavotte and responsive dance/song phrasing; and complementary Swedish Nordic polska, asymmetric triple-meter feel, fiddle double-stops and nyckelharpa traditions. Swedish music is a distinct Nordic tradition, not itself Celtic. Use culturally informed rhythmic and melodic techniques in original compositions, varying influences by scene rather than forcing every tradition into every cue. Research actual traditions and qualify instrument sources before production under the rights-first CC0 rule. Do not claim authentic traditional performance from an unreviewed hybrid or simulated instrument.
+
+The director described Morning at Rilde favorably; preserve its exact R01 as a preferred comparison candidate, not formal adoption. Continue with contrasting original pieces and evaluate each against historical and new candidates at matched loudness. Do not replace an already good track merely for novelty.
+
 ## Musical identity
 
 - Celtic musical identity is the foundation: modal color, idiomatic ornamentation, rhythmic forms such as jigs/reels where appropriate, drones, fiddle, whistle, harp, mandolin, hammered dulcimer, button accordion, uilleann pipes and bodhrán as scene-appropriate voices.
