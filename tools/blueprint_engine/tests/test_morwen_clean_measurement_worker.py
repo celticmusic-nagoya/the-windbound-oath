@@ -311,3 +311,54 @@ class MeasurementWorkerTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"readback commit mismatch"):
                     m.recover_receipt(root,"synthetic",rp,req,"api",[(p,"assets/test.zip",h,4)])
                 writer.assert_not_called()
+
+    def test_incomplete_transport_recovery_is_bounded_and_exact(self):
+        from pathlib import Path
+        import tempfile
+        import subprocess
+        from unittest.mock import patch
+        for scenario in ("command", "timeout", "validation", "corruption", "double", "quit"):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as d:
+                root=Path(d)
+                session=root/"standard-session"
+                session.mkdir(mode=0o700)
+                (session/"export-returned").write_bytes(b"RETURNED")
+                if scenario=="quit":
+                    (session/"quit-verified").write_bytes(b"VERIFIED")
+                payload=b"verified synthetic incomplete package"
+                pin=m.digest(payload)
+                contract={"pair_receipt_sha256":"a"*64,"profile_sha256":{"standard":"b"*64}}
+                def pack(*args,**kwargs):
+                    self.assertEqual(kwargs,{"incomplete":True})
+                    args[-1].write_bytes(payload)
+                    return pin
+                calls=[]
+                def register(*args,**kwargs):
+                    calls.append((args,kwargs))
+                    if len(calls)==1:
+                        if scenario=="corruption":
+                            args[3].write_bytes(b"corrupt")
+                        if scenario=="timeout":
+                            raise subprocess.TimeoutExpired("synthetic",1)
+                        if scenario=="validation":
+                            raise ValueError("validation mismatch")
+                        raise m.RegistrationCommandFailed("synthetic failed command")
+                    if scenario=="double":
+                        raise m.RegistrationCommandFailed("second failure")
+                with patch.object(m,"private_contract",return_value=(contract,"synthetic")),patch.object(m.export,"pack_measurement_role",side_effect=pack) as packer,patch.object(m,"register_private_package",side_effect=register):
+                    if scenario in ("command","timeout"):
+                        m.preserve_incomplete_role(root,{},{},"standard")
+                    else:
+                        with self.assertRaises(ValueError):
+                            m.preserve_incomplete_role(root,{},{},"standard")
+                    if scenario=="quit":
+                        self.assertEqual(len(calls),0)
+                        packer.assert_not_called()
+                    else:
+                        self.assertEqual(packer.call_count,1)
+                        self.assertEqual(len(calls),2 if scenario in ("command","timeout","double") else 1)
+                        if len(calls)==2:
+                            self.assertEqual(calls[0][0],calls[1][0])
+                            self.assertEqual(calls[1][1],{"recovery":True})
+                    self.assertFalse((root/"standard-registered").exists())
+                    self.assertFalse((root/"candidate-registered").exists())

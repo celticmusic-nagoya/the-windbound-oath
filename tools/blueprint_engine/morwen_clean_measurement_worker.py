@@ -139,6 +139,10 @@ def stage(root,c,api,token):
         write_new(root/(role+"-profile.json"),encoded(c["profiles"][role]))
     write_new(root/"contract.json",encoded(c))
 
+class RegistrationCommandFailed(ValueError):
+    """A failed registration subprocess, not an input validation failure."""
+
+
 def binreg(root,token,args,name):
     tool=Path(__file__).resolve().parents[1]/"binary_registry/twoput.py"
     # Only this subprocess sees the existing private token; no credentials in GUI.
@@ -149,7 +153,8 @@ def binreg(root,token,args,name):
     err=root/(name+".stderr")
     with out.open("xb") as f,err.open("xb") as g:
         p=subprocess.run([sys.executable,str(tool),*args],env=env,stdout=f,stderr=g,timeout=600)
-    need(p.returncode==0,"binreg command blocked")
+    if p.returncode!=0:
+        raise RegistrationCommandFailed("binreg command blocked")
     return native.unique_json(native.read_regular(out,262144))
 
 def prepare(root,e,event):
@@ -486,7 +491,12 @@ def preserve_incomplete_role(root,e,event,role):
     output=root/("Morwen-clean-measurement-"+role+"-incomplete.zip")
     pin=export.pack_measurement_role(root/"pair",c["pair_receipt_sha256"],role,
          root/role,(root/(role+"-profile.json"),c["profile_sha256"][role]),output,incomplete=True)
-    register_private_package(root,e,token,output,pin,role+"-incomplete")
+    try:
+        register_private_package(root,e,token,output,pin,role+"-incomplete")
+    except (RegistrationCommandFailed,subprocess.TimeoutExpired):
+        need(digest(native.read_regular(output,export.ROLE_PACKAGE_CAP))==pin,
+             "incomplete package changed before recovery")
+        register_private_package(root,e,token,output,pin,role+"-incomplete",recovery=True)
     print("CLEAN_MEASUREMENT_INCOMPLETE_EXPORT_PRIVATE_EVIDENCE_ONLY",role)
 
 def preserve_failure(root,e,event):
