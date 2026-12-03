@@ -1,6 +1,7 @@
 name: Pages budget audit (isolated, no deployment)
 on:
   pull_request:
+    types: [opened, reopened, synchronize, labeled]
     paths:
       - 'tools/production_qa/pages_budget_audit.py'
       - '.github/workflows/pages-budget-audit.yml'
@@ -10,10 +11,10 @@ concurrency:
   group: pages-budget-audit-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
-  audit:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+  scan:
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.event.action != 'labeled' || github.event.label.name == 'pages-budget-rebuild')
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,7 +27,21 @@ jobs:
       - name: Inventory retained-source reference candidates
         run: |
           python3 tools/production_qa/pages_budget_audit.py scan . > "$RUNNER_TEMP/pages-budget-scan.json"
+          # Full path-only occurrence inventory, no source line bodies or queries.
+          # The log is retained by Actions; do not upload the source tree.
           cat "$RUNNER_TEMP/pages-budget-scan.json"
+  audit:
+    needs: scan
+    # Reporting-only synchronize events run the cheap scan. Explicitly label
+    # pages-budget-rebuild to repeat the build experiment for a changed scope.
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'opened' || github.event.action == 'reopened' || (github.event.action == 'labeled' && github.event.label.name == 'pages-budget-rebuild'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
       - name: Stage two isolated tracked-tree copies
         run: |
           set -euo pipefail

@@ -19,6 +19,25 @@ TEXT = {".md", ".html", ".css", ".js", ".mjs", ".cjs", ".json", ".py",
 LINKS = re.compile(r"""(?:\]\(\s*<?|(?:href|src)\s*=\s*["']|url\(\s*["']?)([^"'<> \t\r\n)]+)""", re.I)
 LITERALS = re.compile(r"""(?:docs/(?:field/qa|qa/evidence|art/(?:qa|delivered|reference)))(?=$|[/\s"'<>),:#?])""")
 
+# Capture path-shaped suffixes, not arbitrary line contents or query strings.
+PATH_SUFFIX = re.compile(r"[/\w.%+@~\-]*", re.UNICODE)
+
+def reference_records(path, number, line, tracked):
+    records = []
+    for match in LITERALS.finditer(line):
+        suffix = PATH_SUFFIX.match(line, match.end()).group(0)
+        target = unquote(match.group(0) + suffix).rstrip("/")
+        records.append({"source": path, "line": number, "column": match.start()+1,
+                        "kind": "literal", "target": target,
+                        "tracked_file": target in tracked})
+    for match in LINKS.finditer(line):
+        target = resolve(path, match.group(1))
+        if target and excluded(target):
+            records.append({"source": path, "line": number, "column": match.start(1)+1,
+                            "kind": "relative_link", "target": target,
+                            "tracked_file": target in tracked})
+    return records
+
 def excluded(path):
     return any(path == p or path.startswith(p + "/") for p in PREFIXES)
 
@@ -44,10 +63,11 @@ def git_paths(root):
 
 def audit(root):
     paths = git_paths(root)
+    tracked = set(paths)
     stats = {"tracked": len(paths), "candidate_files": 0, "candidate_bytes": 0,
              "retained_text_scanned": 0, "retained_nontext": 0,
              "symlink_paths": [], "decode_errors": [], "literal_hits": 0,
-             "relative_link_hits": 0, "examples": []}
+             "relative_link_hits": 0, "literal_occurrences": 0, "references": []}
     for path in paths:
         f = root / path
         if f.is_symlink():
@@ -69,16 +89,15 @@ def audit(root):
         # Raw literals catch direct paths and prefixes; relative markup links
         # catch references from nested documents. Neither proves dynamic closure.
         for number, line in enumerate(content.splitlines(), 1):
-            literal = LITERALS.search(line)
-            relative = [v for v in LINKS.findall(line)
-                        if (target := resolve(path, v)) and excluded(target)]
-            if literal:
-                stats["literal_hits"] += 1
-            stats["relative_link_hits"] += len(relative)
-            if (literal or relative) and len(stats["examples"]) < 80:
-                stats["examples"].append({"source": path, "line": number,
-                    "literal": literal.group(0) if literal else None,
-                    "relative": relative[:3]})
+            records = reference_records(path, number, line, tracked)
+            literals = sum(r["kind"] == "literal" for r in records)
+            stats["literal_hits"] += bool(literals)
+            stats["literal_occurrences"] += literals
+            stats["relative_link_hits"] += len(records) - literals
+            stats["references"].extend(records)
+    stats["reference_count"] = len(stats["references"])
+    assert stats["reference_count"] == stats["literal_occurrences"] + stats["relative_link_hits"]
+    stats["coverage"] = "all detected occurrences; not dynamic or external-link closure"
     return stats
 
 def sha256(path):
@@ -159,6 +178,28 @@ class Tests(unittest.TestCase):
                          ["../qa/a.png", "qa/b.png"])
         self.assertTrue(LITERALS.search("docs/art/delivered/"))
         self.assertFalse(LITERALS.search("docs/art/delivered-other/"))
+    def test_complete_reference_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root/"docs/art/qa").mkdir(parents=True)
+            (root/"docs/art/qa/a.png").write_bytes(b"image")
+            (root/"docs/art/qa/b.png").write_bytes(b"image")
+            (root/"docs/art/README.md").write_text(
+                "docs/art/qa/a.png docs/art/qa/b.png\n" * 100 +
+                "[a](qa/a.png?token=not-a-real-secret) [b](qa/b.png#anchor)\n",
+                encoding="utf-8")
+            subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+            report = audit(root)
+            self.assertEqual(report["literal_hits"], 100)
+            self.assertEqual(report["literal_occurrences"], 200)
+            self.assertEqual(report["relative_link_hits"], 2)
+            self.assertEqual(report["reference_count"], 202)
+            self.assertEqual(len(report["references"]), 202)
+            self.assertEqual(report["references"][-2]["target"], "docs/art/qa/a.png")
+            self.assertEqual(report["references"][-1]["target"], "docs/art/qa/b.png")
+            self.assertTrue(all(r["tracked_file"] for r in report["references"]))
+            self.assertNotIn("not-a-real-secret", json.dumps(report))
     def test_compare(self):
         with tempfile.TemporaryDirectory() as tmp:
             a, b = Path(tmp)/"a", Path(tmp)/"b"
