@@ -11,6 +11,9 @@ on:
       - 'js/field/moss-forest-runtime.js'
       - 'tests/moss/public_dev_environment.test.js'
       - 'tests/moss/public_dev_browser.py'
+      - 'tests/run_changed.py'
+      - 'tests/run_all.sh'
+      - 'tools/qa/run_regressions.py'
       - 'dev-fresh-20261108.html'
       - 'tests/moss/dev_menu_runtime_guard.test.js'
       - '.github/workflows/dev-menu-runtime-guard-qa.yml'
@@ -34,8 +37,11 @@ on:
       - 'dev-fresh-20261108.html'
       - 'tests/moss/dev_menu_runtime_guard.test.js'
       - '.github/workflows/dev-menu-runtime-guard-qa.yml'
+permissions:
+  contents: read
 jobs:
   test:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,17 +57,38 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m py_compile tests/moss/public_dev_browser.py
       - run: python -m pip install playwright==1.55.0
       - run: python -m playwright install --with-deps chromium
-      # Candidate bytes, not mutable live deployments; --live is a separate manual check.
-      - run: python tests/moss/public_dev_browser.py
+      - name: Select regression coverage on the PR merge commit
+        id: scope
+        run: |
+          mkdir -p "$RUNNER_TEMP/two-dev-qa"
+          python tests/run_changed.py HEAD^1 --plan > "$RUNNER_TEMP/two-dev-qa/plan.json"
+          mode=$(jq -er .mode "$RUNNER_TEMP/two-dev-qa/plan.json")
+          printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
+      - name: Verify DEV runtime with the existing regression runner
+        if: steps.scope.outputs.mode == 'DEV_GUARD'
+        run: python tests/run_changed.py HEAD^1 --evidence-dir "$RUNNER_TEMP/two-dev-qa/execution"
+      - name: Preserve DEV guard coverage for wider PRs
+        if: steps.scope.outputs.mode != 'DEV_GUARD'
+        run: |
+          node tests/moss/dev_menu_runtime_guard.test.js
+          node tests/moss/public_dev_environment.test.js
+          python tests/moss/public_dev_browser.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: public-dev-checkout-browser-qa
-          path: browser-dev-qa/
+          path: |
+            browser-dev-qa/
+            ${{ runner.temp }}/two-dev-qa/
           if-no-files-found: ignore
