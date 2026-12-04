@@ -13,6 +13,9 @@ on:
       - 'tests/prologue-return-flow.test.cjs'
       - 'tests/prologue-save-route.test.cjs'
       - 'tests/prologue-return-save-guard.test.cjs'
+      - 'tests/startup_race.test.cjs'
+      - 'tests/continue_restore.test.cjs'
+      - 'tests/save_compatibility.test.cjs'
       - '.github/workflows/prologue-escape-return-qa.yml'
 permissions:
   contents: read
@@ -38,10 +41,11 @@ jobs:
         run: >-
           python3 -B tools/production_qa/harness_p0_pilot/preflight.py --root .
           tests/prologue-save-route.test.cjs tests/continue_restore.test.cjs
-          tests/save_compatibility.test.cjs
+          tests/save_compatibility.test.cjs tests/startup_race.test.cjs
       - name: Execute existing SAVE and CONTINUE integration tests
         run: |
           status=0
+          node tests/startup_race.test.cjs || status=1
           node tests/continue_restore.test.cjs || status=1
           node tests/save_compatibility.test.cjs || status=1
           exit "$status"
