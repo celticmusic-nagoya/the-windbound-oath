@@ -27,18 +27,25 @@ def main(out):
             for k,v in json.loads(z.read(member)).items():
                 if v.get("uploader")!="ldk1609" or k not in index: continue
                 if not re.fullmatch(r"https?://creativecommons\.org/publicdomain/zero/1\.0/?",v.get("license","")): continue
-                a=re.fullmatch(r"violin arco (non vib|vib) ([A-G]#?[3456])\.aif[f]?",v["title"],re.I)
+                a=re.fullmatch(r"violin arco (non vib|vib) ([A-G]#?[23456])\.aif[f]?",v["title"],re.I)
                 if not a: continue
                 p,digest=index[k]["audio"]
                 if p!=f"FSD50K.{split}_audio/{k}.wav" or not re.fullmatch(r"[0-9a-f]{32}",digest): raise ValueError("index mismatch")
                 rows.append(dict(id=k,split=split,style=a[1],note=a[2],title=v["title"],uploader=v["uploader"],license=v["license"],md5=digest,official=f"https://freesound.org/people/ldk1609/sounds/{k}/"))
-    # Select bounded pitch coverage, prioritizing non-vibrato; duplicate styles separate.
+    # Source notation is one octave below scientific pitch notation for the
+    # previous nine verified clips. Do not treat names as measured roots.
+    # Prioritize missing low and medium non-vibrato source notes; do not redownload
+    # the nine exact archived recordings. Bound the selection and verify local pitch.
+    known={"55898","55896","55899","55913","55952","55923","55936","55939","55953"}
+    pitch_class={"C":0,"D":2,"E":4,"F":5,"G":7,"A":9,"B":11}
+    def nominal(r):
+        n=r["note"];return (int(n[-1])+1)*12+pitch_class[n[0]]+int("#" in n)
+    available=[r for r in rows if r["id"] not in known and r["style"]=="non vib" and 43<=nominal(r)<=64]
     selected=[]
-    for note in ("G3","B3","D4","E4","F#4","G4","A4","B4","D5","E5","G5"):
-        for style in ("non vib","vib"):
-            matches=[r for r in rows if r["note"]==note and r["style"]==style]
-            if matches: selected.append(sorted(matches,key=lambda r:int(r["id"]))[0])
-    assert len(selected)>=6,("insufficient CC0 samples",rows)
+    for n in sorted(set(map(nominal,available))):
+        selected.append(min((r for r in available if nominal(r)==n),key=lambda r:int(r["id"])))
+    assert 3<=len(selected)<=22,("insufficient or excessive low/mid non-vib recordings",selected)
+    print("Low/mid candidates: "+json.dumps(selected),flush=True)
     def one(r):
         url=MIRROR+r["split"]+"/"+r["id"]+".wav"
         b=get(url,8_000_000)
@@ -48,7 +55,7 @@ def main(out):
         name=r["id"]+".wav"; (out/name).write_bytes(b)
         return dict(r,file=name,bytes=len(b),sha256=sha(b),source=url)
     with ThreadPoolExecutor(max_workers=4) as pool: got=list(pool.map(one,selected))
-    result=dict(status="TECHNICAL_SOURCE_ACQUISITION_ONLY",dataset="FSD50K 4060432; individual clip license CC0, collection CC BY not imported into music",index_md5=md5(i),index_sha256=sha(i),metadata_md5=md5(m),metadata_sha256=sha(m),audio_representation="dataset WAV, not original stereo AIFF",source_rights="individual CC0 metadata checked; current original-page and production review pending",recordings=got)
+    result=dict(status="TECHNICAL_SOURCE_ACQUISITION_ONLY",selection="LOW_MID_NONVIB_EXTENSION_V1; nominal labels are not measured pitch; nine previous IDs excluded",dataset="FSD50K 4060432; individual clip license CC0, collection CC BY not imported into music",index_md5=md5(i),index_sha256=sha(i),metadata_md5=md5(m),metadata_sha256=sha(m),audio_representation="dataset WAV, not original stereo AIFF",source_rights="individual CC0 metadata checked; current original-page and production review pending",recordings=got)
     (out/"receipt.json").write_text(json.dumps(result,indent=2)+"\n")
     print(json.dumps(result,indent=2))
 if __name__=="__main__": main(pathlib.Path(sys.argv[1]))
