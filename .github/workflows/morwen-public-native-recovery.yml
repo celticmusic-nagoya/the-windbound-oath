@@ -156,6 +156,7 @@ jobs:
     timeout-minutes: 35
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -205,13 +206,34 @@ jobs:
           image="${ImageVersion:-}"
           if [[ ! "$image" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo 'CACHE_SCOPE_HOLD image_identity_unavailable'
-            exit 0
+            exit 1
           fi
           echo "key=two-pr748-vroid-app-v1-macos15-arm64-$image-d3d8900b6397e9ed7cea640c679b07dfff011eb9fc393533e26419f5fcf546f6" >> "$GITHUB_OUTPUT"
           echo "eligible=true" >> "$GITHUB_OUTPUT"
           # Set only from an observed, successful cold cache-save receipt for this exact image/key.
           echo "trusted_archive_sha256=" >> "$GITHUB_OUTPUT"
           echo "CACHE_SCOPE_READY ref=refs/pull/748/merge image=$image"
+      - name: Preflight cache quota with the existing repository read-only Actions token
+        if: steps.cache_identity.outputs.eligible == 'true' && steps.cache_identity.outputs.trusted_archive_sha256 == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/pull/748/merge
+          test -n "$GH_TOKEN"
+          if ! usage="$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes)" ||
+             ! limit="$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/storage-limit" --jq .max_cache_size_gb)"; then
+            echo 'CACHE_PREFLIGHT_HOLD authenticated_quota_unavailable'
+            exit 1
+          fi
+          [[ "$usage" =~ ^[0-9]{1,15}$ && "$limit" =~ ^[0-9]{1,5}$ ]]
+          if (( limit > 10 )); then limit=10; fi
+          if (( usage + 2*1024*1024*1024 + 512*1024*1024 > limit*1000*1000*1000 )); then
+            echo 'CACHE_PREFLIGHT_HOLD insufficient_conservative_headroom'
+            exit 1
+          fi
+          echo "CACHE_PREFLIGHT_PASS usage=$usage capped_limit_gb=$limit"
       - name: Restore app archive only after a trusted cold-run digest is pinned
         if: steps.cache_identity.outputs.eligible == 'true' && steps.cache_identity.outputs.trusted_archive_sha256 != ''
         id: app_restore
@@ -296,6 +318,7 @@ jobs:
           fi
           echo CLEAN_QUALIFICATION_SIGNED_INSTALL_PASS
       - name: Actual VRoid New Fem Save Reopen (disposable standard document)
+        if: steps.app_restore.outputs.cache-hit == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -325,6 +348,7 @@ jobs:
           fi
           echo CLEAN_QUALIFICATION_NATIVE_SAVE_REOPEN_PASS
       - name: Validate fresh native bytes and evidence locally (no upload)
+        if: steps.app_restore.outputs.cache-hit == 'true'
         shell: bash
         env:
           QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
@@ -354,6 +378,7 @@ jobs:
           print('CHATGPT_RUNTIME_RECEIPT revision=' + os.environ['QUALIFICATION_REVISION'] + ' run=' + os.environ['GITHUB_RUN_ID'] + ' operation=fresh-save-reopen package=25-crc-pass')
           PY
       - name: Reuse the same installed VRoid for a second actual native reopen
+        if: steps.app_restore.outputs.cache-hit == 'true'
         shell: bash
         env:
           QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
@@ -411,9 +436,11 @@ jobs:
               assert z.testzip() is None
           print('CHATGPT_RUNTIME_REUSE_RECEIPT '+json.dumps(dict(revision=os.environ['QUALIFICATION_REVISION'],run=os.environ['GITHUB_RUN_ID'],scope='same-runner',first_install_calls=0 if os.environ.get('CACHE_HIT')=='true' else 1,reuse_install_calls=0,second_native_reopen='PASS',native_sha256=hashlib.sha256(p.read_bytes()).hexdigest(),cross_runner_reuse='PASS' if os.environ.get('CACHE_HIT')=='true' else 'NOT_RUN',cache_scope='PR748 merge ref'),sort_keys=True))
           PY
-      - name: Prepare scoped app-only cache after successful native reopen and free headroom check
+      - name: Prepare signed app-only seed after prior Q3/Q4 GUI qualification and fresh quota check
         id: cache_seed
-        if: steps.cache_identity.outputs.eligible == 'true' && steps.app_restore.outputs.cache-hit != 'true'
+        if: steps.cache_identity.outputs.eligible == 'true' && steps.cache_identity.outputs.trusted_archive_sha256 == '' && steps.app_restore.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -430,12 +457,12 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "$app" "$cache/app.zip"
           bytes="$(stat -f %z "$cache/app.zip")"
           digest="$(shasum -a 256 "$cache/app.zip" | cut -d ' ' -f 1)"
-          # Read public cache usage, no additional token or permission. Unknown headroom means no save.
-          if ! usage="$(curl -fsS --proto '=https' --max-time 20 "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/cache/usage" | python3 -c 'import json,sys; print(json.load(sys.stdin)["active_caches_size_in_bytes"])')"; then
+          # Only the job-scoped read-only GITHUB_TOKEN; never expose it to GUI or cached files.
+          if ! usage="$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes)"; then
             echo 'CACHE_SAVE_HOLD usage_unavailable'
             exit 0
           fi
-          if ! limit="$(curl -fsS --proto '=https' --max-time 20 "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/cache/storage-limit" | python3 -c 'import json,sys; print(json.load(sys.stdin)["max_cache_size_gb"])')"; then
+          if ! limit="$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/storage-limit" --jq .max_cache_size_gb)"; then
             echo 'CACHE_SAVE_HOLD limit_unavailable'
             exit 0
           fi
@@ -448,7 +475,7 @@ jobs:
             echo 'CACHE_SAVE_HOLD insufficient_free_headroom'
             exit 0
           fi
-          echo "CACHE_SEED_RECEIPT sha256=$digest bytes=$bytes prior_usage=$usage scope=refs/pull/748/merge"
+          echo "CACHE_SEED_RECEIPT sha256=$digest bytes=$bytes prior_usage=$usage scope=refs/pull/748/merge image=$ImageVersion capped_limit_gb=$limit"
           echo 'allowed=true' >> "$GITHUB_OUTPUT"
       - name: Save verified application archive only to PR merge-ref cache
         if: steps.cache_seed.outputs.allowed == 'true'
