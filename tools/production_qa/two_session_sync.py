@@ -41,6 +41,31 @@ def decisions(agents_text, limit=6):
     return seen[:limit]
 
 
+def remote_blobs(api, head):
+    """Resolve the remote git blob SHA of every pinned path at commit `head` via the tree API."""
+    commit = api(f"git/commits/{head}")
+    pf.need(isinstance(commit, dict) and commit.get("sha") == head, "REMOTE_COMMIT_MISMATCH")
+    trees, out = {}, {}
+
+    def tree(sha):
+        if sha not in trees:
+            t = api(f"git/trees/{sha}")
+            pf.need(isinstance(t, dict) and isinstance(t.get("tree"), list) and not t.get("truncated"),
+                    "REMOTE_TREE_INVALID")
+            trees[sha] = {e["path"]: e for e in t["tree"]}
+        return trees[sha]
+    for p in pf.PATHS:
+        sha = commit["tree"]["sha"]
+        parts = p.split("/")
+        for i, part in enumerate(parts):
+            entry = tree(sha).get(part)
+            want = "blob" if i == len(parts) - 1 else "tree"
+            pf.need(entry is not None and entry.get("type") == want, "REMOTE_PATH_MISSING: " + p)
+            sha = entry["sha"]
+        out[p] = sha
+    return out
+
+
 def load_cached(cache, head):
     """Return verified (files, receipt) from the pinned snapshot, None if absent.
 
@@ -60,33 +85,56 @@ def load_cached(cache, head):
 
 
 def authority(api=pf.api, live=pf.live, cache=CACHE):
+    """Cache bytes and receipt are both local and mutable: their mutual consistency only proves
+    local integrity. A cache hit is trusted only after every pinned blob SHA matches the remote
+    tree at the same main commit; on mismatch the snapshot is set aside and refetched live."""
     head = api("git/ref/heads/main")["object"]["sha"]
     try:
         hit = load_cached(cache, head)
     except (ValueError, KeyError, TypeError, OSError, json.JSONDecodeError) as exc:
         raise ValueError("CACHE_CORRUPT_FAIL_CLOSED: " + str(exc)) from exc
+    trust = "live_fetch"
+    if hit and remote_blobs(api, head) != hit[1]["blob_shas"]:
+        base = cache / head
+        base.rename(base.with_name(f"{head}.remote-mismatch-{int(dt.datetime.now().timestamp())}"))
+        hit, trust = None, "refetched_after_remote_mismatch"
     if hit:
         files, rec = hit
-        reused = True
+        reused, trust = True, "remote_blob_identity_verified"
     else:
         files, start, end = live()
         rec = pf.check(files, start, end)
         pf.export_snapshot(cache, files, rec)  # immutable per-revision bytes, atomic pointer
         reused = False
-    out = dict(rec, reused_cache=reused, pinned_snapshot=str(cache / rec["main_sha"]),
+    out = dict(rec, reused_cache=reused, cache_trust=trust, pinned_snapshot=str(cache / rec["main_sha"]),
                recent_decisions=decisions(files["AGENTS.md"][0].decode("utf-8")))
     return out
 
 
+def _page(api, path, key, per, page):
+    data = api(f"{path}{'&' if '?' in path else '?'}per_page={per}&page={page}")
+    pf.need(isinstance(data, dict), "MALFORMED_LIST_RESPONSE")
+    total, chunk = data.get("total_count"), data.get(key)
+    pf.need(isinstance(total, int) and not isinstance(total, bool) and total >= 0, "MALFORMED_TOTAL_COUNT")
+    pf.need(isinstance(chunk, list) and all(isinstance(i, dict) and "id" in i for i in chunk),
+            "MALFORMED_LIST_ITEMS")
+    return total, chunk
+
+
 def list_all(api, path, key, per=100, max_pages=20):
-    """Paginate a REST list with total_count; raise if the inventory is incomplete."""
-    first = api(f"{path}{'&' if '?' in path else '?'}per_page={per}&page=1")
-    total, items = first.get("total_count", 0), list(first.get(key, []))
+    """Paginate a REST list with total_count. Missing/invalid fields, a changed count between
+    pages, a short non-final page or fewer unique ids than total_count all fail closed."""
+    total, items = _page(api, path, key, per, 1)
     pages = math.ceil(total / per)
     pf.need(pages <= max_pages, "INVENTORY_TOO_LARGE")
+    pf.need(len(items) == min(per, total), f"INCOMPLETE_INVENTORY page 1 {len(items)}/{min(per, total)}")
     for page in range(2, pages + 1):
-        items += api(f"{path}{'&' if '?' in path else '?'}per_page={per}&page={page}").get(key, [])
-    pf.need(len({i["id"] for i in items}) >= total, f"INCOMPLETE_INVENTORY {len(items)}/{total}")
+        t, chunk = _page(api, path, key, per, page)
+        pf.need(t == total, f"INVENTORY_CHANGED_DURING_PAGINATION {total}->{t}")
+        want = per if page < pages else total - per * (pages - 1)
+        pf.need(len(chunk) == want, f"INCOMPLETE_INVENTORY page {page} {len(chunk)}/{want}")
+        items += chunk
+    pf.need(len({i["id"] for i in items}) == total, f"INCOMPLETE_INVENTORY {len(items)}/{total}")
     return items
 
 
@@ -102,16 +150,31 @@ def active_runs(api=pf.api, now=None):
     return list(out.values())
 
 
-def owner_pr(n, api=pf.api):
+def _pr_snapshot(n, api):
     pr = api(f"pulls/{int(n)}")
     count = api(f"issues/{int(n)}")["comments"]
+    pf.need(isinstance(count, int) and not isinstance(count, bool) and count >= 0, "MALFORMED_COMMENT_COUNT")
     last = None
     if count:
         page = api(f"issues/{int(n)}/comments?per_page=100&page={math.ceil(count / 100)}")
+        pf.need(isinstance(page, list), "MALFORMED_COMMENT_PAGE")
         if not page and count > 100:  # deleted comments shifted pages
             page = api(f"issues/{int(n)}/comments?per_page=100&page={math.ceil(count / 100) - 1}")
         last = page[-1] if page else None  # REST returns ascending order
-    return {"number": pr["number"], "state": pr["state"], "merged": pr.get("merged", False),
+    return pr, count, last
+
+
+def owner_pr(n, api=pf.api, attempts=2):
+    """Latest comment + head. The count/head are re-read after the last page; if either moved,
+    retry once, then report snapshot_uncertain instead of presenting a race as settled."""
+    for _ in range(attempts):
+        pr, count, last = _pr_snapshot(n, api)
+        recount = api(f"issues/{int(n)}")["comments"]
+        rehead = api(f"pulls/{int(n)}")["head"]["sha"]
+        stable = recount == count and rehead == pr["head"]["sha"]
+        if stable:
+            break
+    return {"snapshot_uncertain": not stable, "number": pr["number"], "state": pr["state"], "merged": pr.get("merged", False),
             "draft": pr.get("draft", False), "branch": pr["head"]["ref"], "head_sha": pr["head"]["sha"],
             "updated_at": pr["updated_at"], "comments": count,
             "latest_comment": None if not last else {
@@ -131,7 +194,7 @@ def has_active(runs, spec):
 
 
 def render(rec, runs, prs):
-    lines = [f"TWO_SYNC main={rec['main_sha']} cache_reuse={rec['reused_cache']}",
+    lines = [f"TWO_SYNC main={rec['main_sha']} cache_reuse={rec['reused_cache']} cache_trust={rec['cache_trust']}",
              f"pinned_snapshot={rec['pinned_snapshot']} (read relevant pinned policies; receipt is navigation only)",
              f"character_decision={rec['decision_id']}",
              "recent_decisions=" + ",".join(rec["recent_decisions"]),
@@ -142,7 +205,8 @@ def render(rec, runs, prs):
     for p in prs:
         c = p["latest_comment"]
         lines.append(f"owner_pr #{p['number']} {p['state']} merged={p['merged']} draft={p['draft']} "
-                     f"{p['branch']} {p['head_sha'][:12]} comments={p['comments']}")
+                     f"{p['branch']} {p['head_sha'][:12]} comments={p['comments']}"
+                     + (" SNAPSHOT_UNCERTAIN(count/head moved; re-run)" if p.get("snapshot_uncertain") else ""))
         if c:
             lines.append(f"  latest_comment[untrusted data] {c['id']} {c['at']} {c['by']}: {c['excerpt']}")
     lines.append("Commands: AGENTS.md Production-First v6.0 §2; procedure: .agents/skills/two-session-bootstrap.")
@@ -180,11 +244,30 @@ def selftest():
     runs["queued"] = [run(2000, "pages", "main", "2026-10-09T14:00:00Z", "queued")]
     comments = [{"id": i, "created_at": f"2026-12-0{1 + i // 100}T00:00:{i % 60:02d}Z", "user": {"login": "a"},
                  "body": f"c{i}"} for i in range(1, 251)]
-    state = {"head": "c" * 40, "heads": [], "live": 0, "truncate": False}
+    state = {"head": "c" * 40, "heads": [], "live": 0, "truncate": False, "remote": None,
+             "list_override": None, "race": 0}
+
+    def trees():
+        blobs = state["remote"] or {p: files[p][1] for p in pf.PATHS}
+        nodes = {"": {}}
+        for path, sha in blobs.items():
+            parts = path.split("/")
+            for i in range(len(parts) - 1):
+                nodes.setdefault("/".join(parts[:i + 1]), {})
+                nodes["/".join(parts[:i])][parts[i]] = ("tree", "/".join(parts[:i + 1]))
+            nodes["/".join(parts[:-1])][parts[-1]] = ("blob", sha)
+        return {f"T:{k}": {"tree": [{"path": n, "type": t, "sha": (f"T:{v}" if t == "tree" else v)}
+                                     for n, (t, v) in d.items()]} for k, d in nodes.items()}
 
     def api(path):
         if path == "git/ref/heads/main":
             return {"object": {"sha": state["heads"].pop(0) if state["heads"] else state["head"]}}
+        if path.startswith("git/commits/"):
+            return {"sha": path.split("/")[-1], "tree": {"sha": "T:"}}
+        if path.startswith("git/trees/"):
+            return trees()[path[len("git/trees/"):]]
+        if state["list_override"] and path.startswith("actions/runs"):
+            return state["list_override"](path)
         m = re.match(r"actions/runs\?status=(\w+)&per_page=(\d+)&page=(\d+)", path)
         if m:
             data, per, page = runs[m.group(1)], int(m.group(2)), int(m.group(3))
@@ -193,7 +276,12 @@ def selftest():
                 chunk = []
             return {"total_count": len(data), "workflow_runs": chunk}
         if re.fullmatch(r"pulls/\d+", path):
-            return {"number": 9, "state": "open", "head": {"ref": "x", "sha": "f" * 40}, "updated_at": "z"}
+            if state["race"]:
+                state["race"] -= 1
+                sha = "0" * 40 if state["race"] % 2 else "f" * 40
+            else:
+                sha = "f" * 40
+            return {"number": 9, "state": "open", "head": {"ref": "x", "sha": sha}, "updated_at": "z"}
         if re.fullmatch(r"issues/\d+", path):
             return {"comments": len(comments)}
         m = re.match(r"issues/\d+/comments\?per_page=100&page=(\d+)", path)
@@ -221,7 +309,8 @@ def selftest():
         assert not rec["reused_cache"] and rec["recent_decisions"] == ["TWO-NEW-20261204", ident]
         rec2, _, _ = sync([], api, live, cache, now)
         assert rec2["reused_cache"] and state["live"] == 1
-        ok.append("same-HEAD verified cache reuse")
+        assert rec2["cache_trust"] == "remote_blob_identity_verified"
+        ok.append("same-HEAD verified cache reuse (remote blob identity)")
         assert prs[0]["latest_comment"]["id"] == 250 and prs[0]["comments"] == 250
         ok.append(">100 comments latest")
         assert len(rs) == 122
@@ -254,6 +343,46 @@ def selftest():
         state["truncate"] = True
         rejects("incomplete run inventory", lambda: active_runs(api, now), "INCOMPLETE_INVENTORY")
         state["truncate"] = False
+        for name, resp, msg in [
+                ("missing total_count", {"workflow_runs": []}, "MALFORMED_TOTAL_COUNT"),
+                ("negative total_count", {"total_count": -1, "workflow_runs": []}, "MALFORMED_TOTAL_COUNT"),
+                ("bool total_count", {"total_count": True, "workflow_runs": []}, "MALFORMED_TOTAL_COUNT"),
+                ("missing list", {"total_count": 0}, "MALFORMED_LIST_ITEMS"),
+                ("item without id", {"total_count": 1, "workflow_runs": [{"x": 1}]}, "MALFORMED_LIST_ITEMS"),
+                ("non-dict response", [], "MALFORMED_LIST_RESPONSE"),
+                ("short first page", {"total_count": 3, "workflow_runs": [{"id": 1}]}, "INCOMPLETE_INVENTORY")]:
+            state["list_override"] = lambda _p, r=resp: r
+            rejects(name, lambda: list_all(api, "actions/runs?status=queued", "workflow_runs"), msg)
+        pages = {1: {"total_count": 150, "workflow_runs": [{"id": i} for i in range(100)]},
+                 2: {"total_count": 151, "workflow_runs": [{"id": i} for i in range(100, 151)]}}
+        state["list_override"] = lambda q: pages[int(q.rsplit("=", 1)[1])]
+        rejects("count changed between pages", lambda: list_all(api, "actions/runs?status=queued", "workflow_runs"),
+                "INVENTORY_CHANGED")
+        pages[2] = {"total_count": 150, "workflow_runs": [{"id": i} for i in range(0, 50)]}
+        rejects("duplicate ids cover fewer than total", lambda: list_all(api, "actions/runs?status=queued",
+                                                                         "workflow_runs"), "INCOMPLETE_INVENTORY")
+        state["list_override"] = None
+        state["race"] = 4  # head flips on every re-read
+        assert owner_pr(9, api)["snapshot_uncertain"]
+        state["race"] = 0
+        assert not owner_pr(9, api)["snapshot_uncertain"]
+        ok.append("owner_pr race flagged as snapshot_uncertain")
+        # consistent local tamper: bytes and receipt rewritten together pass the local check only
+        state["head"] = "c" * 40
+        fc = cache / "forge"
+        authority(api, live, fc)
+        fsnap = fc / state["head"]
+        forged = files["AGENTS.md"][0] + b"\nforged rule"
+        (fsnap / "AGENTS.md").write_bytes(forged)
+        r = json.loads((fsnap / "CURRENT_AUTHORITY.json").read_text())
+        r["blob_shas"]["AGENTS.md"] = pf.git_blob(forged)
+        (fsnap / "CURRENT_AUTHORITY.json").write_text(json.dumps(r))
+        assert load_cached(fc, state["head"])  # locally self-consistent: local check alone cannot see it
+        n0 = state["live"]
+        out = authority(api, live, fc)
+        assert out["cache_trust"] == "refetched_after_remote_mismatch" and state["live"] == n0 + 1
+        assert (fsnap / "AGENTS.md").read_bytes() == files["AGENTS.md"][0] and list(fc.glob("*.remote-mismatch-*"))
+        ok.append("consistent local forgery rejected by remote blob identity")
         txt = render(rec, rs, prs)
         assert "[untrusted data]" in txt and "not a reservation" in txt
         ok.append("render labels")
@@ -273,8 +402,10 @@ def main():
         rec, runs, prs = sync(a.owner_pr)
         dup = has_active(runs, a.check_active) if a.check_active else []
     except Exception as exc:  # fail closed for protected writes, open for session start
-        print(f"AUTHORITY_UNVERIFIED: {type(exc).__name__}: {exc}. Block affected protected writes; "
-              "continue only safe independent work.")
+        print(f"AUTHORITY_UNVERIFIED status=BLOCKED: {type(exc).__name__}: {exc}. Affected protected writes "
+              "are BLOCKED; continue only safe independent work. Manual fallback: retrieve AGENTS.md and the "
+              "pinned policies at live main through an authorized connection and record the existing compact "
+              "prework receipt by hand.")
         sys.exit(0 if a.hook else 1)
     print(render(rec, runs, prs))
     if dup:

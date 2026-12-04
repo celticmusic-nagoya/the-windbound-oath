@@ -5,7 +5,7 @@ Decision `TWO-PUBLIC-WORKCOPY-20261204`: use qualified free standard GitHub-host
 
 ## Claude harness refresh (TWO-CLAUDE-HARNESS-REFRESH, 2026-12-05)
 
-Owner PR [#750](https://github.com/celticmusic-nagoya/the-windbound-oath/pull/750). Any agent can obtain a compact read-only sync receipt with `python3 -I tools/production_qa/two_session_sync.py --owner-pr N [--check-active NAME]` (Claude Code runs it as a SessionStart hook). It reuses the existing authority checker; it is not writer authorization, QA or adoption. Next executable task after integration: director instruction TWO-ENV-P9 (period 9 production), owner PR to be resolved from that instruction.
+Owner PR [#750](https://github.com/celticmusic-nagoya/the-windbound-oath/pull/750). Any agent can obtain a compact read-only sync receipt with `python3 -I tools/production_qa/two_session_sync.py --owner-pr N [--check-active WORKFLOW@REF]`. `.claude/settings.json` registers it as a Claude Code SessionStart hook; CI verifies only the configuration and the command, not that a Claude client actually fired it on startup/compact (NOT_VERIFIED). It reuses the existing authority checker; a cache hit is served only after the pinned blob SHAs match the remote tree at the same main commit. It is not writer authorization, QA or adoption. If live authority cannot be read it prints `AUTHORITY_UNVERIFIED status=BLOCKED`: affected protected writes are BLOCKED, safe independent work continues, and the manual fallback is to retrieve the pinned files through an authorized connection and record the existing compact prework receipt. This tool does not gate TWO-ENV-P9 or any other production; owner PRs proceed independently of this PR's merge.
 
 ## Director-approved Morwen clean start (2026-12-01)
 
