@@ -138,6 +138,129 @@ jobs:
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_motion.py)" = 028f79efe882b2ca44aa7826925f380424c5c262
           test "$(git hash-object tools/production_qa/test_morwen_public_recovery_clean_panel_motion.py)" = 3083db3b758f1814eae6c4edccc51e24be02289a
           python3 tools/production_qa/test_morwen_public_recovery_clean_panel_motion.py "$dir/row" "$dir"
+  chatgpt-runtime-qualification:
+    # Disposable standard-document operation qualification only.
+    # No protected source, checkpoint, lease, secrets or artifact upload.
+    if: >-
+      github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
+      github.event.repository.private == false &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'infra/chatgpt-vroid-runtime-qualification-20261204' &&
+      github.actor_id == '315379131' &&
+      github.run_attempt == 1
+    needs: test
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3757fdd6ee6b41e4bc0aba12705ef1d431fea6fb
+          path: qualified-vroid
+          persist-credentials: false
+      - name: Verify pinned GUI controls in disposable runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = macOS
+          test "$(uname -m)" = arm64
+          test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
+          test "$(git -C qualified-vroid rev-parse HEAD)" = 3757fdd6ee6b41e4bc0aba12705ef1d431fea6fb
+          test "$(git -C qualified-vroid hash-object tools/production_qa/macos_gui.swift)" = 025f55ba45c67369f52d99f32be5b7b679b29f7c
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_startup.sh)" = abdb65aeebc9ade3bbebaba7dabb5599d7d1d55c
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_start.sh)" = e3d90daf991b31f34060f3478888a5b04762379e
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_package.py)" = eb9a063442717d52b73139442e96d79f7da2752e
+          bash -n tools/production_qa/morwen_public_recovery_clean_start.sh
+          swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"
+          mkdir -m 700 "$RUNNER_TEMP/morwen-clean-qualification"
+          mkdir -p "$HOME/Documents"
+          echo CLEAN_QUALIFICATION_CONTROLS_PASS
+      - name: Install exact previously qualified signed VRoid
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/morwen-clean-qualification"
+          (
+            curl --fail --location --proto '=https' --max-time 420 --output "$RUNNER_TEMP/vroid.dmg" 'https://download.vroid.com/dist/2cbXSb76Bf/VRoidStudio-v2.16.0-mac.dmg'
+            echo "d3d8900b6397e9ed7cea640c679b07dfff011eb9fc393533e26419f5fcf546f6  $RUNNER_TEMP/vroid.dmg" | shasum -a 256 -c
+            hdiutil verify "$RUNNER_TEMP/vroid.dmg"
+            mkdir "$RUNNER_TEMP/vroid-mount"
+            hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/vroid-mount" "$RUNNER_TEMP/vroid.dmg"
+            app="$(find "$RUNNER_TEMP/vroid-mount" -maxdepth 2 -name '*.app' -print -quit)"
+            test -n "$app"
+            codesign --verify --deep --strict "$app"
+            spctl --assess --type execute -vv "$app"
+            ditto "$app" "$RUNNER_TEMP/VRoidStudio.app"
+            hdiutil detach "$RUNNER_TEMP/vroid-mount"
+          ) > install.log 2>&1 || { echo CLEAN_QUALIFICATION_INSTALL_BLOCKED; exit 1; }
+          echo CLEAN_QUALIFICATION_SIGNED_INSTALL_PASS
+      - name: Actual VRoid New Fem Save Reopen (disposable standard document)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/morwen-clean-qualification"
+          if ! bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_public_recovery_clean_start.sh" > gui.log 2>&1; then
+            for stage in clean-home-ready clean-base-choice clean-new-editor clean-save-menu clean-save-dialog clean-saved-editor clean-reopen-menu clean-reopen-home clean-open-dialog clean-open-selected clean-reopened-editor; do
+              if test -s "evidence/$stage.png" && test -s "evidence/$stage.txt"; then
+                printf 'CAPTURED %s\n' "$stage"
+              fi
+            done
+            if test -f evidence/qualification-stage.txt; then
+              stage="$(cat evidence/qualification-stage.txt)"
+              case "$stage" in
+                STARTUP_PREFIX|INPUT_ACCESS|DISPLAY_SIZE|HOME_READY_ANCHOR|HOME_REOPEN_ANCHOR|HOME_New|HOME_Open|FOCUS_clean-*|CAPTURE_clean-*|OCR_clean-*|CHECK_clean-*)
+                  if [[ "$stage" =~ ^[A-Za-z_]+[a-z0-9-]*$ ]]; then printf 'STOP_STAGE %s\n' "$stage"; fi ;;
+              esac
+            fi
+            # Report only fixed UI label presence, never raw OCR strings.
+            if test -f evidence/clean-home-ready.txt; then
+              for label in 'Sample Models' 'Recently Edited' 'New' 'Open' 'Welcome to VRoid Studio' 'Get Started' 'Agree' 'Cancel'; do
+                if grep -Fq "$label" evidence/clean-home-ready.txt; then printf 'HOME_LABEL_PRESENT %s\n' "$label"; fi
+              done
+            fi
+            echo CLEAN_QUALIFICATION_GUI_BLOCKED
+            exit 1
+          fi
+          echo CLEAN_QUALIFICATION_NATIVE_SAVE_REOPEN_PASS
+      - name: Validate fresh native bytes and evidence locally (no upload)
+        shell: bash
+        env:
+          QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
+          PYTHONPATH: ${{ github.workspace }}/tools/production_qa
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/morwen-clean-qualification"
+          python3 - <<'PY'
+          import io, os, zipfile
+          from pathlib import Path
+          import morwen_public_recovery_clean_package as pack
+          root = Path.cwd()
+          doc = Path.home() / 'Documents/model.vroid'
+          try:
+              raw = pack.pack(root, doc, os.environ['GITHUB_RUN_ID'], os.environ['QUALIFICATION_REVISION'])
+              if raw != pack.pack(root, doc, os.environ['GITHUB_RUN_ID'], os.environ['QUALIFICATION_REVISION']):
+                  raise ValueError('non-deterministic')
+              with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                  if len(z.namelist()) != 25 or z.testzip() is not None:
+                      raise ValueError('archive')
+          except Exception:
+              print('CLEAN_QUALIFICATION_LOCAL_PACKAGE_BLOCKED')
+              raise SystemExit(1) from None
+          print('CLEAN_QUALIFICATION_LOCAL_PACKAGE_PASS')
+          print('STANDARD_DOCUMENT_ONLY_NOT_ADOPTED_NOT_PRESERVED')
+          print('CHATGPT_RUNTIME_RECEIPT revision=' + os.environ['QUALIFICATION_REVISION'] + ' run=' + os.environ['GITHUB_RUN_ID'] + ' operation=fresh-save-reopen package=25-crc-pass')
+          PY
   clean-body-authoring:
     # Existing protected main-push route. Never expose environment secrets to PR code.
     # The reviewed merge message deliberately selects this one detached production batch.
