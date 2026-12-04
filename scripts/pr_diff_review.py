@@ -7,14 +7,17 @@ import subprocess
 
 MAX_FILES = 100
 MAX_PATH_CHARS = 240
-SOURCE_SUFFIXES = {".js", ".mjs", ".cjs", ".py", ".html", ".css", ".json"}
+SOURCE_SUFFIXES = {".js", ".mjs", ".cjs", ".py", ".html", ".css", ".json", ".yaml", ".yml"}
 SENSITIVE_MARKERS = (".env", ".pem", ".key", "credentials", "secret", "token")
 
 
 def changed_files(base, head):
+    merge_base = subprocess.check_output([
+        "git", "merge-base", base, head
+    ], text=True).strip()
     raw = subprocess.check_output([
         "git", "diff", "--name-status", "-z", "--find-renames",
-        base, head, "--"
+        merge_base, head, "--"
     ])
     parts = raw.split(b"\0")
     result = []
@@ -22,33 +25,36 @@ def changed_files(base, head):
     while i < len(parts) and parts[i]:
         status = os.fsdecode(parts[i])
         i += 1
+        previous = None
         if status.startswith(("R", "C")):
             if i + 1 >= len(parts):
                 raise ValueError("Malformed rename/copy diff")
-            i += 1  # Skip previous path
+            previous = os.fsdecode(parts[i])
+            i += 1
         if i >= len(parts):
             raise ValueError("Malformed diff")
         path = os.fsdecode(parts[i])
         i += 1
-        result.append((status, path))
+        result.append((status, path, previous) if previous is not None else (status, path))
     return result
 
 
 def summarize(files):
     lines = ["# PR change review (read-only)", "",
              "Automated inventory only. This is not an AI code review or an approval.", ""]
-    source = [(s, p) for s, p in files if Path(p).suffix.lower() in SOURCE_SUFFIXES]
+    source = [row for row in files if any(Path(p).suffix.lower() in SOURCE_SUFFIXES for p in row[1:])]
     lines += [f"- Changed files: **{len(files)}**",
               f"- Source/config files: **{len(source)}**", ""]
     if len(files) > MAX_FILES:
         lines.append(f"- Display truncated to {MAX_FILES} files; review the full diff on GitHub.")
     lines += ["| Change | File | Review note |", "|---|---|---|"]
-    for status, path in files[:MAX_FILES]:
-        lower = path.lower()
+    for status, path, *previous in files[:MAX_FILES]:
+        names = [*previous, path]
+        lower = " ".join(names).lower()
         note = ("Check for credentials or private data" if any(x in lower for x in SENSITIVE_MARKERS)
-                else "Review behavior and regressions" if Path(path).suffix.lower() in SOURCE_SUFFIXES
+                else "Review behavior and regressions" if any(Path(p).suffix.lower() in SOURCE_SUFFIXES for p in names)
                 else "Verify asset provenance and compatibility")
-        safe_path = path[:MAX_PATH_CHARS].replace("|", "\\|").replace("\n", " ").replace("\r", " ").replace("`", "'")
+        safe_path = " → ".join(p[:MAX_PATH_CHARS] for p in names).replace("|", "\\|").replace("\n", " ").replace("\r", " ").replace("`", "'")
         lines.append(f"| {status[:8]} | `{safe_path}` | {note} |")
     if not files:
         lines.append("| — | No changed files | Check selected base/head refs |")
