@@ -2,6 +2,7 @@
 // Run: node tests/s2_transition_recovery.test.cjs
 const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const ROOT=path.join(__dirname,'..'),results=[];
+const {rildeReturnState}=require('./helpers/product-block.cjs');
 const flush=async()=>{for(let i=0;i<32;i++)await Promise.resolve()};
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
 function environment(){
@@ -20,7 +21,7 @@ function environment(){
  // Unlike querySelector fixture roots, getElementById must return null for absent optional overlays.
  c.document.getElementById=id=>nodes.get('#'+id)||body.children.find(n=>n.id===id)||null;
  c.window=c;c.fetch=async url=>({ok:true,json:async()=>JSON.parse(fs.readFileSync(path.join(ROOT,url),'utf8'))});
- vm.createContext(c);const load=p=>vm.runInContext(fs.readFileSync(path.join(ROOT,p),'utf8'),c,{filename:p});
+ vm.createContext(c);vm.runInContext(rildeReturnState(fs.readFileSync(path.join(ROOT,'index.html'),'utf8')),c,{filename:'index.html:rildeReturnState'});const load=p=>vm.runInContext(fs.readFileSync(path.join(ROOT,p),'utf8'),c,{filename:p});
  load('js/field/field-collision.js');load('js/field/forest-scatter.js');load('js/field/forest-loader.js');
  c.ForestLoader={...c.ForestLoader,loadAssets:async()=>{},async load(url){const id=url.replace(/^.*\//,'').replace(/\.json$/,'');loads.push(id);if(faults.load.has(id)){const f=faults.load.get(id);if(f instanceof Error)throw f;return f.promise;}return worlds.get(id)||map(id)},async prepare(m){if(faults.prepare)await faults.prepare(m)},mount(m,w,o){mounts.push(m.id);if(faults.mount)faults.mount(m);const forest={flags:o.flags,height:null,blocked:()=>false,destroy(){forest.destroyed=true},update(){if(faults.render)faults.render(m)}};if(m.height)forest.height={level:0,setLevel(v){this.level=v},derive:()=>0,commit(){},overpassOver:()=>null,lift:()=>0,fade(){},blockedAtLevel:()=>false};return forest;}};
  load('js/loading-input.js');
