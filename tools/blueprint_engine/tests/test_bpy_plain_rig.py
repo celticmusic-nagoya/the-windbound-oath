@@ -127,19 +127,66 @@ def build(out):
     # Different reachable target positions for all four chains.
     for key,(u,l,t,p) in CHAINS.items():
         e=bpy.data.objects['Target.'+key];e.location=Vector(t)+Vector((0,-.05,.055))
-    set_mode(1);r,iv=evaluated();errs=[];length_errors=[];pole_dots=[]
-    for key,(u,l,t,p) in CHAINS.items():
-        pb=r.pose.bones[l];assert pb.constraints[0].influence>.999999
-        target=bpy.data.objects['Target.'+key].matrix_world.translation
-        errs.append((r.matrix_world@pb.tail-target).length)
-        for n in (u,l):
-            b=r.pose.bones[n];length_errors.append(abs((b.tail-b.head).length-b.bone.length))
-        a=r.pose.bones[u].head;axis=(pb.tail-a).normalized();bend=pb.head-a;pole=Vector(p)-a
-        bend=bend-axis*bend.dot(axis);pole=pole-axis*pole.dot(axis)
-        pole_dots.append(bend.normalized().dot(pole.normalized()))
-    assert max(errs)<.005,errs
-    assert max(length_errors)<.0001,length_errors
+    set_mode(1)
+    def pole_alignment(r,u,l,pole):
+        a=r.pose.bones[u].head;pb=r.pose.bones[l];axis=(pb.tail-a).normalized();bend=pb.head-a;direction=Vector(pole)-a
+        bend=bend-axis*bend.dot(axis);direction=direction-axis*direction.dot(axis)
+        assert bend.length>1e-5 and direction.length>1e-5
+        return bend.normalized().dot(direction.normalized())
+    def calibrate(key):
+        u,l,t,p=CHAINS[key];ik=rig.pose.bones[l].constraints[0];pole=bpy.data.objects['Pole.'+key].location.copy()
+        def score(angle):
+            ik.pole_angle=(angle+math.pi)%(2*math.pi)-math.pi
+            bpy.context.view_layer.update();r=rig.evaluated_get(bpy.context.evaluated_depsgraph_get())
+            return pole_alignment(r,u,l,pole)
+        step=math.tau/32;best=max(((score(i*step),i*step) for i in range(32)),key=lambda v:v[0])
+        for _ in range(4):
+            step/=4;center=best[1];best=max(((score(center+i*step),center+i*step) for i in range(-4,5)),key=lambda v:v[0])
+        assert score(best[1])>.999, (key,best)
+        return ik.pole_angle
+    angles={key:calibrate(key) for key in CHAINS}
+    def check_ik():
+        r,iv=evaluated();errs=[];length_errors=[];pole_dots=[];flex=[]
+        for key,(u,l,t,p) in CHAINS.items():
+            pb=r.pose.bones[l];assert pb.constraints[0].influence>.999999
+            target=bpy.data.objects['Target.'+key].matrix_world.translation
+            errs.append((r.matrix_world@pb.tail-target).length)
+            for n in (u,l):
+                b=r.pose.bones[n];length_errors.append(abs((b.tail-b.head).length-b.bone.length))
+            pole_dots.append(pole_alignment(r,u,l,bpy.data.objects['Pole.'+key].location))
+            flex.append(math.degrees((r.pose.bones[u].tail-r.pose.bones[u].head).angle(pb.tail-pb.head)))
+        assert max(errs)<.005,errs
+        assert max(length_errors)<.0001,length_errors
+        assert min(pole_dots)>.995,pole_dots
+        assert all(1<f<155 for f in flex),flex
+        return r,iv,errs,length_errors,pole_dots,flex
+    r,iv,errs,length_errors,pole_dots,flex=check_ik()
     assert max((a-b).length for a,b in zip(iv,rest))>.02
+    # Independently vary all target positions while keeping calibrated pole angles.
+    for key,(u,l,t,p) in CHAINS.items():bpy.data.objects['Target.'+key].location=Vector(t)+Vector((0,-.025,.025))
+    r2,iv2,e2,l2,d2,f2=check_ik();errs+=e2;length_errors+=l2;pole_dots+=d2;flex+=f2
+    # IK to FK match: copy evaluated matrices before disabling constraint.
+    matched={n:r2.pose.bones[n].matrix.copy() for u,l,t,p in CHAINS.values() for n in (u,l)}
+    set_mode(0)
+    for key,(u,l,t,p) in CHAINS.items():
+        rig.pose.bones[u].matrix=matched[u];bpy.context.view_layer.update()
+        rig.pose.bones[l].matrix=matched[l];bpy.context.view_layer.update()
+    rf,vf=evaluated()
+    fk_match=max((a-b).length for a,b in zip(vf,iv2));assert fk_match<.0001,fk_match
+    # FK to IK match: solve target and plane from the actual FK pose, not rest.
+    expected={}
+    for key,(u,l,t,p) in CHAINS.items():
+        a=rf.pose.bones[u].head.copy();j=rf.pose.bones[l].head.copy();b=rf.pose.bones[l].tail.copy();axis=(b-a).normalized();bend=j-a-axis*(j-a).dot(axis)
+        expected[key]=(j,b);bpy.data.objects['Target.'+key].location=b;bpy.data.objects['Pole.'+key].location=j+bend.normalized()*.35
+        rig.pose.bones[u].rotation_euler=(0,0,0);rig.pose.bones[l].rotation_euler=(0,0,0)
+    set_mode(1)
+    for key in CHAINS:calibrate(key)
+    rm,vm=evaluated();ik_match=max((getattr(rm.pose.bones[l],part)-expected[key][i]).length for key,(u,l,t,p) in CHAINS.items() for i,part in enumerate(('head','tail')))
+    assert ik_match<.0001,ik_match
+    ik_match_skin=max((a-b).length for a,b in zip(vf,vm))
+    # Restore controls for the normal fixture animation; roll matching remains a diagnostic.
+    for key,(u,l,t,p) in CHAINS.items():
+        bpy.data.objects['Pole.'+key].location=p;rig.pose.bones[l].constraints[0].pole_angle=angles[key]
     # Actual FK and IK animation controls; deliberately discrete mode switch.
     for frame,mode in [(1,0),(12,0),(24,1),(36,1)]:
         set_mode(mode)
@@ -182,7 +229,7 @@ def build(out):
         im=Image.open(path).convert('RGBA');assert im.size==(192,192);alpha=im.getchannel('A');assert alpha.getbbox() and alpha.getextrema()==(0,255)
         renders.append(hashlib.sha256(path.read_bytes()).hexdigest())
     assert len(set(renders))==3
-    result=dict(status='PASS',scope='generic disconnected closed-shell mannequin; no anatomy fit, fingers, twist, snap or character art',bones=len(BONES),ik_chains=len(CHAINS),vertices=len(verts),faces=len(faces),shells=len(shells),weighted_vertices=len(weights),blended_vertices=blended,max_ik_m=max(errs),max_bone_m=max(length_errors),pole_direction_dots=pole_dots,reopen_m=reopen,native_bytes=native.stat().st_size,native_sha256=sha,renders=renders)
+    result=dict(status='PASS',scope='generic disconnected closed-shell mannequin; no anatomy fit, fingers, full joint limits, general IK/FK snap or character art',bones=len(BONES),ik_chains=len(CHAINS),vertices=len(verts),faces=len(faces),shells=len(shells),weighted_vertices=len(weights),blended_vertices=blended,max_ik_m=max(errs),max_bone_m=max(length_errors),pole_direction_dots=pole_dots,flex_deg=flex,fk_match_skin_m=fk_match,ik_match_joint_m=ik_match,ik_match_skin_m=ik_match_skin,reopen_m=reopen,native_bytes=native.stat().st_size,native_sha256=sha,renders=renders)
     (out/'qa.json').write_text(json.dumps(result,indent=2));print('TWO_PLAIN_RIG_P01 '+json.dumps(result,separators=(',',':')),flush=True)
 
 class PlainRigTest(unittest.TestCase):
