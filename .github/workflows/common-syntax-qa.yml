@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   syntax:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       PYTHONPATH: tools/production_qa/harness_p0_pilot:scripts/common_syntax_qa
