@@ -41,7 +41,7 @@ def build(out):
         # each ring: center, tangent, radius1, radius2, weights
         start=len(verts);segments=16
         for pos,t,r1,r2,w in rings:
-            pos=Vector(pos);t=Vector(t).normalized();u=t.cross(Vector((0,1,0))).normalized();v=t.cross(u).normalized()
+            pos=Vector(pos);t=Vector(t).normalized();ref=Vector((0,1,0)) if abs(t.y)<.95 else Vector((0,0,1));u=t.cross(ref).normalized();v=t.cross(u).normalized()
             for i in range(segments):
                 a=2*math.pi*i/segments;verts.append(tuple(pos+u*r1*math.cos(a)+v*r2*math.sin(a)));weights.append(w.copy())
         for j in range(len(rings)-1):
