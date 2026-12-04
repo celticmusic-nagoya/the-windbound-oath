@@ -191,25 +191,57 @@ jobs:
           mkdir -m 700 "$RUNNER_TEMP/morwen-clean-qualification"
           mkdir -p "$HOME/Documents"
           echo CLEAN_QUALIFICATION_CONTROLS_PASS
-      - name: Install exact previously qualified signed VRoid
+      - name: Ensure verified VRoid once per runner, reuse existing qualified installation
         shell: bash
         run: |
           set -euo pipefail
           umask 077
-          cd "$RUNNER_TEMP/morwen-clean-qualification"
-          (
-            curl --fail --location --proto '=https' --max-time 420 --output "$RUNNER_TEMP/vroid.dmg" 'https://download.vroid.com/dist/2cbXSb76Bf/VRoidStudio-v2.16.0-mac.dmg'
-            echo "d3d8900b6397e9ed7cea640c679b07dfff011eb9fc393533e26419f5fcf546f6  $RUNNER_TEMP/vroid.dmg" | shasum -a 256 -c
-            hdiutil verify "$RUNNER_TEMP/vroid.dmg"
-            mkdir "$RUNNER_TEMP/vroid-mount"
-            hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/vroid-mount" "$RUNNER_TEMP/vroid.dmg"
-            app="$(find "$RUNNER_TEMP/vroid-mount" -maxdepth 2 -name '*.app' -print -quit)"
-            test -n "$app"
+          cat > "$RUNNER_TEMP/two-ensure-vroid.sh" <<'BASH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = macOS
+          test "$(uname -m)" = arm64
+          test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
+          app="$RUNNER_TEMP/VRoidStudio.app"
+          receipt="$RUNNER_TEMP/two-vroid-install-receipt"
+          expected="$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:d3d8900b6397e9ed7cea640c679b07dfff011eb9fc393533e26419f5fcf546f6"
+          verify_app() {
+            test -d "$app" && test ! -L "$app"
+            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = 2.16.0
+            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Contents/Info.plist")" = net.pixiv.vroid.macosx
             codesign --verify --deep --strict "$app"
             spctl --assess --type execute -vv "$app"
-            ditto "$app" "$RUNNER_TEMP/VRoidStudio.app"
-            hdiutil detach "$RUNNER_TEMP/vroid-mount"
-          ) > install.log 2>&1 || { echo CLEAN_QUALIFICATION_INSTALL_BLOCKED; exit 1; }
+          }
+          started=$SECONDS
+          if [[ -e "$app" || -L "$app" || -e "$receipt" || -L "$receipt" ]]; then
+            test -f "$receipt" && test ! -L "$receipt"
+            test "$(cat "$receipt")" = "$expected"
+            verify_app
+            echo "CHATGPT_RUNTIME_INSTALL state=HIT installer_calls=0 seconds=$((SECONDS-started))"
+            exit 0
+          fi
+          curl --fail --location --proto '=https' --max-time 420 --output "$RUNNER_TEMP/vroid.dmg" 'https://download.vroid.com/dist/2cbXSb76Bf/VRoidStudio-v2.16.0-mac.dmg'
+          echo "d3d8900b6397e9ed7cea640c679b07dfff011eb9fc393533e26419f5fcf546f6  $RUNNER_TEMP/vroid.dmg" | shasum -a 256 -c
+          hdiutil verify "$RUNNER_TEMP/vroid.dmg"
+          mkdir "$RUNNER_TEMP/vroid-mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/vroid-mount" "$RUNNER_TEMP/vroid.dmg"
+          trap 'hdiutil detach "$RUNNER_TEMP/vroid-mount" >/dev/null 2>&1 || true' EXIT
+          src="$(find "$RUNNER_TEMP/vroid-mount" -maxdepth 2 -name '*.app' -print -quit)"
+          test -n "$src"
+          codesign --verify --deep --strict "$src"
+          spctl --assess --type execute -vv "$src"
+          ditto "$src" "$app"
+          hdiutil detach "$RUNNER_TEMP/vroid-mount"
+          trap - EXIT
+          verify_app
+          (set -C; printf '%s\n' "$expected" > "$receipt")
+          echo "CHATGPT_RUNTIME_INSTALL state=MISS installer_calls=1 seconds=$((SECONDS-started))"
+          BASH
+          bash -n "$RUNNER_TEMP/two-ensure-vroid.sh"
+          bash "$RUNNER_TEMP/two-ensure-vroid.sh" > "$RUNNER_TEMP/vroid-ensure-first.log" 2>&1 || { echo CHATGPT_RUNTIME_INSTALL_BLOCKED; exit 1; }
+          grep -E '^CHATGPT_RUNTIME_INSTALL state=MISS installer_calls=1 seconds=[0-9]+$' "$RUNNER_TEMP/vroid-ensure-first.log"
           echo CLEAN_QUALIFICATION_SIGNED_INSTALL_PASS
       - name: Actual VRoid New Fem Save Reopen (disposable standard document)
         shell: bash
@@ -269,62 +301,62 @@ jobs:
           print('STANDARD_DOCUMENT_ONLY_NOT_ADOPTED_NOT_PRESERVED')
           print('CHATGPT_RUNTIME_RECEIPT revision=' + os.environ['QUALIFICATION_REVISION'] + ' run=' + os.environ['GITHUB_RUN_ID'] + ' operation=fresh-save-reopen package=25-crc-pass')
           PY
-      - name: Actual detached parameter edit save and reopen
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          cd "$RUNNER_TEMP/morwen-clean-qualification"
-          test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
-          if ! bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_public_recovery_clean_body.sh" > body.log 2>&1; then
-            python3 - <<'PY'
-          from pathlib import Path
-          import re
-          for name in ('body-stage.txt', 'body-row-reason.txt', 'body-nav-reason.txt'):
-              p = Path('evidence') / name
-              if p.is_file() and not p.is_symlink() and p.stat().st_size <= 128:
-                  value = p.read_text().strip()
-                  if re.fullmatch(r'[A-Za-z0-9_-]{1,100}', value):
-                      print(f'RUNTIME_EDIT_DIAGNOSTIC {name}={value}')
-          PY
-            echo CHATGPT_RUNTIME_EDIT_BLOCKED
-            exit 1
-          fi
-          echo CHATGPT_RUNTIME_EDIT_SAVE_REOPEN_PASS
-      - name: Verify exact edited native and emit bounded receipt without upload
+      - name: Reuse the same installed VRoid for a second actual native reopen
         shell: bash
         env:
           QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          umask 077
           cd "$RUNNER_TEMP/morwen-clean-qualification"
+          bash "$RUNNER_TEMP/two-ensure-vroid.sh" > "$RUNNER_TEMP/vroid-ensure-second.log" 2>&1 || { echo CHATGPT_RUNTIME_REUSE_BLOCKED; exit 1; }
+          grep -E '^CHATGPT_RUNTIME_INSTALL state=HIT installer_calls=0 seconds=[0-9]+$' "$RUNNER_TEMP/vroid-ensure-second.log"
+          doc="$HOME/Documents/model.vroid"
+          cmp "$doc" evidence/model.vroid
+          gui="$RUNNER_TEMP/two-gui"
+          capture() {
+            swift -e 'import AppKit; print(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")' | grep -Fxq net.pixiv.vroid.macosx
+            "$gui" screenshot "evidence/$1.png"
+            swift -e 'import Vision; import Foundation; let r = VNRecognizeTextRequest(); try VNImageRequestHandler(url:URL(fileURLWithPath:CommandLine.arguments[1])).perform([r]); for o in r.results ?? [] { print(o.topCandidates(1).first?.string ?? "") }' "evidence/$1.png" > "evidence/$1.txt"
+          }
+          capture reuse-editor
+          grep -Fq model.vroid evidence/reuse-editor.txt
+          grep -Fxq 'Face Sets' evidence/reuse-editor.txt
+          ! grep -Fq 'model.vroid*' evidence/reuse-editor.txt || exit 1
+          "$gui" click 0.02734375 0.10026042
+          sleep 2
+          capture reuse-menu
+          grep -Fq 'Save As' evidence/reuse-menu.txt
+          grep -Fxq 'Back to model selection' evidence/reuse-menu.txt
+          "$gui" click-label evidence/reuse-menu.png 'Back to model selection' 'Save As'
+          sleep 6
+          capture reuse-home
+          grep -Fq 'Recently Edited' evidence/reuse-home.txt
+          swift "$RUNNER_TEMP/vroid-clean-home-click.swift" evidence/reuse-home.png Open
+          sleep 4
+          capture reuse-open
+          grep -Fq Documents evidence/reuse-open.txt
+          grep -Fq Cancel evidence/reuse-open.txt
+          "$gui" click-label evidence/reuse-open.png model.vroid Cancel
+          sleep 2
+          capture reuse-selected
+          grep -Fq model.vroid evidence/reuse-selected.txt
+          grep -Fq Cancel evidence/reuse-selected.txt
+          "$gui" key 36
+          sleep 35
+          capture reuse-reopened
+          grep -Fq model.vroid evidence/reuse-reopened.txt
+          grep -Fxq 'Face Sets' evidence/reuse-reopened.txt
+          ! grep -Fq 'model.vroid*' evidence/reuse-reopened.txt || exit 1
+          ! grep -Fq Cancel evidence/reuse-reopened.txt || exit 1
+          cmp "$doc" evidence/model.vroid
           python3 - <<'PY'
-          import hashlib, json, os, zipfile
+          import hashlib,json,os,zipfile
           from pathlib import Path
-          root = Path('evidence')
-          def digest(p):
-              return hashlib.sha256(p.read_bytes()).hexdigest()
-          before = root / 'standard-before-body.vroid'
-          after = root / 'body-candidate.vroid'
-          doc = Path.home() / 'Documents/model.vroid'
-          assert (root / 'body-stage.txt').read_text().strip() == 'BODY_FIRST_MORPH_SAVED_REOPENED'
-          assert before.read_bytes() == (root / 'model.vroid').read_bytes()
-          assert after.read_bytes() == doc.read_bytes() and before.read_bytes() != after.read_bytes()
-          with zipfile.ZipFile(before) as a, zipfile.ZipFile(after) as b:
-              assert a.testzip() is None and b.testzip() is None
-              assert len(a.namelist()) == len(set(a.namelist())) == len(b.namelist()) == len(set(b.namelist()))
-              assert set(a.namelist()) == set(b.namelist())
-              assert a.read('v1model/data.bin') != b.read('v1model/data.bin')
-          m = json.loads((root / 'body-morph.json').read_text())
-          assert m['control'] == 'Head Size'
-          assert m['status'] == 'FIRST_NATIVE_MORPH_SAVED_REOPENED_NOT_ADOPTED'
-          assert .049 <= m['after'] - m['before'] <= .051
-          assert abs(m['reopened'] - m['after']) <= .001
-          receipt = dict(revision=os.environ['QUALIFICATION_REVISION'], run=os.environ['GITHUB_RUN_ID'],
-                         operation='disposable-head-size-edit-save-reopen', before=m['before'],
-                         after=m['after'], reopened=m['reopened'], standard_sha256=digest(before),
-                         edited_sha256=digest(after), native_crc='PASS', preservation='NOT_PERFORMED')
-          print('CHATGPT_RUNTIME_EDIT_RECEIPT ' + json.dumps(receipt, sort_keys=True))
+          p=Path.home()/'Documents/model.vroid'
+          with zipfile.ZipFile(p) as z:
+              assert z.testzip() is None
+          print('CHATGPT_RUNTIME_REUSE_RECEIPT '+json.dumps(dict(revision=os.environ['QUALIFICATION_REVISION'],run=os.environ['GITHUB_RUN_ID'],scope='same-runner',first_install_calls=1,reuse_install_calls=0,second_native_reopen='PASS',native_sha256=hashlib.sha256(p.read_bytes()).hexdigest(),cross_runner_reuse='NOT_RUN',public_binary_cache='NOT_USED'),sort_keys=True))
           PY
   clean-body-authoring:
     # Existing protected main-push route. Never expose environment secrets to PR code.
