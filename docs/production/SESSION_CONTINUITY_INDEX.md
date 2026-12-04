@@ -1,4 +1,8 @@
 
+## Director-approved public work copies / Actions-first execution (2026-12-04)
+
+Decision `TWO-PUBLIC-WORKCOPY-20261204`: use qualified free standard GitHub-hosted Actions for actual production; local executable absence is not a blocker. Individually reviewed publication-eligible work copies may enter existing public owner branches; retain exact private masters and restricted material. Require per-copy rights/privacy/embedded-dependency review, existing binreg approval and SHA readback, separate explicit native publication approval where applicable, output exposure checks and existing QA/owner gates. No blanket reclassification, private history migration, visibility change, new cost or permission. See [AGENTS.md](../../AGENTS.md#director-approved-public-work-copies--actions-first-execution-2026-12-04).
+
 ## Claude harness refresh (TWO-CLAUDE-HARNESS-REFRESH, 2026-12-05)
 
 Owner PR [#750](https://github.com/celticmusic-nagoya/the-windbound-oath/pull/750). Any agent can obtain a compact read-only sync receipt with `python3 -I tools/production_qa/two_session_sync.py --owner-pr N [--check-active NAME]` (Claude Code runs it as a SessionStart hook). It reuses the existing authority checker; it is not writer authorization, QA or adoption. Next executable task after integration: director instruction TWO-ENV-P9 (period 9 production), owner PR to be resolved from that instruction.

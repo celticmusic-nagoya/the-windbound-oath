@@ -252,6 +252,22 @@
     "added_cost_authorized": false,
     "ownership_and_quality_gates_unchanged": true,
     "operation_specific_runtime_qualification_required": true,
+    "work_copy_migration": {
+      "decision_id": "TWO-PUBLIC-WORKCOPY-20261204",
+      "approved": "2026-12-04",
+      "actual_execution": "qualified_free_public_standard_github_actions",
+      "local_executable_absence_is_blocker": false,
+      "public_work_copy_migration": "INDIVIDUAL_REVIEWED_PUBLICATION_ELIGIBLE_ONLY",
+      "retain_private_masters": true,
+      "review_embedded_dependencies_and_metadata": true,
+      "public_native_explicit_scope_approval_required": true,
+      "existing_binreg_gate_unchanged": true,
+      "exact_source_and_readback_sha256_required": true,
+      "publication_distinct_from_adoption": true,
+      "blanket_private_reclassification_authorized": false,
+      "public_output_exposure_review_required": true,
+      "status": "POLICY_APPROVED_RUNTIME_PER_OPERATION_NOT_VERIFIED"
+    },
     "status": "POLICY_APPROVED_RUNTIME_MIGRATION_PER_OPERATION_NOT_VERIFIED"
   },
   "precision_trace_first": {

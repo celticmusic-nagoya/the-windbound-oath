@@ -1,5 +1,7 @@
 # TWO Production OS v1.0 — director approved 2026-11-21
 
+Decision `TWO-PUBLIC-WORKCOPY-20261204`: use qualified free standard GitHub-hosted Actions for actual production; local executable absence is not a blocker. Individually reviewed publication-eligible work copies may enter existing public owner branches; retain exact private masters and restricted material. Require per-copy rights/privacy/embedded-dependency review, existing binreg approval and SHA readback, separate explicit native publication approval where applicable, output exposure checks and existing QA/owner gates. No blanket reclassification, private history migration, visibility change, new cost or permission. See [AGENTS.md](../../AGENTS.md#director-approved-public-work-copies--actions-first-execution-2026-12-04).
+
 **Current fast-production authority (2026-12-01):** `TWO-FAST-PRODUCTION-20261201` in main AGENTS governs all workstreams. No repetitive routine approvals, fixed named-AI waiting for independent candidate work, redundant unchanged-source rights/qualification reviews, or global stops for a local blocker. Continue qualified reversible work within scope and ordinary reviewed delivery. Historical technical-only export terms apply to their exact output only; separately create supported game exports from rights-cleared author-owned sources. Existing actual rights, protected shared-writer agreements, QA, privacy, cost and irreversible-action approval boundaries remain. Conflicting older administrative requirements are historical only; latest main is authoritative.
 
 
