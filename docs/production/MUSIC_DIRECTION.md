@@ -50,6 +50,10 @@ Fiddle, mandolin, tin whistle, Irish flute, concertina and accordion can lead or
 
 Score and waveform continuity checks must include the lead player's within-section gaps, role changes and expressive rest/breath plan, melodic and harmonic compatibility, register and balance, plus matched full-mix/isolated listening. Articulation metrics alone cannot substitute for genuine ensemble feel. New arrangement candidates remain private pending applicable independent listening and adoption; no publication or replacement of historical masters.
 
+## Director-directed fiddle acoustic realism (2026-12-04 JST)
+
+Decision `TWO-MUSIC-FIDDLE-ACOUSTIC-REALISM-20261204`. Preserve the favorably received Across the Wind R06 melodic/ensemble direction as a comparison, not formal adoption. Prioritize believable rosined bow-hair/string interaction, bow speed/force/contact position, bow changes, string vibration and instrument body/bridge radiation over simply smoothing notes or adding noise. Preserve Irish phrase continuity and rhythmic lift. Use separately verified CC0 recordings and original processing; distinguish actual bow recordings, extracted mixed residuals, approximate spectral correction, and genuine physical models. Do not label filtered noise or a source residual as isolated rosin friction, or a spectral-envelope correction as a measured body impulse response. Evaluate pitch stability, harshness, bow texture, dynamic expression and body character in matched isolated and ensemble listening. Research Faust physmodels/fds and STK Bowed as algorithmic candidates (software/output terms and any bundled sound material separately cleared before production), not as adopted or executed engines. Preserve originals; no new fees or automatic release.
+
 ## Musical identity
 
 - Celtic musical identity is the foundation: modal color, idiomatic ornamentation, rhythmic forms such as jigs/reels where appropriate, drones, fiddle, whistle, harp, mandolin, hammered dulcimer, button accordion, uilleann pipes and bodhrán as scene-appropriate voices.
