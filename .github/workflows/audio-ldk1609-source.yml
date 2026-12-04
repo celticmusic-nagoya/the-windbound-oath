@@ -15,6 +15,13 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+      - name: Verify or install distribution FFmpeg
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y ffmpeg
+          fi
+          ffmpeg -version
       - name: Verify metadata and stage bounded public CC0 recordings
         run: |
           python -m py_compile tools/audio-source-qualification/stage_ldk1609.py
