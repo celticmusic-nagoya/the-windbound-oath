@@ -4,7 +4,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
 
 pilot=tools/production_qa/harness_p0_pilot
 workflow=.github/workflows/two-harness-p0.yml
-eslint=("$pilot/node_modules/.bin/eslint" --config "$pilot/eslint.config.mjs")
+eslint=("$pilot/node_modules/.bin/eslint" --config "$pilot/eslint.config.mjs" --max-warnings 0)
 ruff=(ruff check --isolated --no-cache --select 'E9,F63,F7,F82')
 python3 -B -m unittest discover -s "$pilot" -p 'test_*.py' -v
 python3 -B "$pilot/preflight.py" --root . \
@@ -41,6 +41,9 @@ check_globals() {
 check_globals js 'window.document.getElementById("status");' process
 check_globals mjs 'export const bytes = Buffer.from(process.version);' require
 check_globals cjs 'module.exports = require("node:path").basename(__filename);' document
+# An ignored explicit target must not silently pass with a warning.
+printf 'void 0;\n' > "$fixtures/ignored.js"
+expect_diagnostic 'File ignored' "${eslint[@]}" "$fixtures/ignored.js"
 printf 'print(missing_reference)\n' > "$fixtures/invalid.py"
 expect_diagnostic F821 "${ruff[@]}" "$fixtures/invalid.py"
 cat > "$fixtures/invalid.sh" <<'SHELL'
