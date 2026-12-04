@@ -1,0 +1,55 @@
+name: TWO STK offline native qualification
+on:
+  pull_request:
+    paths:
+      - 'tools/audio-physical/**'
+      - '.github/workflows/audio-stk-qualification.yml'
+permissions:
+  contents: read
+concurrency:
+  group: audio-stk-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire exact official STK source and verify license
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/stk"
+          git init "$root"
+          git -C "$root" remote add origin https://github.com/thestk/stk.git
+          git -C "$root" fetch --depth=1 origin f3ce5f4d04c83ec2d1661914a5dfc8437758fb4c
+          git -C "$root" checkout --detach FETCH_HEAD
+          test "$(git -C "$root" rev-parse HEAD)" = f3ce5f4d04c83ec2d1661914a5dfc8437758fb4c
+          test "$(git -C "$root" hash-object LICENSE)" = c606999605498270bb3b5ba14e4ff24427369f5d
+          test "$(git -C "$root" hash-object src/Bowed.cpp)" = 7e955bac0e6d000e84abe2229378bd998323db97
+          test "$(git -C "$root" hash-object include/Bowed.h)" = 4ad572688e52bbf9ff5b3d1d8a72af942cffc555
+          grep -q 'Permission is hereby granted, free of charge' "$root/LICENSE"
+      - name: Build offline native STK adapter (no bundled samples)
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/stk"
+          out="$RUNNER_TEMP/stk-qualified"
+          mkdir -p "$out"
+          g++ --version
+          g++ -O2 -std=c++17 -shared -fPIC -D__LITTLE_ENDIAN__ -I"$root/include" tools/audio-physical/stk_bowed.cpp "$root"/src/{Stk,Bowed,Delay,DelayL,OnePole,BiQuad,SineWave,ADSR}.cpp -o "$out/two_stk_bowed.so"
+          ldd "$out/two_stk_bowed.so"
+          cp "$root/LICENSE" "$out/STK-LICENSE.txt"
+          cp tools/audio-physical/{stk_bowed.cpp,qualify_stk.py} "$out/"
+          git -C "$root" ls-tree -r HEAD include src LICENSE > "$out/source-git-tree.txt"
+          git -C "$root" archive --format=tar.gz HEAD include src LICENSE > "$out/stk-source.tar.gz"
+          sha256sum "$out/two_stk_bowed.so" "$out/stk-source.tar.gz"
+      - name: Execute native STK fixed-tone probes
+        run: |
+          python -m py_compile tools/audio-physical/qualify_stk.py
+          python tools/audio-physical/qualify_stk.py "$RUNNER_TEMP/stk-qualified"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: stk-bowed-native-qualified
+          path: ${{ runner.temp }}/stk-qualified/
+          retention-days: 3
+          if-no-files-found: error
