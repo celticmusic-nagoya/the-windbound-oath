@@ -14,11 +14,15 @@ on:
       - 'tests/prologue-save-route.test.cjs'
       - 'tests/prologue-return-save-guard.test.cjs'
       - '.github/workflows/prologue-escape-return-qa.yml'
+permissions:
+  contents: read
 jobs:
   static:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -30,3 +34,14 @@ jobs:
         run: node tests/prologue-save-route.test.cjs
       - name: Execute return-scene SAVE guard
         run: node tests/prologue-return-save-guard.test.cjs
+      - name: Reuse P0 syntax preflight for SAVE tests
+        run: >-
+          python3 -B tools/production_qa/harness_p0_pilot/preflight.py --root .
+          tests/prologue-save-route.test.cjs tests/continue_restore.test.cjs
+          tests/save_compatibility.test.cjs
+      - name: Execute existing SAVE and CONTINUE integration tests
+        run: |
+          status=0
+          node tests/continue_restore.test.cjs || status=1
+          node tests/save_compatibility.test.cjs || status=1
+          exit "$status"
