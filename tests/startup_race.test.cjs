@@ -6,18 +6,19 @@ const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
 function extractDevBlock(source){
  const start=/^function devResetScreens\s*\(/m.exec(source);
  assert.ok(start,'fixture: product devResetScreens declaration not found');
- // DEV block ends where the #devGrid DOM wiring starts (current: `const devGridEl=$('#devGrid')`; legacy: `$('#devGrid').innerHTML`).
- const rest=source.slice(start.index),m=/^(?:const devGridEl=\$\('#devGrid'\)|\$\('#devGrid'\)\.innerHTML)/m.exec(rest);
+ // Stop before the complete DEV-only DOM wiring block, not inside its guard.
+ const rest=source.slice(start.index),m=/^if\(window\.WINDBOUND_DEV\)\{\r?\n(?:\/\/[^\r\n]*\r?\n)*const devGridEl=\$\('#devGrid'\);/m.exec(rest);
  const end=m?start.index+m.index:-1;
  assert.ok(end>start.index,'fixture: product DEV block end not found');
  const block=source.slice(start.index,end);
  assert.match(block,/^function devJump\s*\(/m,'fixture: product devJump declaration not found');
+ new vm.Script(block,{filename:'product DEV function block'});
  return block;
 }
 function setup(){
  const e=environment(),c=e.c;c.URLSearchParams=URLSearchParams;c.flags={};
  // Product top-level state read by saveGrowthData's save guard (index.html: `let rildeReturnIndex=0,rildeReturnActive=false;`).
- c.rildeReturnActive=false;c.$=e.node;c.popObjective=()=>{};c.msg=e.node('#msg');
+ c.rildeReturnActive=false;c.WINDBOUND_DEV=false;c.$=e.node;c.popObjective=()=>{};c.msg=e.node('#msg');
  Object.defineProperty(c.msg,'textContent',{configurable:true,get(){return this._text||this.children.map(n=>n.textContent).join('')},set(v){this._text=v;this.children=[]}});
  c.msg.querySelector=function(s){return this.children.find(n=>s[0]==='.'?n.className===s.slice(1):n.tagName===s.toUpperCase())||null;};
  const dialogue=dialogueBlock(html);vm.runInContext(dialogue,c);
@@ -46,15 +47,24 @@ else (async()=>{
  await test('real FieldTalk begun during narration delay is never overwritten and last-page tap closes it',async()=>{const e=setup();await e.complete(e.c.RildeVillage.startOpening());assert.equal(e.c.FieldTalk.talk('other'),true);await e.advance(350);assert.equal(e.c.FieldTalk.active,true);assert.ok(e.c.msg.textContent.includes('別の会話'));e.c.msg.listeners.click({target:{closest:()=>false},stopImmediatePropagation(){}});assert.equal(e.c.FieldTalk.active,false);assert.equal(e.c.msg.style.display,'none')});
  await test('a newer conversation that already ended also cancels old narration',async()=>{const e=setup();await e.complete(e.c.RildeVillage.startOpening());e.c.FieldTalk.talk('other');e.c.msg.listeners.click({target:{closest:()=>false},stopImmediatePropagation(){}});await e.advance(350);assert.equal(e.c.msg.textContent,'');assert.equal(e.c.FieldTalk.active,false)});
  await test('plain say dialogue has priority over startup narration',async()=>{const e=setup();await e.complete(e.c.RildeVillage.startOpening());e.c.say('調べた内容');await e.advance(350);assert.equal(e.c.msg.textContent,'調べた内容')});
- await test('real devJump invalidates old boot fetch and coordinator owner, latest destination wins',async()=>{const e=setup(),old=deferred();e.faults.load.set('rilde_in_aidan',old);const boot=e.c.RildeVillage.startOpening();await flush();e.c.devJump('map:dev_monster_arena');const done=deferred();e.faults.hook=m=>{if(m.id==='dev_monster_arena')done.resolve()};await e.complete(done.promise);old.resolve(e.worlds.get('rilde_in_aidan'));assert.equal(await e.complete(boot),false);await e.advance(500);assert.equal(e.M.mapId,'dev_monster_arena');assert.equal(e.c.storyStage,15);assert.equal(e.c.LoadCoordinator.phase,'READY');assert.equal(e.c.msg.textContent,'')});
+ await test('real devJump invalidates old boot fetch and coordinator owner, latest destination wins',async()=>{const e=setup(),old=deferred();e.faults.load.set('rilde_in_aidan',old);const boot=e.c.RildeVillage.startOpening();await flush();e.c.WINDBOUND_DEV=true;e.c.devJump('map:dev_monster_arena');const done=deferred();e.faults.hook=m=>{if(m.id==='dev_monster_arena')done.resolve()};await e.complete(done.promise);old.resolve(e.worlds.get('rilde_in_aidan'));assert.equal(await e.complete(boot),false);await e.advance(500);assert.equal(e.M.mapId,'dev_monster_arena');assert.equal(e.c.storyStage,15);assert.equal(e.c.LoadCoordinator.phase,'READY');assert.equal(e.c.msg.textContent,'')});
  await test('new boot supersedes older boot without stale map/dialogue/FAILED state',async()=>{const e=setup(),old=deferred();e.faults.load.set('rilde_in_aidan',old);const a=e.c.RildeVillage.startOpening();await flush();e.faults.load.delete('rilde_in_aidan');const b=e.c.RildeVillage.startOpening();assert.equal(await e.complete(b),true);old.resolve(e.worlds.get('rilde_in_aidan'));assert.equal(await e.complete(a),false);await e.advance(350);assert.equal(e.c.LoadCoordinator.phase,'READY');assert.equal(e.M.mapId,'rilde_in_aidan');assert.ok(e.c.msg.textContent.includes('朝の風'))});
  await test('LOAD during boot is rejected without touching original save bytes',async()=>{const e=setup(),d=deferred(),{raw}=loadSave(e);await e.complete(e.c.TrainingCheckpoint.ready);e.faults.load.set('rilde_in_aidan',d);const boot=e.c.RildeVillage.startOpening();assert.equal(await e.c.loadGrowthData(),false);assert.equal(e.c.localStorage.getItem('slot'),raw);d.resolve(e.worlds.get('rilde_in_aidan'));await e.complete(boot)});
  await test('normal LOAD invalidates an already scheduled startup narration and preserves save/flags',async()=>{const e=setup();await e.complete(e.c.RildeVillage.startOpening());const {raw,saved}=loadSave(e);await e.complete(e.c.TrainingCheckpoint.ready);assert.equal(await e.complete(e.c.loadGrowthData()),true);await e.advance(500);assert.equal(e.M.mapId,saved.prologue.moss.map);assert.equal(e.c.storyStage,15);assert.equal(e.c.msg.textContent,'');assert.equal(e.c.localStorage.getItem('slot'),raw)});
- await test('late initial fetch cannot overwrite a DEV destination followed by actual LOAD',async()=>{const e=setup(),d=deferred();e.faults.load.set('rilde_in_aidan',d);const boot=e.c.RildeVillage.startOpening();await flush();e.c.devJump('map:dev_monster_arena');const ready=deferred();e.faults.hook=m=>{if(m.id==='dev_monster_arena')ready.resolve()};await e.complete(ready.promise);const {raw,saved}=loadSave(e);await e.complete(e.c.TrainingCheckpoint.ready);assert.equal(await e.complete(e.c.loadGrowthData()),true);d.resolve(e.worlds.get('rilde_in_aidan'));assert.equal(await e.complete(boot),false);await e.advance(500);assert.equal(e.M.mapId,saved.prologue.moss.map);assert.equal(e.c.localStorage.getItem('slot'),raw);assert.equal(e.c.LoadCoordinator.phase,'READY')});
+ await test('late initial fetch cannot overwrite a DEV destination followed by actual LOAD',async()=>{const e=setup(),d=deferred();e.faults.load.set('rilde_in_aidan',d);const boot=e.c.RildeVillage.startOpening();await flush();e.c.WINDBOUND_DEV=true;e.c.devJump('map:dev_monster_arena');const ready=deferred();e.faults.hook=m=>{if(m.id==='dev_monster_arena')ready.resolve()};await e.complete(ready.promise);const {raw,saved}=loadSave(e);await e.complete(e.c.TrainingCheckpoint.ready);assert.equal(await e.complete(e.c.loadGrowthData()),true);d.resolve(e.worlds.get('rilde_in_aidan'));assert.equal(await e.complete(boot),false);await e.advance(500);assert.equal(e.M.mapId,saved.prologue.moss.map);assert.equal(e.c.localStorage.getItem('slot'),raw);assert.equal(e.c.LoadCoordinator.phase,'READY')});
  await test('pagehide/reload invalidates old realm; fresh realm starts independently',async()=>{const old=setup(),d=deferred();old.faults.load.set('rilde_in_aidan',d);const boot=old.c.RildeVillage.startOpening();await flush();old.c.dispatchEvent({type:'pagehide',persisted:false});const fresh=setup();assert.equal(await fresh.complete(fresh.c.RildeVillage.startOpening()),true);d.resolve(old.worlds.get('rilde_in_aidan'));assert.equal(await old.complete(boot),false);assert.equal(old.M.mapId,null);await fresh.advance(350);assert.equal(fresh.c.LoadCoordinator.phase,'READY');assert.ok(fresh.c.msg.textContent.includes('朝の風'))});
  await test('startup failure stays protected, explicit retry succeeds; stale token cannot start events',async()=>{const e=setup();e.faults.load.set('rilde_in_aidan',Error('offline'));assert.equal(await e.complete(e.c.RildeVillage.startOpening()),false);assert.equal(e.c.LoadCoordinator.canSave,false);e.faults.load.delete('rilde_in_aidan');assert.equal(await e.complete(e.c.LoadCoordinator.retry()),true);const old=e.c.LoadCoordinator.generation;e.c.LoadCoordinator.supersede();await assert.rejects(e.c.RildeVillage.startOpening(old));assert.equal(e.c.LoadCoordinator.phase,'READY')});
+ await test('public-mode DEV jump is denied without changing the current owner or map',async()=>{
+  const e=setup();await e.complete(e.c.RildeVillage.startOpening());
+  const before=[e.c.LoadCoordinator.generation,e.M.mapId,e.c.storyStage];
+  assert.equal(e.c.WINDBOUND_DEV,false);
+  assert.equal(e.c.devJump('map:dev_monster_arena'),false);
+  assert.deepEqual([e.c.LoadCoordinator.generation,e.M.mapId,e.c.storyStage],before);
+ });
  await test('fixture extraction is exact, argument-independent and rejects missing declarations',async()=>{
   const block=extractDevBlock(html);assert.ok(block.includes('function devResetScreens(ownerToken)'));
+  assert.ok(!block.includes('const devGridEl='));
+  assert.throws(()=>extractDevBlock(html.replace('const devGridEl=', 'const omittedDevGrid=')),/DEV block end not found/);
   assert.ok(extractDevBlock(html.replace('devResetScreens(ownerToken)','devResetScreens(a,b,c)')).includes('devResetScreens(a,b,c)'));
   assert.throws(()=>extractDevBlock(''),/declaration not found/);
   assert.throws(()=>extractDevBlock(html.replace('function devJump(key)','function omitted(key)')),/devJump declaration not found/);
@@ -80,7 +90,7 @@ else (async()=>{
  });
  await test('goto via actual DEV navigation during LOAD wins over an out-of-order LOAD response',async()=>{
   const {e,raw,saved,delayed,task}=await pendingLoad(),arrived=deferred();
-  e.faults.hook=m=>{if(m.id==='dev_monster_arena')arrived.resolve()};e.c.devJump('map:dev_monster_arena');await e.complete(arrived.promise);
+  e.faults.hook=m=>{if(m.id==='dev_monster_arena')arrived.resolve()};e.c.WINDBOUND_DEV=true;e.c.devJump('map:dev_monster_arena');await e.complete(arrived.promise);
   delayed.resolve(e.map(saved.prologue.moss.map));assert.equal(await e.complete(task),false);await e.advance(500);
   assert.equal(e.M.mapId,'dev_monster_arena');assert.equal(e.c.LoadCoordinator.phase,'READY');assert.equal(e.c.localStorage.getItem('slot'),raw);
  });
@@ -107,7 +117,7 @@ else (async()=>{
  await test('DEV destination before DOMContentLoaded cancels the scheduled initial boot',async()=>{
   const e=setup(),callbacks=[],arrived=deferred();e.c.document.readyState='loading';e.c.document.addEventListener=(type,fn)=>{if(type==='DOMContentLoaded')callbacks.push(fn)};
   const start=html.indexOf('(function startAtHome(){'),end=html.indexOf("document.addEventListener('contextmenu'",start);vm.runInContext(html.slice(start,end),e.c);
-  e.faults.hook=m=>{if(m.id==='dev_monster_arena')arrived.resolve()};e.c.devJump('map:dev_monster_arena');callbacks[0]();await e.complete(arrived.promise);await e.advance(1000);
+  e.faults.hook=m=>{if(m.id==='dev_monster_arena')arrived.resolve()};e.c.WINDBOUND_DEV=true;e.c.devJump('map:dev_monster_arena');callbacks[0]();await e.complete(arrived.promise);await e.advance(1000);
   assert.equal(e.M.mapId,'dev_monster_arena');assert.equal(e.loads.includes('rilde_in_aidan'),false);assert.equal(e.c.LoadCoordinator.phase,'READY');
  });
  assert.ok(n,'at least one case must run');
