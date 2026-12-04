@@ -25,6 +25,8 @@ Decision `BINREG-AUTOMATION-20261202` (director instruction 2026-12-02). Scope: 
 
 ## 3. Mandatory safeguards (unchanged project rules apply on top)
 
+Decision `TWO-PUBLIC-WORKCOPY-20261204`: use qualified free standard GitHub-hosted Actions for actual production; local executable absence is not a blocker. Individually reviewed publication-eligible work copies may enter existing public owner branches; retain exact private masters and restricted material. Require per-copy rights/privacy/embedded-dependency review, existing binreg approval and SHA readback, separate explicit native publication approval where applicable, output exposure checks and existing QA/owner gates. No blanket reclassification, private history migration, visibility change, new cost or permission. See [AGENTS.md](../../AGENTS.md#director-approved-public-work-copies--actions-first-execution-2026-12-04).
+
 - Policy gate runs **before any byte leaves the machine** and again in the Action. Public repositories accept only `approval: approved` or `studio-wip-authorized` (Production Studio standing authorization) with `approval_ref` and `rights`. Unapproved, candidate, private-canon or restricted material goes only to a **private** repository (e.g. `the-windbound-oath-handoff`) or stays local.
 - Native/editable originals (`.vroid`, `.blend`, `.psd` …) are blocked in public repositories unless `public_native_approval_ref` records a separate explicit approval.
 - Secret patterns, credential file names, unsafe paths and `.github/workflows/` destinations are refused. Tokens are never printed, committed or put in artifacts; Actions use the job token via a job-scoped header only.

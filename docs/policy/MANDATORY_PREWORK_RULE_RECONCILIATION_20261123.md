@@ -1,5 +1,7 @@
 # Mandatory pre-work rule reconciliation and stage-sequence guard — 2026-11-23
 
+Decision `TWO-PUBLIC-WORKCOPY-20261204`: use qualified free standard GitHub-hosted Actions for actual production; local executable absence is not a blocker. Individually reviewed publication-eligible work copies may enter existing public owner branches; retain exact private masters and restricted material. Require per-copy rights/privacy/embedded-dependency review, existing binreg approval and SHA readback, separate explicit native publication approval where applicable, output exposure checks and existing QA/owner gates. No blanket reclassification, private history migration, visibility change, new cost or permission. See [AGENTS.md](../../AGENTS.md#director-approved-public-work-copies--actions-first-execution-2026-12-04).
+
 ## Director-approved default execution fallback (2026-12-03)
 
 Decision `TWO-EXECUTION-FALLBACK-DEFAULT-20261203`. Applies by default to every TWO task, workstream, agent (ChatGPT, Claude, Codex, Gemini, other agents), automation and session, including c/ok, QA, character/VRoid, Blender/world, animation, audio, image/video, UI, web, game code, builds, testing, deployment preparation and preservation. This clarifies the existing task-start, public-first, binreg and causal-retry rules; it is not new permission or an additional production gate.
