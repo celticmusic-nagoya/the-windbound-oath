@@ -117,6 +117,37 @@ reopen=max((Vector(a['points'][k])-Vector(b['points'][k])).length for a,b in zip
 assert reopen<.0001
 assert hashlib.sha256(native.read_bytes()).hexdigest()==sha
 result.update(status='PASS',build=bpy.app.build_hash.decode(),reopen_m=reopen,native_sha256=sha,native_bytes=native.stat().st_size,scope='synthetic sampled flat-floor contact only')
+# Separate disposable grip-pivot exercise after the saved walking fixture was reopened.
+# Rotate the cane about the unchanged grip; compare evaluated native joint and rigid object.
+from mathutils import Quaternion
+scene=bpy.context.scene;scene.frame_set(1);bpy.context.view_layer.update()
+c=bpy.data.objects['RigidCane'];h=bpy.data.objects['GripTarget'];r=bpy.data.objects['ContactRig']
+grip=h.matrix_world.translation.copy()
+base_q=c.rotation_quaternion.copy()
+base_tip=c.matrix_world.translation.copy()
+c.animation_data_clear()
+pivot_samples=[]
+for i in range(17):
+    angle=math.radians(3)*(1-math.cos(2*math.pi*i/16))/2
+    c.rotation_quaternion=Quaternion((1,0,0),angle)@base_q
+    c.location=grip-c.rotation_quaternion@Vector((0,0,CANE_LENGTH))
+    bpy.context.view_layer.update();dg=bpy.context.evaluated_depsgraph_get()
+    tip=c.evaluated_get(dg).matrix_world.translation.copy()
+    actual_grip=h.evaluated_get(dg).matrix_world.translation.copy()
+    er=r.evaluated_get(dg)
+    wrist=er.matrix_world@er.pose.bones['H_lower'].tail
+    gerr=(actual_grip-grip).length
+    herr=(wrist-grip).length
+    cerr=abs((tip-actual_grip).length-CANE_LENGTH)
+    assert gerr<.0001 and herr<.005 and cerr<.0001
+    # Signed angle in the projected y/z plane, using the actual evaluated shaft.
+    a=base_tip-grip;b=tip-actual_grip
+    measured=math.atan2(a.y*b.z-a.z*b.y,a.y*b.y+a.z*b.z)
+    assert abs(measured-angle)<.0001
+    pivot_samples.append(dict(frame=i,angle_rad=measured,grip_error_m=gerr,wrist_error_m=herr,length_error_m=cerr,tip_delta_m=list(tip-base_tip)))
+assert (Vector(pivot_samples[0]['tip_delta_m'])-Vector(pivot_samples[-1]['tip_delta_m'])).length<.0001
+result['grip_pivot']=pivot_samples
+print('TWO_NATIVE_GRIP_PIVOT '+json.dumps(pivot_samples,sort_keys=True,separators=(',',':')),flush=True)
 (root/'qa.json').write_text(json.dumps(result,sort_keys=True))
 print('TWO_SYNTHETIC_CANE_CONTACT_PASS '+json.dumps(result,sort_keys=True),flush=True)
 '''
