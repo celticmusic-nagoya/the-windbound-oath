@@ -1,0 +1,27 @@
+name: TWO alternate fiddle source qualification
+on:
+  pull_request:
+    paths:
+      - 'tools/audio-source-qualification/stage_ldk1609.py'
+      - '.github/workflows/audio-ldk1609-source.yml'
+permissions:
+  contents: read
+concurrency:
+  group: audio-ldk1609-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify metadata and stage bounded public CC0 recordings
+        run: |
+          python -m py_compile tools/audio-source-qualification/stage_ldk1609.py
+          python tools/audio-source-qualification/stage_ldk1609.py "$RUNNER_TEMP/ldk1609-source"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ldk1609-source-technical-subset
+          path: ${{ runner.temp }}/ldk1609-source/
+          retention-days: 3
+          if-no-files-found: error
