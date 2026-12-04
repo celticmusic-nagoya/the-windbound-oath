@@ -15,6 +15,7 @@ on:
       - 'tests/run_all.sh'
       - 'tools/qa/run_regressions.py'
       - 'tools/qa/test_run_changed.py'
+      - 'tests/common_loading.test.cjs'
       - 'tests/save_compatibility.test.cjs'
       - 'tests/continue_restore.test.cjs'
       - 'tests/startup_race.test.cjs'
@@ -84,7 +85,7 @@ jobs:
           python tools/qa/run_changed.py HEAD^1 --plan > "$RUNNER_TEMP/two-dev-qa/plan.json"
           mode=$(jq -er .mode "$RUNNER_TEMP/two-dev-qa/plan.json")
           printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
-          save_contracts=$(jq -r 'any(.changes[].paths[]; . as $p | ["tests/save_compatibility.test.cjs","tests/continue_restore.test.cjs","tests/startup_race.test.cjs","tests/early_rewards.test.cjs","tests/title_continue.test.cjs","tests/s2_transition_recovery.test.cjs","tests/helpers/product-block.cjs"] | index($p) != null)' "$RUNNER_TEMP/two-dev-qa/plan.json")
+          save_contracts=$(jq -r 'any(.changes[].paths[]; . as $p | ["tests/common_loading.test.cjs","tests/save_compatibility.test.cjs","tests/continue_restore.test.cjs","tests/startup_race.test.cjs","tests/early_rewards.test.cjs","tests/title_continue.test.cjs","tests/s2_transition_recovery.test.cjs","tests/helpers/product-block.cjs"] | index($p) != null)' "$RUNNER_TEMP/two-dev-qa/plan.json")
           printf 'save_contracts=%s\n' "$save_contracts" >> "$GITHUB_OUTPUT"
       - name: Verify DEV runtime with the existing regression runner
         if: steps.scope.outputs.mode == 'DEV_GUARD'
@@ -102,9 +103,11 @@ jobs:
           TEST_RESULTS_DIR: ${{ runner.temp }}/two-dev-qa/save-contracts
         run: |
           node --check tests/helpers/product-block.cjs
+          node --check tests/common_loading.test.cjs
           node --check tests/startup_race.test.cjs
           node --check tests/s2_transition_recovery.test.cjs
           bash tests/run_all.sh \
+            tests/common_loading.test.cjs \
             tests/save_compatibility.test.cjs \
             tests/continue_restore.test.cjs \
             tests/startup_race.test.cjs \
