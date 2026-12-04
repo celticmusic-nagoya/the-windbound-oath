@@ -146,7 +146,6 @@ jobs:
       github.event.repository.private == false &&
       github.event_name == 'pull_request' &&
       github.event.pull_request.number == 748 &&
-      github.ref == 'refs/pull/748/merge' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.head.ref == 'infra/chatgpt-vroid-runtime-qualification-20261204' &&
       github.actor_id == '315379131' &&
@@ -156,7 +155,6 @@ jobs:
     timeout-minutes: 35
     permissions:
       contents: read
-      actions: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -193,59 +191,8 @@ jobs:
           mkdir -m 700 "$RUNNER_TEMP/morwen-clean-qualification"
           mkdir -p "$HOME/Documents"
           echo CLEAN_QUALIFICATION_CONTROLS_PASS
-      - name: Verify exact PR cache scope and runner identity
-        id: cache_identity
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$GITHUB_REF" = refs/pull/748/merge
-          test "$GITHUB_EVENT_NAME" = pull_request
-          test "$GITHUB_REPOSITORY" = celticmusic-nagoya/the-windbound-oath
-          test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(uname -m)" = arm64
-          image="${ImageVersion:-}"
-          if [[ ! "$image" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo 'CACHE_SCOPE_HOLD image_identity_unavailable'
-            exit 1
-          fi
-          echo "key=two-pr748-vroid-app-v1-macos15-arm64-$image-d3d8900b6397e9ed7cea640c679b07dfff011eb9fc393533e26419f5fcf546f6" >> "$GITHUB_OUTPUT"
-          echo "eligible=true" >> "$GITHUB_OUTPUT"
-          # Set only from an observed, successful cold cache-save receipt for this exact image/key.
-          echo "trusted_archive_sha256=" >> "$GITHUB_OUTPUT"
-          echo "CACHE_SCOPE_READY ref=refs/pull/748/merge image=$image"
-      - name: Preflight cache quota with the existing repository read-only Actions token
-        if: steps.cache_identity.outputs.eligible == 'true' && steps.cache_identity.outputs.trusted_archive_sha256 == ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$GITHUB_REF" = refs/pull/748/merge
-          test -n "$GH_TOKEN"
-          if ! usage="$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes)" ||
-             ! limit="$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/storage-limit" --jq .max_cache_size_gb)"; then
-            echo 'CACHE_PREFLIGHT_HOLD authenticated_quota_unavailable'
-            exit 1
-          fi
-          [[ "$usage" =~ ^[0-9]{1,15}$ && "$limit" =~ ^[0-9]{1,5}$ ]]
-          if (( limit > 10 )); then limit=10; fi
-          if (( usage + 2*1024*1024*1024 + 512*1024*1024 > limit*1000*1000*1000 )); then
-            echo 'CACHE_PREFLIGHT_HOLD insufficient_conservative_headroom'
-            exit 1
-          fi
-          echo "CACHE_PREFLIGHT_PASS usage=$usage capped_limit_gb=$limit"
-      - name: Restore app archive only after a trusted cold-run digest is pinned
-        if: steps.cache_identity.outputs.eligible == 'true' && steps.cache_identity.outputs.trusted_archive_sha256 != ''
-        id: app_restore
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          path: ${{ runner.temp }}/two-vroid-pr748-cache/app.zip
-          key: ${{ steps.cache_identity.outputs.key }}
       - name: Ensure verified VRoid once per runner, reuse existing qualified installation
         shell: bash
-        env:
-          CACHE_HIT: ${{ steps.app_restore.outputs.cache-hit }}
-          CACHE_PIN: ${{ steps.cache_identity.outputs.trusted_archive_sha256 }}
         run: |
           set -euo pipefail
           umask 077
@@ -293,32 +240,10 @@ jobs:
           echo "CHATGPT_RUNTIME_INSTALL state=MISS installer_calls=1 seconds=$((SECONDS-started))"
           BASH
           bash -n "$RUNNER_TEMP/two-ensure-vroid.sh"
-          if [[ "$CACHE_HIT" == true ]]; then
-            archive="$RUNNER_TEMP/two-vroid-pr748-cache/app.zip"
-            app="$RUNNER_TEMP/VRoidStudio.app"
-            receipt="$RUNNER_TEMP/two-vroid-install-receipt"
-            test -f "$archive" && test ! -L "$archive"
-            test ! -e "$app" && test ! -L "$app" && test ! -e "$receipt" && test ! -L "$receipt"
-            [[ "$CACHE_PIN" =~ ^[0-9a-f]{64}$ ]]
-            echo "$CACHE_PIN  $archive" | shasum -a 256 -c
-            ditto -x -k "$archive" "$RUNNER_TEMP"
-            test -d "$app" && test ! -L "$app"
-            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = 2.16.0
-            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Contents/Info.plist")" = net.pixiv.vroid.macosx
-            codesign --verify --deep --strict "$app"
-            spctl --assess --type execute -vv "$app"
-            (set -C; printf '%s\n' "$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:d3d8900b6397e9ed7cea640c679b07dfff011eb9fc393533e26419f5fcf546f6" > "$receipt")
-            echo 'CHATGPT_RUNTIME_CROSS_RUNNER_RESTORE_VERIFIED'
-          fi
           bash "$RUNNER_TEMP/two-ensure-vroid.sh" > "$RUNNER_TEMP/vroid-ensure-first.log" 2>&1 || { echo CHATGPT_RUNTIME_INSTALL_BLOCKED; exit 1; }
-          if [[ "$CACHE_HIT" == true ]]; then
-            grep -E '^CHATGPT_RUNTIME_INSTALL state=HIT installer_calls=0 seconds=[0-9]+$' "$RUNNER_TEMP/vroid-ensure-first.log"
-          else
-            grep -E '^CHATGPT_RUNTIME_INSTALL state=MISS installer_calls=1 seconds=[0-9]+$' "$RUNNER_TEMP/vroid-ensure-first.log"
-          fi
+          grep -E '^CHATGPT_RUNTIME_INSTALL state=MISS installer_calls=1 seconds=[0-9]+$' "$RUNNER_TEMP/vroid-ensure-first.log"
           echo CLEAN_QUALIFICATION_SIGNED_INSTALL_PASS
       - name: Actual VRoid New Fem Save Reopen (disposable standard document)
-        if: steps.app_restore.outputs.cache-hit == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -348,7 +273,6 @@ jobs:
           fi
           echo CLEAN_QUALIFICATION_NATIVE_SAVE_REOPEN_PASS
       - name: Validate fresh native bytes and evidence locally (no upload)
-        if: steps.app_restore.outputs.cache-hit == 'true'
         shell: bash
         env:
           QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
@@ -377,112 +301,66 @@ jobs:
           print('STANDARD_DOCUMENT_ONLY_NOT_ADOPTED_NOT_PRESERVED')
           print('CHATGPT_RUNTIME_RECEIPT revision=' + os.environ['QUALIFICATION_REVISION'] + ' run=' + os.environ['GITHUB_RUN_ID'] + ' operation=fresh-save-reopen package=25-crc-pass')
           PY
-      - name: Reuse the same installed VRoid for a second actual native reopen
-        if: steps.app_restore.outputs.cache-hit == 'true'
+      - name: Reuse the same installed VRoid for three additional actual native reopens
         shell: bash
         env:
           QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
-          CACHE_HIT: ${{ steps.app_restore.outputs.cache-hit }}
         run: |
           set -euo pipefail
           umask 077
           cd "$RUNNER_TEMP/morwen-clean-qualification"
-          bash "$RUNNER_TEMP/two-ensure-vroid.sh" > "$RUNNER_TEMP/vroid-ensure-second.log" 2>&1 || { echo CHATGPT_RUNTIME_REUSE_BLOCKED; exit 1; }
-          grep -E '^CHATGPT_RUNTIME_INSTALL state=HIT installer_calls=0 seconds=[0-9]+$' "$RUNNER_TEMP/vroid-ensure-second.log"
-          doc="$HOME/Documents/model.vroid"
-          cmp "$doc" evidence/model.vroid
-          gui="$RUNNER_TEMP/two-gui"
-          capture() {
-            swift -e 'import AppKit; print(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")' | grep -Fxq net.pixiv.vroid.macosx
-            "$gui" screenshot "evidence/$1.png"
-            swift -e 'import Vision; import Foundation; let r = VNRecognizeTextRequest(); try VNImageRequestHandler(url:URL(fileURLWithPath:CommandLine.arguments[1])).perform([r]); for o in r.results ?? [] { print(o.topCandidates(1).first?.string ?? "") }' "evidence/$1.png" > "evidence/$1.txt"
-          }
-          capture reuse-editor
-          grep -Fq model.vroid evidence/reuse-editor.txt
-          grep -Fxq 'Face Sets' evidence/reuse-editor.txt
-          ! grep -Fq 'model.vroid*' evidence/reuse-editor.txt || exit 1
-          "$gui" click 0.02734375 0.10026042
-          sleep 2
-          capture reuse-menu
-          grep -Fq 'Save As' evidence/reuse-menu.txt
-          grep -Fxq 'Back to model selection' evidence/reuse-menu.txt
-          "$gui" click-label evidence/reuse-menu.png 'Back to model selection' 'Save As'
-          sleep 6
-          capture reuse-home
-          grep -Fq 'Recently Edited' evidence/reuse-home.txt
-          swift "$RUNNER_TEMP/vroid-clean-home-click.swift" evidence/reuse-home.png Open
-          sleep 4
-          capture reuse-open
-          grep -Fq Documents evidence/reuse-open.txt
-          grep -Fq Cancel evidence/reuse-open.txt
-          "$gui" click-label evidence/reuse-open.png model.vroid Cancel
-          sleep 2
-          capture reuse-selected
-          grep -Fq model.vroid evidence/reuse-selected.txt
-          grep -Fq Cancel evidence/reuse-selected.txt
-          "$gui" key 36
-          sleep 35
-          capture reuse-reopened
-          grep -Fq model.vroid evidence/reuse-reopened.txt
-          grep -Fxq 'Face Sets' evidence/reuse-reopened.txt
-          ! grep -Fq 'model.vroid*' evidence/reuse-reopened.txt || exit 1
-          ! grep -Fq Cancel evidence/reuse-reopened.txt || exit 1
-          cmp "$doc" evidence/model.vroid
+          for cycle in 2 3 4; do
+            bash "$RUNNER_TEMP/two-ensure-vroid.sh" > "$RUNNER_TEMP/vroid-ensure-second.log" 2>&1 || { echo CHATGPT_RUNTIME_REUSE_BLOCKED; exit 1; }
+            grep -E '^CHATGPT_RUNTIME_INSTALL state=HIT installer_calls=0 seconds=[0-9]+$' "$RUNNER_TEMP/vroid-ensure-second.log"
+            doc="$HOME/Documents/model.vroid"
+            cmp "$doc" evidence/model.vroid
+            gui="$RUNNER_TEMP/two-gui"
+            capture() {
+              swift -e 'import AppKit; print(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")' | grep -Fxq net.pixiv.vroid.macosx
+              "$gui" screenshot "evidence/$1.png"
+              swift -e 'import Vision; import Foundation; let r = VNRecognizeTextRequest(); try VNImageRequestHandler(url:URL(fileURLWithPath:CommandLine.arguments[1])).perform([r]); for o in r.results ?? [] { print(o.topCandidates(1).first?.string ?? "") }' "evidence/$1.png" > "evidence/$1.txt"
+            }
+            capture reuse-editor
+            grep -Fq model.vroid evidence/reuse-editor.txt
+            grep -Fxq 'Face Sets' evidence/reuse-editor.txt
+            ! grep -Fq 'model.vroid*' evidence/reuse-editor.txt || exit 1
+            "$gui" click 0.02734375 0.10026042
+            sleep 2
+            capture reuse-menu
+            grep -Fq 'Save As' evidence/reuse-menu.txt
+            grep -Fxq 'Back to model selection' evidence/reuse-menu.txt
+            "$gui" click-label evidence/reuse-menu.png 'Back to model selection' 'Save As'
+            sleep 6
+            capture reuse-home
+            grep -Fq 'Recently Edited' evidence/reuse-home.txt
+            swift "$RUNNER_TEMP/vroid-clean-home-click.swift" evidence/reuse-home.png Open
+            sleep 4
+            capture reuse-open
+            grep -Fq Documents evidence/reuse-open.txt
+            grep -Fq Cancel evidence/reuse-open.txt
+            "$gui" click-label evidence/reuse-open.png model.vroid Cancel
+            sleep 2
+            capture reuse-selected
+            grep -Fq model.vroid evidence/reuse-selected.txt
+            grep -Fq Cancel evidence/reuse-selected.txt
+            "$gui" key 36
+            sleep 35
+            capture reuse-reopened
+            grep -Fq model.vroid evidence/reuse-reopened.txt
+            grep -Fxq 'Face Sets' evidence/reuse-reopened.txt
+            ! grep -Fq 'model.vroid*' evidence/reuse-reopened.txt || exit 1
+            ! grep -Fq Cancel evidence/reuse-reopened.txt || exit 1
+            cmp "$doc" evidence/model.vroid
+            echo "CHATGPT_RUNTIME_REOPEN_PASS cycle=$cycle"
+          done
           python3 - <<'PY'
           import hashlib,json,os,zipfile
           from pathlib import Path
           p=Path.home()/'Documents/model.vroid'
           with zipfile.ZipFile(p) as z:
               assert z.testzip() is None
-          print('CHATGPT_RUNTIME_REUSE_RECEIPT '+json.dumps(dict(revision=os.environ['QUALIFICATION_REVISION'],run=os.environ['GITHUB_RUN_ID'],scope='same-runner',first_install_calls=0 if os.environ.get('CACHE_HIT')=='true' else 1,reuse_install_calls=0,second_native_reopen='PASS',native_sha256=hashlib.sha256(p.read_bytes()).hexdigest(),cross_runner_reuse='PASS' if os.environ.get('CACHE_HIT')=='true' else 'NOT_RUN',cache_scope='PR748 merge ref'),sort_keys=True))
+          print('CHATGPT_RUNTIME_REUSE_RECEIPT '+json.dumps(dict(revision=os.environ['QUALIFICATION_REVISION'],run=os.environ['GITHUB_RUN_ID'],scope='same-runner',first_install_calls=1,reuse_install_calls=0,reopen_count=4,second_native_reopen='PASS',native_sha256=hashlib.sha256(p.read_bytes()).hexdigest(),cross_runner_reuse='NOT_RUN',public_binary_cache='NOT_USED'),sort_keys=True))
           PY
-      - name: Prepare signed app-only seed after prior Q3/Q4 GUI qualification and fresh quota check
-        id: cache_seed
-        if: steps.cache_identity.outputs.eligible == 'true' && steps.cache_identity.outputs.trusted_archive_sha256 == '' && steps.app_restore.outputs.cache-hit != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          test "$GITHUB_REF" = refs/pull/748/merge
-          test "$GITHUB_EVENT_NAME" = pull_request
-          app="$RUNNER_TEMP/VRoidStudio.app"
-          cache="$RUNNER_TEMP/two-vroid-pr748-cache"
-          test -d "$app" && test ! -L "$app"
-          codesign --verify --deep --strict "$app"
-          spctl --assess --type execute -vv "$app"
-          test ! -e "$cache" && test ! -L "$cache"
-          mkdir -m 700 "$cache"
-          ditto -c -k --sequesterRsrc --keepParent "$app" "$cache/app.zip"
-          bytes="$(stat -f %z "$cache/app.zip")"
-          digest="$(shasum -a 256 "$cache/app.zip" | cut -d ' ' -f 1)"
-          # Only the job-scoped read-only GITHUB_TOKEN; never expose it to GUI or cached files.
-          if ! usage="$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes)"; then
-            echo 'CACHE_SAVE_HOLD usage_unavailable'
-            exit 0
-          fi
-          if ! limit="$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/storage-limit" --jq .max_cache_size_gb)"; then
-            echo 'CACHE_SAVE_HOLD limit_unavailable'
-            exit 0
-          fi
-          if [[ ! "$usage" =~ ^[0-9]{1,15}$ || ! "$bytes" =~ ^[0-9]{1,12}$ || ! "$limit" =~ ^[0-9]{1,5}$ ]]; then
-            echo 'CACHE_SAVE_HOLD invalid_headroom'
-            exit 0
-          fi
-          if (( limit > 10 )); then limit=10; fi
-          if (( usage + bytes + 512*1024*1024 > limit*1000*1000*1000 )); then
-            echo 'CACHE_SAVE_HOLD insufficient_free_headroom'
-            exit 0
-          fi
-          echo "CACHE_SEED_RECEIPT sha256=$digest bytes=$bytes prior_usage=$usage scope=refs/pull/748/merge image=$ImageVersion capped_limit_gb=$limit"
-          echo 'allowed=true' >> "$GITHUB_OUTPUT"
-      - name: Save verified application archive only to PR merge-ref cache
-        if: steps.cache_seed.outputs.allowed == 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          path: ${{ runner.temp }}/two-vroid-pr748-cache/app.zip
-          key: ${{ steps.cache_identity.outputs.key }}
   clean-body-authoring:
     # Existing protected main-push route. Never expose environment secrets to PR code.
     # The reviewed merge message deliberately selects this one detached production batch.
