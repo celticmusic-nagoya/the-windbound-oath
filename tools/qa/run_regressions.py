@@ -68,7 +68,7 @@ def child(root, path, port, extra):
             self.wait_for_function("!window.LoadCoordinator||!window.RildeVillage?.enabled()||storyStage!==0||MossForest.mapId!=='rilde_in_aidan'||!MossForest.active||document.body.classList.contains('dialogueOpen')")
         return response
     BrowserType.launch=browser_launch;Page.goto=page_goto
-    os.chdir(root);sys.argv=[str(root/path)]+extra;sys.path.insert(0,str((root/path).parent))
+    os.chdir(root);sys.argv=[str(root/path)]+extra;sys.path.insert(0,str(root));sys.path.insert(0,str((root/path).parent))
     runpy.run_path(str(root/path),run_name='__main__')
 
 

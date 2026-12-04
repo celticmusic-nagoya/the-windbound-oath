@@ -4,7 +4,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 list_tests() {
   find tests -type f \( -name '*.py' -o -name '*.test.js' -o -name '*.test.cjs' -o -name '*.test.mjs' \) \
-    ! -path '*/__pycache__/*' ! -path 'tests/run_python.py' | sort
+    ! -path '*/__pycache__/*' ! -path 'tests/run_python.py' ! -path 'tests/helpers/*' | sort
 }
 if [[ ${1:-} == --list ]]; then
   list_tests

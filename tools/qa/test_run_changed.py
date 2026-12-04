@@ -61,11 +61,16 @@ class RunChangedTest(unittest.TestCase):
             for name in ("run_all.sh", "run_python.py"):
                 shutil.copyfile(project_tests / name, tests / name)
             (root / "index.html").write_text("fixture")
+            (root / "tools").mkdir()
+            (root / "tools/qa_fixture.py").write_text("VALUE = 42\n")
+            (tests / "helpers").mkdir()
+            (tests / "helpers/fault.py").write_text("raise RuntimeError('requires an explicit fault argument')")
+            (tests / "helpers/oracle.py").write_text("VALUE = 42\n")
             files = {
                 "basic.test.js": "console.log('PASS js')",
                 "common.test.cjs": "require('node:assert').ok(true); process.exit(7)",
                 "module.test.mjs": "import assert from 'node:assert'; await Promise.resolve(); assert.ok(true)",
-                "python.py": "print('PASS python')",
+                "python.py": "from tools.qa_fixture import VALUE; assert VALUE == 42; print('PASS python root import')",
             }
             for name, source in files.items():
                 (tests / name).write_text(source)
@@ -87,7 +92,8 @@ class RunChangedTest(unittest.TestCase):
             shell_out = root.parent / (root.name + "-shell")
             try:
                 shell = subprocess.run(["bash", "tests/run_all.sh"], cwd=root,
-                                       env=dict(os.environ, TEST_RESULTS_DIR=str(shell_out)), timeout=20)
+                                       env={**{k: v for k, v in os.environ.items() if k != 'PYTHONPATH'},
+                                            'TEST_RESULTS_DIR': str(shell_out)}, timeout=20)
                 self.assertEqual(shell.returncode, 1)
                 lines = (shell_out / "results.tsv").read_text().splitlines()[1:]
                 self.assertEqual(dict(line.split("\t") for line in lines),

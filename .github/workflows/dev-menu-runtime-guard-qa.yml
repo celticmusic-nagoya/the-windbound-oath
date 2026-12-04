@@ -15,6 +15,13 @@ on:
       - 'tests/run_all.sh'
       - 'tools/qa/run_regressions.py'
       - 'tools/qa/test_run_changed.py'
+      - 'tests/field/frame_clock.test.js'
+      - 'tests/test_gsi_coverage_probe.py'
+      - 'tests/run_python.py'
+      - 'js/field/field-movement.js'
+      - 'js/field/field-walkers.js'
+      - 'js/field/walk-motion.js'
+      - 'tools/map_blueprint/gsi_coverage_probe.py'
       - 'tests/common_loading.test.cjs'
       - 'tests/save_compatibility.test.cjs'
       - 'tests/continue_restore.test.cjs'
@@ -87,6 +94,8 @@ jobs:
           printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
           save_contracts=$(jq -r 'any(.changes[].paths[]; . as $p | ["tests/common_loading.test.cjs","tests/save_compatibility.test.cjs","tests/continue_restore.test.cjs","tests/startup_race.test.cjs","tests/early_rewards.test.cjs","tests/title_continue.test.cjs","tests/s2_transition_recovery.test.cjs","tests/helpers/product-block.cjs"] | index($p) != null)' "$RUNNER_TEMP/two-dev-qa/plan.json")
           printf 'save_contracts=%s\n' "$save_contracts" >> "$GITHUB_OUTPUT"
+          runner_contracts=$(jq -r 'any(.changes[].paths[]; . as $p | ["tests/field/frame_clock.test.js","tests/test_gsi_coverage_probe.py","tests/run_all.sh","tests/run_python.py","tools/qa/run_regressions.py","tools/qa/test_run_changed.py","js/field/field-movement.js","js/field/field-walkers.js","js/field/walk-motion.js","tools/map_blueprint/gsi_coverage_probe.py"] | index($p) != null)' "$RUNNER_TEMP/two-dev-qa/plan.json")
+          printf 'runner_contracts=%s\n' "$runner_contracts" >> "$GITHUB_OUTPUT"
       - name: Verify DEV runtime with the existing regression runner
         if: steps.scope.outputs.mode == 'DEV_GUARD'
         run: python tools/qa/run_changed.py HEAD^1 --evidence-dir "$RUNNER_TEMP/two-dev-qa/execution"
@@ -114,6 +123,14 @@ jobs:
             tests/early_rewards.test.cjs \
             tests/title_continue.test.cjs \
             tests/s2_transition_recovery.test.cjs
+      - name: Verify movement and Python runner contracts
+        if: steps.scope.outputs.runner_contracts == 'true'
+        env:
+          TEST_TIMEOUT_SECONDS: '120'
+          TEST_RESULTS_DIR: ${{ runner.temp }}/two-dev-qa/runner-contracts
+        run: |
+          node --check tests/field/frame_clock.test.js
+          bash tests/run_all.sh tests/field/frame_clock.test.js tests/test_gsi_coverage_probe.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
