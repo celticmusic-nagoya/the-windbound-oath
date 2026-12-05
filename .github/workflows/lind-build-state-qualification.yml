@@ -9,6 +9,7 @@ on:
       - 'tools/map_blender/lind/buildings/state_render_candidate.py'
       - 'tools/map_blender/lind/buildings/ruin_roof_candidate.py'
       - 'tools/map_blender/lind/buildings/ruin_debris_candidate.py'
+      - 'tools/map_blender/lind/buildings/village_layout_probe.py'
 permissions:
   contents: read
 concurrency:
@@ -38,7 +39,7 @@ jobs:
           set -euo pipefail
           test "$(git hash-object qualified-installer/tools/production_qa/install_blender_530.sh)" = 2c29cda71eae9d971a36a503149f302527fbb763
           bash qualified-installer/tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender"
-      - name: Verify grounded interior rubble and render matched ruin pairs
+      - name: Measure existing scenic layout interfaces and render three phases
         run: |
           set -euo pipefail
           echo "BUILD_SOURCE_HEAD=$(git rev-parse HEAD)"
@@ -48,5 +49,5 @@ jobs:
           test "$(git hash-object tools/map_blender/lind/buildings/kit_roof.py)" = 5ffd4e4467293c509275baddccd8fe18cc7a363f
           test "$(git hash-object tools/map_blender/lind/buildings/state_render_candidate.py)" = 38e99da12b5380c3ed47af15a2f0b7db3cb3dc98
           test "$(git hash-object tools/map_blender/lind/buildings/ruin_roof_candidate.py)" = 7fbc8b6ba7d17c22ddd312ce489aec4e8e98c37b
-          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/buildings/ruin_debris_candidate.py -- "$RUNNER_TEMP/build-debris"
+          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/buildings/village_layout_probe.py -- "$RUNNER_TEMP/build-layout"
       # Temporary models and PNGs are not uploaded; technical measurements only.
