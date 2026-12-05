@@ -1,0 +1,287 @@
+{
+  "schema": "two.eco.scenic_partial_exclusion.v1",
+  "status": "PROVISIONAL_MASK_ONLY",
+  "main": "a2ab41e51f9e37f689102f63842d6c4b2d2cdc73",
+  "inputs": {
+    "build_commit": "d4898c6ac9e2c087498aabcbe19931e01c8b1e86",
+    "build_blob": "1cb6cd7eb861b19dfc1f1c09b5e92b967028d3c1",
+    "eco_head": "50948570601beda4f11fede2e1692fe43e93c214",
+    "eco_rules_blob": "0271a12c0570e788a683a623818973b5bff444c6",
+    "hq_head": "9064c3163f2907d63f1e5fde83da9c709348f3b1",
+    "hq_v5_blob": "693fa27a1e29d46b8bc5136e73b386e80577f982",
+    "home_head": "d477176179af046db7ef86f3bdf8bbe92e47b1d2"
+  },
+  "parameter_basis": "Sensitivity case only: numeric 0.5 BU building margin and 2.5 BU road half width borrow ECO 0.5m exclusion and V3 5m provisional road but NOT a confirmed unit conversion. 0.6 BU approach halfwidth is a new illustrative parameter, not actor clearance or approved road design.",
+  "mask": {
+    "frame": "PROVISIONAL_V11_LOCAL_BU",
+    "params": {
+      "frame": "PROVISIONAL_V11_LOCAL_BU",
+      "buildingMarginBU": 0.5,
+      "roadHalfWidthBU": 2.5,
+      "doorHalfWidthBU": 0.6
+    },
+    "boxes": [
+      {
+        "id": "BUILD:house_a",
+        "lo": [
+          -20.504053115844727,
+          3.5195021629333496
+        ],
+        "hi": [
+          -11.49596881866455,
+          11.761137962341309
+        ]
+      },
+      {
+        "id": "APPROACH:house_a",
+        "lo": [
+          -16.999999618530275,
+          -0.6
+        ],
+        "hi": [
+          -15.799999618530274,
+          5.199999904632568
+        ]
+      },
+      {
+        "id": "BUILD:house_b",
+        "lo": [
+          -27.999998092651367,
+          -13.660001754760742
+        ],
+        "hi": [
+          -19.749998092651367,
+          -3.2966525554656982
+        ]
+      },
+      {
+        "id": "APPROACH:house_b",
+        "lo": [
+          -24.59999809265137,
+          -5.5000005722045895
+        ],
+        "hi": [
+          -23.399998092651366,
+          0.6
+        ]
+      },
+      {
+        "id": "BUILD:inn",
+        "lo": [
+          11.695932388305664,
+          2.340000629425049
+        ],
+        "hi": [
+          25.600000381469727,
+          13.763082504272461
+        ]
+      },
+      {
+        "id": "APPROACH:inn",
+        "lo": [
+          17.9,
+          -0.6
+        ],
+        "hi": [
+          19.1,
+          3.300000286102295
+        ]
+      },
+      {
+        "id": "BUILD:shop",
+        "lo": [
+          21.35000228881836,
+          -14.95999813079834
+        ],
+        "hi": [
+          30.260883331298828,
+          -3.6724987030029297
+        ]
+      },
+      {
+        "id": "APPROACH:shop",
+        "lo": [
+          23.800001525878905,
+          -5.599999523162841
+        ],
+        "hi": [
+          25.000001525878908,
+          0.6
+        ]
+      },
+      {
+        "id": "ROAD:CENTRAL_ONLY",
+        "lo": [
+          -32.5,
+          -2.5
+        ],
+        "hi": [
+          42.5,
+          2.5
+        ]
+      }
+    ],
+    "status": "LOCAL_PARTIAL_MASK_ONLY",
+    "missing": [
+      "HOME measured envelope",
+      "actual terrain and route polygon",
+      "water",
+      "slope",
+      "world unit conversion",
+      "ECO actual footprint and root contact"
+    ]
+  },
+  "tests": [
+    {
+      "id": "house_a-inside",
+      "expected": "EXCLUDE",
+      "got": {
+        "status": "EXCLUDE",
+        "hits": [
+          "BUILD:house_a"
+        ]
+      },
+      "pass": true
+    },
+    {
+      "id": "house_a-door",
+      "expected": "EXCLUDE",
+      "got": {
+        "status": "EXCLUDE",
+        "hits": [
+          "APPROACH:house_a",
+          "ROAD:CENTRAL_ONLY"
+        ]
+      },
+      "pass": true
+    },
+    {
+      "id": "house_b-inside",
+      "expected": "EXCLUDE",
+      "got": {
+        "status": "EXCLUDE",
+        "hits": [
+          "BUILD:house_b"
+        ]
+      },
+      "pass": true
+    },
+    {
+      "id": "house_b-door",
+      "expected": "EXCLUDE",
+      "got": {
+        "status": "EXCLUDE",
+        "hits": [
+          "APPROACH:house_b",
+          "ROAD:CENTRAL_ONLY"
+        ]
+      },
+      "pass": true
+    },
+    {
+      "id": "inn-inside",
+      "expected": "EXCLUDE",
+      "got": {
+        "status": "EXCLUDE",
+        "hits": [
+          "BUILD:inn"
+        ]
+      },
+      "pass": true
+    },
+    {
+      "id": "inn-door",
+      "expected": "EXCLUDE",
+      "got": {
+        "status": "EXCLUDE",
+        "hits": [
+          "APPROACH:inn",
+          "ROAD:CENTRAL_ONLY"
+        ]
+      },
+      "pass": true
+    },
+    {
+      "id": "shop-inside",
+      "expected": "EXCLUDE",
+      "got": {
+        "status": "EXCLUDE",
+        "hits": [
+          "BUILD:shop"
+        ]
+      },
+      "pass": true
+    },
+    {
+      "id": "shop-door",
+      "expected": "EXCLUDE",
+      "got": {
+        "status": "EXCLUDE",
+        "hits": [
+          "APPROACH:shop",
+          "ROAD:CENTRAL_ONLY"
+        ]
+      },
+      "pass": true
+    },
+    {
+      "id": "road-center",
+      "expected": "EXCLUDE",
+      "got": {
+        "status": "EXCLUDE",
+        "hits": [
+          "ROAD:CENTRAL_ONLY"
+        ]
+      },
+      "pass": true
+    },
+    {
+      "id": "road-touch",
+      "expected": "EXCLUDE",
+      "got": {
+        "status": "EXCLUDE",
+        "hits": [
+          "ROAD:CENTRAL_ONLY"
+        ]
+      },
+      "pass": true
+    },
+    {
+      "id": "outside-known-mask",
+      "expected": "CLEAR_PARTIAL_MASK_ONLY",
+      "got": {
+        "status": "CLEAR_PARTIAL_MASK_ONLY",
+        "hits": []
+      },
+      "pass": true
+    },
+    {
+      "id": "wrong-frame",
+      "expected": "HOLD_INVALID_FRAME_OR_FOOTPRINT",
+      "got": {
+        "status": "HOLD_INVALID_FRAME_OR_FOOTPRINT",
+        "hits": []
+      },
+      "pass": true
+    },
+    {
+      "id": "negative-radius",
+      "expected": "HOLD_INVALID_FRAME_OR_FOOTPRINT",
+      "got": {
+        "status": "HOLD_INVALID_FRAME_OR_FOOTPRINT",
+        "hits": []
+      },
+      "pass": true
+    },
+    {
+      "id": "nonfinite",
+      "expected": "HOLD_INVALID_FRAME_OR_FOOTPRINT",
+      "got": {
+        "status": "HOLD_INVALID_FRAME_OR_FOOTPRINT",
+        "hits": []
+      },
+      "pass": true
+    }
+  ],
+  "actual_plant_placement": "NOT_RUN"
+}
