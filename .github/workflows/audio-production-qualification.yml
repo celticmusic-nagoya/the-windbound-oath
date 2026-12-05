@@ -57,6 +57,8 @@ jobs:
               f.write('preamp_colors='+str(root+'probe_preamp_colors.py' in paths).lower()+'\n')
               f.write('color_mix='+str(bool(paths & {root+'qualify_color_mix.py',root+'mix_airwindows_stems.py'})).lower()+'\n')
               f.write('frame_drum='+str(root+'probe_frame_drum.py' in paths).lower()+'\n')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('vcsl_harp_transport='+str(root+'stage_public_vcsl_harp.py' in paths).lower()+'\n')
           print('Music delta: A01',a01,'A02',a02)
           PY
       - name: Verify C41 exact recovery gate (no project audio)
@@ -100,6 +102,18 @@ jobs:
         with:
           name: upstream-public-ccby-dulcimer-subset
           path: ${{ runner.temp }}/dulcimer-source-subset/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Stage pinned public CC0 VCSL concert harp recordings
+        if: steps.scope.outputs.vcsl_harp_transport == 'true'
+        run: |
+          python -m py_compile tools/audio-production/stage_public_vcsl_harp.py
+          python tools/audio-production/stage_public_vcsl_harp.py "$RUNNER_TEMP/vcsl-harp-subset"
+      - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.vcsl_harp_transport == 'true'
+        with:
+          name: upstream-public-cc0-vcsl-harp-subset
+          path: ${{ runner.temp }}/vcsl-harp-subset/
           retention-days: 1
           if-no-files-found: error
       - name: Stage pinned public CC0 VSCO cello recordings
