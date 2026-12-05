@@ -1,5 +1,5 @@
 """Q10 candidate offline package verifier. No network or production authorization."""
-import hashlib, io, json, os, re, stat, zipfile
+import hashlib, io, json, math, os, re, stat, zipfile
 from pathlib import Path
 NATIVE='checkpoint.vroid'; META='receipt.json'; LIMIT=32*1024*1024
 SCOPE='Q10_DISPOSABLE_STANDARD_NOT_ADOPTED'
@@ -21,12 +21,20 @@ def native_check(raw):
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         entries=z.infolist(); names=[v.filename for v in entries]
         need(len(entries)<=2048 and len(names)==len(set(names)),'native member inventory')
+        for v in entries:
+            n=v.filename.rstrip('/')
+            need(bool(n) and not n.startswith('/') and '\\' not in n and ':' not in n and all(part not in ('','.','..') for part in n.split('/')),'native member path')
+            mode=stat.S_IFMT(v.external_attr>>16)
+            need(not (v.flag_bits&1) and mode in (0,stat.S_IFDIR if v.is_dir() else stat.S_IFREG),'native member type')
         need(sum(v.file_size for v in entries)<=128*1024*1024,'native expansion bound')
         need('v1model/data.bin' in names and z.getinfo('v1model/data.bin').file_size>0,'native data')
         need(z.testzip() is None,'native CRC')
+def edit_check(before,after,reopened):
+    need(all(type(v) in (int,float) and math.isfinite(v) for v in (before,after,reopened)),'edit number')
+    need(abs(before)<=.001 and abs(after-.05)<=.001 and .049<=after-before<=.051 and abs(reopened-after)<=.001,'disposable edit scope')
 def package(raw,run,revision,before,after,reopened):
     identity(run,revision); native_check(raw)
-    need(all(type(v) in (int,float) for v in (before,after,reopened)) and .049<=after-before<=.051 and abs(reopened-after)<=.001,'edit receipt')
+    edit_check(before,after,reopened)
     receipt=dict(scope=SCOPE,producer_run=run,revision=revision,native_sha256=sha(raw),native_bytes=len(raw),control='Head Size',before=before,after=after,reopened=reopened)
     out=io.BytesIO()
     with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_STORED) as z:
@@ -50,7 +58,7 @@ def verify(blob, *, run, revision, archive_sha, native_sha, size):
     need(set(r)=={'scope','producer_run','revision','native_sha256','native_bytes','control','before','after','reopened'},'receipt keys')
     need(r['scope']==SCOPE and r['producer_run']==run and r['revision']==revision and r['control']=='Head Size','receipt binding')
     need(type(r['native_bytes']) is int and r['native_bytes']==len(raw) and r['native_sha256']==native_sha==sha(raw),'native binding')
-    need(all(type(r[k]) in (int,float) for k in ('before','after','reopened')) and .049<=r['after']-r['before']<=.051 and abs(r['reopened']-r['after'])<=.001,'edit binding')
+    edit_check(r['before'],r['after'],r['reopened'])
     native_check(raw); return raw,r
 
 def restore(blob, target, **pins):

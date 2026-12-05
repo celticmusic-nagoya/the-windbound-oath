@@ -138,11 +138,113 @@ jobs:
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_motion.py)" = 028f79efe882b2ca44aa7826925f380424c5c262
           test "$(git hash-object tools/production_qa/test_morwen_public_recovery_clean_panel_motion.py)" = 3083db3b758f1814eae6c4edccc51e24be02289a
           python3 tools/production_qa/test_morwen_public_recovery_clean_panel_motion.py "$dir/row" "$dir"
+  q10-offline-review:
+    # Credential-free Q10 candidate verification only. No native files or transport.
+    if: >-
+      github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.number == 748 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'infra/chatgpt-vroid-runtime-qualification-20261204' &&
+      github.actor_id == '315379131' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Q10 regression and disabled workflow syntax checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = e8f09ca09c44417db523ca09f56ecf69191d4286
+          test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
+          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = c486082cb90af418dd7774d6ba4e1b9353fec0b9
+          test "$(git hash-object tools/production_qa/q10_worker.py)" = 83f84912ac0dbff50ac030df8259f6174b52a456
+          test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = ee54d0c83097fbef8fd6f4f99fe92a22656751bf
+          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 58def5e2cd45182eb9d7fedaa881ed4eea3fae4e
+          test ! -e .github/workflows/q10-private-checkpoint.yml
+          (
+            cd tools/production_qa
+            python3 -m unittest -v test_checkpoint_contract test_private_checkpoint_transport test_q10_worker
+          )
+          review=docs/production/Q10_PROTECTED_WORKFLOW_REVIEW_20261205.yml.txt
+          # Parse the entire inactive YAML as data. Never execute its commands.
+          ruby -r yaml -r json - "$review" > "$RUNNER_TEMP/q10-review.json" <<'RUBY'
+          path=ARGV.fetch(0)
+          data=File.read(path)
+          tree=Psych.parse_stream(data)
+          raise 'document count' unless tree.children.size == 1
+          def inspect_node(n)
+            raise 'alias forbidden' if n.is_a?(Psych::Nodes::Alias)
+            if n.is_a?(Psych::Nodes::Mapping)
+              keys=n.children.each_slice(2).map{|k,v| raise 'non-scalar key' unless k.is_a?(Psych::Nodes::Scalar); k.value }
+              raise 'duplicate YAML key' unless keys.uniq.size==keys.size
+            end
+            (n.children || []).each{|v| inspect_node(v)}
+          end
+          inspect_node(tree)
+          puts JSON.generate(YAML.safe_load(data,aliases:false))
+          RUBY
+          python3 - "$RUNNER_TEMP/q10-review.json" "$review" <<'PY'
+          import json,pathlib,re,subprocess,sys
+          d=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          raw=pathlib.Path(sys.argv[2]).read_text()
+          trigger=d.get('on',d.get('true'))
+          assert trigger=={'push':{'branches':['main'],'paths':['.github/workflows/q10-private-checkpoint.yml']}}
+          assert d['permissions']=={'contents':'read'}
+          assert d['concurrency']=={'group':'morwen-vroid-macos-probe','cancel-in-progress':False}
+          assert set(d['jobs'])=={'offline-test','producer','consumer'}
+          count=0; py_count=0; secret_count=0
+          for n,j in d['jobs'].items():
+              if n!='offline-test':
+                  assert j['if'].strip().startswith('false &&')
+                  for x in ("github.event_name == 'push'","github.ref == 'refs/heads/main'","github.actor_id == '315379131'","github.run_attempt == 1","[TWO-Q10-DISPOSABLE-PRESERVATION]"):
+                      assert x in j['if']
+                  assert j['environment']=='two-private-preservation'
+                  assert j['runs-on']=='macos-15' and j['timeout-minutes']==20
+                  assert j['permissions']=={'contents':'read'}
+                  assert j['needs']==('offline-test' if n=='producer' else 'producer')
+              else:
+                  assert 'environment' not in j and j['runs-on']=='ubuntu-24.04'
+              for s in j['steps']:
+                  env=s.get('env',{})
+                  if 'DEST_TOKEN' in env:
+                      assert n!='offline-test' and s.get('run') in ('python3 tools/production_qa/q10_worker.py preflight','python3 tools/production_qa/q10_worker.py '+('produce' if n=='producer' else 'consume'))
+                      assert env['DEST_TOKEN']=='${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}'
+                      secret_count+=1
+                  assert all('secrets.' not in str(v) for k,v in env.items() if k!='DEST_TOKEN')
+                  if 'uses' in s:
+                      assert s['uses']=='actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683'
+                      assert s['with']['persist-credentials'] is False
+                  if 'run' in s:
+                      script=s['run']
+                      assert 'secrets.' not in script
+                      # Syntax only, no execution of the candidate's shell blocks.
+                      subprocess.run(['bash','-n'],input=script,text=True,check=True)
+                      count+=1
+                      for body in re.findall(r"<<'PY'\n(.*?)^PY$",script,re.M|re.S):
+                          compile(body,'inactive-q10-heredoc','exec');py_count+=1
+          assert secret_count==4
+          assert raw.count('secrets.')==4
+          assert 'pull_request_target' not in raw and 'upload-artifact' not in raw
+          assert set(d['jobs']['producer']['outputs'])=={'run','revision','archive_sha','native_sha','size'}
+          assert count>10 and py_count>=4
+          print('Q10_OFFLINE_REVIEW_PASS '+json.dumps(dict(shell_blocks=count,python_blocks=py_count,secret_steps=secret_count,protected_jobs_disabled=2),sort_keys=True))
+          PY
   chatgpt-runtime-qualification:
     # Disposable standard-document operation qualification only.
     # No protected source, checkpoint, lease, secrets or artifact upload.
-    # Q12: edited disposable native -> VRM -> Blender; no transfer.
+    # Q12 passed on 5efad4ba; do not repeat during Q10 offline review.
     if: >-
+      false &&
       github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
       github.event.repository.private == false &&
       github.event_name == 'pull_request' &&

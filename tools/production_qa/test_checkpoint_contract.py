@@ -61,4 +61,21 @@ class Cases(unittest.TestCase):
                 with self.assertRaises(FileExistsError):restore(BLOB,p,**pins())
             self.assertEqual(p.read_bytes(),b'competing')
             self.assertEqual(len(list(Path(d).glob('.q10-stage-*'))),1)
+    def test_wrong_edit_baseline(self):
+        with self.assertRaises(ValueError):package(RAW,RUN,REV,.5,.55,.55)
+    def test_out_of_scope_edit(self):
+        with self.assertRaises(ValueError):package(RAW,RUN,REV,10,10.05,10.05)
+    def test_forged_edit_scope_in_receipt(self):
+        r=json.loads(RECEIPT);r.update(before=.5,after=.55,reopened=.55)
+        self.reject(rewrite([(NATIVE,RAW,REG),(META,json.dumps(r).encode(),REG)]))
+    def test_native_unsafe_path(self):
+        for path in ('../unexpected','/absolute','v1model/../../unexpected','C:/x','v1model\\linked','v1model//x'):
+            with self.subTest(path=path),self.assertRaises(ValueError):
+                package(rewrite([('v1model/data.bin',b'fixture',REG),(path,b'fixture',REG)]),RUN,REV,0,.05,.05)
+    def test_native_symlink(self):
+        with self.assertRaises(ValueError):package(rewrite([('v1model/data.bin',b'fixture',REG),('v1model/linked',b'fixture',stat.S_IFLNK|0o777)]),RUN,REV,0,.05,.05)
+    def test_native_directory_valid(self):
+        raw=rewrite([('v1model/',b'',stat.S_IFDIR|0o700),('v1model/data.bin',b'fixture',REG)])
+        blob=package(raw,RUN,REV,0,.05,.05)
+        self.assertEqual(verify(blob,**pins(blob,native_sha=sha(raw)))[0],raw)
 if __name__=='__main__': unittest.main(verbosity=2)
