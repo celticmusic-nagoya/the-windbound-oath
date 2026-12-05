@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/lind-build-state-qualification.yml'
       - 'tools/map_blender/lind/buildings/state_compare.py'
+      - 'tools/map_blender/lind/buildings/state_fixed_candidate.py'
 permissions:
   contents: read
 concurrency:
@@ -34,62 +35,11 @@ jobs:
           set -euo pipefail
           test "$(git hash-object qualified-installer/tools/production_qa/install_blender_530.sh)" = 2c29cda71eae9d971a36a503149f302527fbb763
           bash qualified-installer/tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender"
-      - name: Generate isolated public-code geometry fixtures
+      - name: Generate and verify fixed masonry candidate (three states)
         run: |
           set -euo pipefail
           echo "BUILD_SOURCE_HEAD=$(git rev-parse HEAD)"
-          echo "BUILD_SOURCE_BLOB=$(git hash-object tools/map_blender/lind/buildings/build_village_buildings.py)"
-          python3 tools/map_blender/lind/buildings/state_compare.py --self-test
-          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/buildings/build_village_buildings.py -- --out "$RUNNER_TEMP/build-state" --states peaceful,burning --save-blend
-      - name: Compare actual generated geometry and verify native camera projection
-        run: |
-          set -euo pipefail
-          cat > "$RUNNER_TEMP/compare_native.py" <<'PY'
-          import hashlib, json, os, sys
-          from pathlib import Path
-          import bpy
-          from mathutils import Matrix, Vector
-          from bpy_extras.object_utils import world_to_camera_view
-          sys.path.insert(0, str(Path.cwd()/'tools/map_blender/lind/buildings'))
-          import state_compare as qa
-          root = Path(os.environ['RUNNER_TEMP'])/'build-state'
-          m = json.loads((root/'build_manifest.json').read_text())
-          assert not m['contract']['fallback_used'], 'HOME contract mismatch'
-          assert len(m['entries']) == 12
-          for building in ('inn','shop','house_a','house_b','house_c','storage'):
-              points, fingerprints, sources = [], {}, {}
-              for state in ('peaceful','burning'):
-                  e = next(x for x in m['entries'] if x['building']==building and x['state']==state)
-                  p = root/f'{building}_{state}.blend'
-                  expected = e['blend_sha256']
-                  assert qa.sha_file(p) == expected
-                  pp, hh, after = qa.inspect_native(p,expected,e['bldg_id'],state)
-                  assert expected == after
-                  assert {'WALLS','PLINTH','DRESSINGS'} <= hh.keys(), (building,state,hh.keys())
-                  if building != 'storage':
-                      assert 'CHIMNEY' in hh, (building,state)
-                  points.extend(pp); fingerprints[state]=hh; sources[state]=expected
-              c = qa.shared_camera(points,1280,960)
-              scene=bpy.context.scene
-              data=bpy.data.cameras.new('QA_camera')
-              data.type='ORTHO'; data.ortho_scale=c['ortho_scale']
-              data.clip_start=c['clip_start']; data.clip_end=c['clip_end']
-              cam=bpy.data.objects.new('QA_camera',data)
-              scene.collection.objects.link(cam)
-              cam.matrix_world=Matrix(c['matrix_world'])
-              scene.camera=cam
-              scene.render.resolution_x,scene.render.resolution_y=c['resolution']
-              scene.render.resolution_percentage=100
-              scene.render.pixel_aspect_x=scene.render.pixel_aspect_y=1
-              bpy.context.view_layer.update()
-              coords=[world_to_camera_view(scene,cam,Vector(p)) for p in points]
-              assert all(0<=p.x<=1 and 0<=p.y<=1 and data.clip_start<=p.z<=data.clip_end for p in coords), building
-              report=qa.compare(fingerprints)
-              if building=='storage':
-                  assert all('CHIMNEY' not in f for f in fingerprints.values())
-                  report['burning']['CHIMNEY']='N/A_NO_CHIMNEY_IN_PUBLIC_KIT'
-              print('BUILD_NATIVE_PAIR',json.dumps(dict(building=building,source_sha256=sources,comparison=report,points=len(points),camera=c,texture_fallback=any(e['textures']['missing'] for e in m['entries'] if e['building']==building)),sort_keys=True),flush=True)
-          print('BUILD_NATIVE_FIXTURE_6_PAIRS_CAMERA_PASS',flush=True)
-          PY
-          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python "$RUNNER_TEMP/compare_native.py"
-      # Generated native files are ephemeral. No uploads, private credentials, render publication or asset adoption.
+          test "$(git hash-object tools/map_blender/lind/buildings/build_village_buildings.py)" = fd7044ae623059675dd41a39834f6da377865c88
+          test "$(git hash-object tools/map_blender/lind/buildings/state_compare.py)" = 611096b899ae498177f65cbf2b6a79b88e4aa8d1
+          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/buildings/state_fixed_candidate.py -- "$RUNNER_TEMP/build-fixed"
+      # Native outputs are ephemeral. No uploads, private credentials, or asset adoption.
