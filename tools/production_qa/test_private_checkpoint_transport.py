@@ -28,7 +28,7 @@ class API:
 class Tests(unittest.TestCase):
     def publish(self,a,e=E,event=EVENT,raw=RAW):return publish(a,'fake',e,event,raw,0.,.05,.05,Missing)
     def test_round_trip(self):
-        a=API(); p=self.publish(a);self.assertEqual(a.writes(),['POST','POST','PATCH']);before=len(a.calls);self.assertEqual(verify(receive(a,'fake',E,EVENT,p),**p)[0],RAW);self.assertTrue(all(m=='GET' for m,u in a.calls[before:]))
+        a=API(); p=self.publish(a);self.assertEqual(a.writes(),['POST','POST','PATCH']);before=len(a.calls);self.assertEqual(verify(receive(a,'fake',E,EVENT,p),**checkpoint_pins(p))[0],RAW);self.assertTrue(all(m=='GET' for m,u in a.calls[before:]))
     def test_admission_env(self):
         for key,val in [('GITHUB_EVENT_NAME','pull_request'),('GITHUB_REF','refs/heads/branch'),('GITHUB_RUN_ATTEMPT','2'),('GITHUB_ACTOR_ID','1'),('MORWEN_PRIVATE_TRANSFER_APPROVED','false'),('RUNNER_OS','Linux'),('GITHUB_REPOSITORY','other'),('RUNNER_ENVIRONMENT','self-hosted')]:
             with self.subTest(key=key):
@@ -74,4 +74,27 @@ class Tests(unittest.TestCase):
             if '/releases/tags/' in args[2]:r['assets']*=2
             return r
         with self.assertRaises(ValueError):receive(duplicate,'fake',E,EVENT,p)
+    def test_receive_wrong_release_id(self):
+        a=API();p=self.publish(a);a.release['id']=99;n=len(a.calls)
+        with self.assertRaisesRegex(ValueError,'release ID mismatch'):receive(a,'fake',E,EVENT,p)
+        self.assertFalse(any('/releases/assets/' in u for m,u in a.calls[n:]))
+    def test_receive_wrong_asset_id(self):
+        a=API();p=self.publish(a);a.asset['id']=99;n=len(a.calls)
+        with self.assertRaisesRegex(ValueError,'asset ID mismatch'):receive(a,'fake',E,EVENT,p)
+        self.assertFalse(any('/releases/assets/' in u for m,u in a.calls[n:]))
+    def test_receive_invalid_ids(self):
+        a=API();p=self.publish(a);n=len(a.calls)
+        for key in ('release_id','asset_id'):
+            for value in (0,-1,True,'2',2**63):
+                with self.subTest(key=key,value=value),self.assertRaises(ValueError):receive(a,'fake',E,EVENT,dict(p,**{key:value}))
+        self.assertEqual(len(a.calls),n)
+    def test_publish_final_metadata_changed(self):
+        a=API()
+        def changed(*args,**kwargs):
+            r=a(*args,**kwargs)
+            if '/releases/tags/' in args[2] and r.get('draft') is False:r['assets']=[dict(a.asset,id=99)]
+            return r
+        with self.assertRaisesRegex(ValueError,'asset ID mismatch'):self.publish(changed)
+        self.assertEqual(a.writes(),['POST','POST','PATCH'])
+        self.assertFalse(a.release['draft'])
 if __name__=='__main__':unittest.main(verbosity=2)

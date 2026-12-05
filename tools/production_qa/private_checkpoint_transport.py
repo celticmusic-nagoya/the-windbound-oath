@@ -28,6 +28,21 @@ def check_asset(a,size,digest):
 def check_release(r,tag,draft):
     need(type(r.get('id')) is int and r['id']>0 and r.get('tag_name')==tag and r.get('draft') is draft and r.get('prerelease') is True,'release binding')
 
+def checkpoint_pins(pins):
+    return {k:pins[k] for k in ('run','revision','archive_sha','native_sha','size')}
+
+def release_ids(pins):
+    need(set(pins)=={'run','revision','archive_sha','native_sha','size','release_id','asset_id'},'transfer pin keys')
+    need(all(type(pins[k]) is int and 0<pins[k]<2**63 for k in ('release_id','asset_id')),'transfer ID pins')
+
+def bound_asset(api,token,pins,tag):
+    release_ids(pins)
+    r=api(token,'GET',BASE+'/releases/tags/'+tag);check_release(r,tag,False)
+    need(r['id']==pins['release_id'],'release ID mismatch')
+    assets=r.get('assets');need(isinstance(assets,list) and len(assets)==1,'asset inventory');a=assets[0];check_asset(a,pins['size'],pins['archive_sha'])
+    need(a['id']==pins['asset_id'],'asset ID mismatch')
+    return BASE+'/releases/assets/'+str(a['id'])
+
 def publish(api,token,env,event,raw,before,after,reopened,missing_error):
     run,rev=admit(env,event,token); blob=package(raw,run,rev,before,after,reopened)
     pins=dict(run=run,revision=rev,archive_sha=sha(blob),native_sha=sha(raw),size=len(blob))
@@ -52,17 +67,19 @@ def publish(api,token,env,event,raw,before,after,reopened,missing_error):
     need(api(token,'GET',url,binary=True,limit=len(blob))==blob,'draft readback')
     private(api,token)
     rel=api(token,'PATCH',BASE+'/releases/'+str(rid),json.dumps(dict(draft=False,prerelease=True,make_latest='false')).encode());check_release(rel,tag,False);need(rel['id']==rid,'release ID')
-    private(api,token);need(api(token,'GET',url,binary=True,limit=len(blob))==blob,'final readback')
+    pins.update(release_id=rid,asset_id=a['id'])
+    private(api,token);need(bound_asset(api,token,pins,tag)==url,'final asset URL')
+    need(api(token,'GET',url,binary=True,limit=len(blob))==blob,'final readback');private(api,token)
     return pins
 
 def receive(api,token,env,event,pins):
     run,rev=admit(env,event,token)
     need(pins.get('run')==run and pins.get('revision')==rev,'same workflow run binding')
+    release_ids(pins)
     size=pins.get('size'); need(type(size) is int and 0<size<=LIMIT+16384,'size cap')
     need(all(isinstance(pins.get(k),str) and re.fullmatch('[0-9a-f]{64}',pins[k]) for k in ('archive_sha','native_sha')),'digest pins')
     private(api,token); tag=tag_for(run)
-    r=api(token,'GET',BASE+'/releases/tags/'+tag);check_release(r,tag,False)
-    assets=r.get('assets');need(isinstance(assets,list) and len(assets)==1,'asset inventory');a=assets[0];check_asset(a,size,pins['archive_sha'])
-    raw=api(token,'GET',BASE+'/releases/assets/'+str(a['id']),binary=True,limit=size)
-    verify(raw,**pins);private(api,token)
+    url=bound_asset(api,token,pins,tag)
+    raw=api(token,'GET',url,binary=True,limit=size)
+    verify(raw,**checkpoint_pins(pins));private(api,token)
     return raw

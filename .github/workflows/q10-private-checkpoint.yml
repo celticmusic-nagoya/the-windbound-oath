@@ -1,4 +1,4 @@
-# REVIEW ONLY. This file is not in .github/workflows. Both protected jobs are hard-disabled.
+# REVIEW ONLY. Both protected jobs are hard-disabled.
 # Do not install/activate until independent review and exact-scope trusted-main delivery authority.
 # Director approval reference: #748 comment 7437448892 (Q10 disposable only).
 name: Q10 disposable VRoid private preservation (disabled review)
@@ -31,10 +31,10 @@ jobs:
           set -euo pipefail
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
           test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = e8f09ca09c44417db523ca09f56ecf69191d4286
-          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = c486082cb90af418dd7774d6ba4e1b9353fec0b9
-          test "$(git hash-object tools/production_qa/q10_worker.py)" = 83f84912ac0dbff50ac030df8259f6174b52a456
+          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = 79149eb9cc449ed09a8fa1abe9860db24ce8cb7c
+          test "$(git hash-object tools/production_qa/q10_worker.py)" = 88a03217d819653d190fd10419115b2fd42091e7
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
-          test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = ee54d0c83097fbef8fd6f4f99fe92a22656751bf
+          test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 8207bbffc919e686f08f7a264fd22237aab4a1a7
           test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 58def5e2cd45182eb9d7fedaa881ed4eea3fae4e
           cd tools/production_qa
           python3 -m unittest -v test_checkpoint_contract test_private_checkpoint_transport test_q10_worker
@@ -63,6 +63,8 @@ jobs:
       archive_sha: ${{ steps.preserve.outputs.archive_sha }}
       native_sha: ${{ steps.preserve.outputs.native_sha }}
       size: ${{ steps.preserve.outputs.size }}
+      release_id: ${{ steps.preserve.outputs.release_id }}
+      asset_id: ${{ steps.preserve.outputs.asset_id }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -139,10 +141,10 @@ jobs:
           set -euo pipefail
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
           test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = e8f09ca09c44417db523ca09f56ecf69191d4286
-          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = c486082cb90af418dd7774d6ba4e1b9353fec0b9
-          test "$(git hash-object tools/production_qa/q10_worker.py)" = 83f84912ac0dbff50ac030df8259f6174b52a456
+          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = 79149eb9cc449ed09a8fa1abe9860db24ce8cb7c
+          test "$(git hash-object tools/production_qa/q10_worker.py)" = 88a03217d819653d190fd10419115b2fd42091e7
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
-          test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = ee54d0c83097fbef8fd6f4f99fe92a22656751bf
+          test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 8207bbffc919e686f08f7a264fd22237aab4a1a7
           test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 58def5e2cd45182eb9d7fedaa881ed4eea3fae4e
           test "$(git hash-object tools/private-preservation/release_transport.py)" = a9c2d1a28e649b76608129636b294f6e2b45c97a
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -427,10 +429,10 @@ jobs:
           set -euo pipefail
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
           test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = e8f09ca09c44417db523ca09f56ecf69191d4286
-          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = c486082cb90af418dd7774d6ba4e1b9353fec0b9
-          test "$(git hash-object tools/production_qa/q10_worker.py)" = 83f84912ac0dbff50ac030df8259f6174b52a456
+          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = 79149eb9cc449ed09a8fa1abe9860db24ce8cb7c
+          test "$(git hash-object tools/production_qa/q10_worker.py)" = 88a03217d819653d190fd10419115b2fd42091e7
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
-          test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = ee54d0c83097fbef8fd6f4f99fe92a22656751bf
+          test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 8207bbffc919e686f08f7a264fd22237aab4a1a7
           test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 58def5e2cd45182eb9d7fedaa881ed4eea3fae4e
           test "$(git hash-object tools/private-preservation/release_transport.py)" = a9c2d1a28e649b76608129636b294f6e2b45c97a
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -520,6 +522,8 @@ jobs:
           Q10_ARCHIVE_SHA: ${{ needs.producer.outputs.archive_sha }}
           Q10_NATIVE_SHA: ${{ needs.producer.outputs.native_sha }}
           Q10_SIZE: ${{ needs.producer.outputs.size }}
+          Q10_RELEASE_ID: ${{ needs.producer.outputs.release_id }}
+          Q10_ASSET_ID: ${{ needs.producer.outputs.asset_id }}
         run: python3 tools/production_qa/q10_worker.py consume
       - name: Q10 actual restored native open and read-only edit value verification
         shell: bash

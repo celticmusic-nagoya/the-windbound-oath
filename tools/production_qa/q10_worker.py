@@ -2,7 +2,7 @@
 import json, os, sys
 from pathlib import Path
 from checkpoint_contract import need, sha, unique_json, restore, LIMIT
-from private_checkpoint_transport import admit, private, publish, receive
+from private_checkpoint_transport import admit, private, publish, receive, checkpoint_pins
 
 def read(p, cap):
     need(p.is_file() and not p.is_symlink() and 0<p.stat().st_size<=cap,'regular input')
@@ -35,11 +35,12 @@ def worker(mode,root,home,env,event,api,error):
             for k,v in pins.items():f.write(f'{k}={v}\n')
         print('Q10_PRODUCER_READBACK_PASS',flush=True);return
     need(mode=='consume','mode')
-    pins=dict(run=env['Q10_RUN'],revision=env['Q10_REVISION'],archive_sha=env['Q10_ARCHIVE_SHA'],native_sha=env['Q10_NATIVE_SHA'],size=int(env['Q10_SIZE']))
+    pins=dict(run=env['Q10_RUN'],revision=env['Q10_REVISION'],archive_sha=env['Q10_ARCHIVE_SHA'],native_sha=env['Q10_NATIVE_SHA'],size=int(env['Q10_SIZE']),release_id=int(env['Q10_RELEASE_ID']),asset_id=int(env['Q10_ASSET_ID']))
     target=home/'Documents/model.vroid';need(not os.path.lexists(target),'existing target')
     receipt=root/'q10-receipt.json';need(not os.path.lexists(receipt),'existing receipt')
     blob=receive(api,token,env,event,pins)
-    r=restore(blob,target,**pins)
+    r=restore(blob,target,**checkpoint_pins(pins))
+    r.update(release_id=pins['release_id'],asset_id=pins['asset_id'],archive_sha256=pins['archive_sha'])
     with receipt.open('x') as f:json.dump(r,f,sort_keys=True)
     need(sha(read(target,LIMIT))==pins['native_sha'],'restore SHA')
     print('Q10_CONSUMER_RESTORE_PASS',flush=True)
