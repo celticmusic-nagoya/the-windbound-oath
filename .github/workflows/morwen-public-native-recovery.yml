@@ -141,7 +141,9 @@ jobs:
   chatgpt-runtime-qualification:
     # Disposable standard-document operation qualification only.
     # No protected source, checkpoint, lease, secrets or artifact upload.
+    # Q11a executes the independent Blender consumer; retain the Q9 job for later use.
     if: >-
+      false &&
       github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
       github.event.repository.private == false &&
       github.event_name == 'pull_request' &&
@@ -625,6 +627,129 @@ jobs:
           print('CHATGPT_RUNTIME_RESTART_RECEIPT '+json.dumps(dict(revision=os.environ['QUALIFICATION_REVISION'],run=os.environ['GITHUB_RUN_ID'],scope='same-runner-interrupted-disposable-restore',controlled_interrupt_resume='PASS',idempotent_resume='PASS',fault_detection='PASS',fault_quarantine='PASS',installer_calls=0,process_restart='PASS',exact_checkpoint_restore='PASS',native_reopen='PASS',reopened=v,sha256=hashlib.sha256(doc.read_bytes()).hexdigest(),crc='PASS',cross_runner_restore='NOT_RUN',crash_recovery='NOT_RUN'),sort_keys=True))
           PY
           stage RESTART_RECOVERY_PASS
+  chatgpt-blender-consumer-qualification:
+    # Q11a: generated diagnostic VRM only, no originals, credentials, uploads or protected environment.
+    if: >-
+      github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
+      github.event.repository.private == false &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.number == 748 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'infra/chatgpt-vroid-runtime-qualification-20261204' &&
+      github.actor_id == '315379131' &&
+      github.run_attempt == 1
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Actual synthetic VRM import and editable Blender reopen
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
+          scripts="$GITHUB_WORKSPACE/tools/production_qa"
+          test "$(git hash-object "$scripts/install_blender_530.sh")" = 2c29cda71eae9d971a36a503149f302527fbb763
+          test "$(git hash-object "$scripts/import_vrm_transfer.py")" = aea7f6b8daa68bc75221ad1cff303dae39d387cb
+          work=$(mktemp -d)
+          cat > "$work/fixture.py" <<'PY'
+          import json,struct,sys,zlib,binascii
+          from pathlib import Path
+          from hashlib import sha256
+          bones=[
+           ('hips',None,(0,1,0)),('spine','hips',(0,.2,0)),('chest','spine',(0,.2,0)),
+           ('neck','chest',(0,.2,0)),('head','neck',(0,.15,0)),
+           ('leftUpperLeg','hips',(.12,-.08,0)),('leftLowerLeg','leftUpperLeg',(0,-.42,0)),('leftFoot','leftLowerLeg',(0,-.42,0)),
+           ('rightUpperLeg','hips',(-.12,-.08,0)),('rightLowerLeg','rightUpperLeg',(0,-.42,0)),('rightFoot','rightLowerLeg',(0,-.42,0)),
+           ('leftUpperArm','chest',(.2,.08,0)),('leftLowerArm','leftUpperArm',(.3,0,0)),('leftHand','leftLowerArm',(.25,0,0)),
+           ('rightUpperArm','chest',(-.2,.08,0)),('rightLowerArm','rightUpperArm',(-.3,0,0)),('rightHand','rightLowerArm',(-.25,0,0))]
+          idx={n:i for i,(n,_,_) in enumerate(bones)}
+          nodes=[];world=[]
+          for n,parent,t in bones:
+              nodes.append(dict(name=n,translation=t))
+              p=world[idx[parent]] if parent else (0,0,0)
+              world.append(tuple(a+b for a,b in zip(p,t)))
+              if parent:nodes[idx[parent]].setdefault('children',[]).append(idx[n])
+          buf=bytearray();views=[];acc=[]
+          def view(data,target=None):
+              while len(buf)%4:buf.append(0)
+              v=dict(buffer=0,byteOffset=len(buf),byteLength=len(data))
+              if target:v['target']=target
+              views.append(v);buf.extend(data);return len(views)-1
+          def accessor(rows,fmt,typ,component,target=None,limits=False):
+              v=view(b''.join(struct.pack('<'+fmt,*row) for row in rows),target)
+              a=dict(bufferView=v,componentType=component,count=len(rows),type=typ)
+              if limits:a.update(min=[min(c) for c in zip(*rows)],max=[max(c) for c in zip(*rows)])
+              acc.append(a);return len(acc)-1
+          pos=[];uv=[];joints=[];weights=[];tri=[];morph=[]
+          for i,(x,y,z) in enumerate(world):
+              k=len(pos)
+              pos.extend([(x+.03,y+.03,z+.02),(x+.09,y+.03,z+.02),(x+.03,y+.10,z+.05)])
+              uv.extend([(0,0),(1,0),(0,1)])
+              joints.extend([(i,0,0,0)]*3);weights.extend([(1.,0.,0.,0.)]*3)
+              tri.extend([(k,),(k+1,),(k+2,)])
+              morph.extend([(.005,0,0)]*3)
+          attrs=dict(POSITION=accessor(pos,'3f','VEC3',5126,34962,True),
+                     TEXCOORD_0=accessor(uv,'2f','VEC2',5126,34962),
+                     JOINTS_0=accessor(joints,'4H','VEC4',5123,34962),
+                     WEIGHTS_0=accessor(weights,'4f','VEC4',5126,34962))
+          indices=accessor(tri,'H','SCALAR',5123,34963)
+          mt=accessor(morph,'3f','VEC3',5126,34962,True)
+          ibm=accessor([(1,0,0,0,0,1,0,0,0,0,1,0,-x,-y,-z,1) for x,y,z in world],'16f','MAT4',5126)
+          def pngchunk(k,b):return struct.pack('>I',len(b))+k+b+struct.pack('>I',binascii.crc32(k+b)&0xffffffff)
+          png=b'\x89PNG\r\n\x1a\n'+pngchunk(b'IHDR',struct.pack('>IIBBBBB',2,2,8,2,0,0,0))+pngchunk(b'IDAT',zlib.compress(b'\0'+b'\x70\x90\xb0'*2+b'\0'+b'\x80\xa0\xc0'*2))+pngchunk(b'IEND',b'')
+          imageview=view(png)
+          nodes.append(dict(name='SyntheticProbeMesh',mesh=0,skin=0))
+          meta=dict(name='TWO synthetic runtime probe',version='1.0',authors=['TWO'],licenseUrl='https://vrm.dev/licenses/1.0/',avatarPermission='onlyAuthor',commercialUsage='personalNonProfit',creditNotation='required',allowRedistribution=False,modification='allowModification',allowExcessivelyViolentUsage=False,allowExcessivelySexualUsage=False,allowPoliticalOrReligiousUsage=False,allowAntisocialOrHateUsage=False)
+          model=dict(asset=dict(version='2.0',generator='TWO synthetic diagnostic'),scene=0,scenes=[dict(nodes=[0,len(bones)])],nodes=nodes,
+              skins=[dict(joints=list(range(len(bones))),skeleton=0,inverseBindMatrices=ibm)],
+              meshes=[dict(name='SyntheticProbe',primitives=[dict(attributes=attrs,indices=indices,material=0,targets=[dict(POSITION=mt)])],weights=[0],extras=dict(targetNames=['ProbeMorph']))],
+              materials=[dict(name='SyntheticTexture',pbrMetallicRoughness=dict(baseColorTexture=dict(index=0),metallicFactor=0,roughnessFactor=1))],
+              textures=[dict(source=0)],images=[dict(name='SyntheticPixel',bufferView=imageview,mimeType='image/png')],
+              buffers=[dict(byteLength=len(buf))],bufferViews=views,accessors=acc,
+              extensionsUsed=['VRMC_vrm'],extensions=dict(VRMC_vrm=dict(specVersion='1.0',meta=meta,humanoid=dict(humanBones={n:dict(node=i) for n,i in idx.items()}),
+              expressions=dict(preset=dict(happy=dict(morphTargetBinds=[dict(node=len(bones),index=0,weight=1)]))))))
+          j=json.dumps(model,separators=(',',':')).encode();j+=b' '*(-len(j)%4)
+          b=bytes(buf)+b'\0'*(-len(buf)%4)
+          raw=struct.pack('<4sII',b'glTF',2,28+len(j)+len(b))+struct.pack('<I4s',len(j),b'JSON')+j+struct.pack('<I4s',len(b),b'BIN\0')+b
+          out=Path(sys.argv[1])
+          with out.open('xb') as f:f.write(raw)
+          sys.path.insert(0,sys.argv[2])
+          from import_vrm_transfer import inspect_vrm
+          a=inspect_vrm(raw)
+          assert len(a['humanoid_bones'])==17 and a['morph_targets']==1 and a['images']==1
+          print('SYNTHETIC_VRM_PREFLIGHT_PASS sha256='+sha256(raw).hexdigest(),flush=True)
+          PY
+          python3 "$work/fixture.py" "$work/probe.vrm" "$scripts"
+          expected=$(sha256sum "$work/probe.vrm" | cut -d' ' -f1)
+          export BLENDER_USER_CONFIG="$work/config" BLENDER_USER_SCRIPTS="$work/scripts"
+          bash "$scripts/install_blender_530.sh" "$work/blender"
+          addon="$work/vrm-extension.zip"
+          curl -fsSL --retry 1 --max-time 120 https://github.com/saturday06/VRM-Addon-for-Blender/releases/download/v4.10.5/VRM_Addon_for_Blender-Extension-4_10_5.zip -o "$addon"
+          printf '%s  %s\n' 5f0dd6a277f33961cc453ca401d36ae99272f6bcd06994e8c375d2b922b44bf1 "$addon" | sha256sum -c
+          "$work/blender/blender" --command extension install-file -r user_default -e "$addon"
+          "$work/blender/blender" -b --python-exit-code 1 --python "$scripts/import_vrm_transfer.py" -- "$work/probe.vrm" "$expected" "$work/probe.blend" "$work/receipt.json"
+          python3 - "$work" "$expected" <<'PY'
+          import json,sys,hashlib
+          from pathlib import Path
+          w=Path(sys.argv[1])
+          r=json.loads((w/'receipt.json').read_text())
+          assert r['vrm_sha256']==sys.argv[2]
+          assert hashlib.sha256((w/'probe.vrm').read_bytes()).hexdigest()==sys.argv[2]
+          assert hashlib.sha256((w/'probe.blend').read_bytes()).hexdigest()==r['blend_sha256']
+          q=r['rig_probe']
+          assert len(q['humanoid_mapping'])==17 and len(q['weighted_pose_probe'])==5
+          assert all(v['max_displacement_local_units']>1e-5 for v in q['weighted_pose_probe'].values())
+          assert len(q['embedded_images'])==1 and all(v['exact_packed_match'] for v in q['embedded_images'])
+          print('Q11A_SYNTHETIC_BLENDER_RECEIPT '+json.dumps(dict(scope='synthetic-vrm-only',blender=r['blender'],addon=r['addon'],humanoid=len(q['humanoid_mapping']),weighted_pose_probes=len(q['weighted_pose_probe']),embedded_image_matches=1,vrm_sha256=r['vrm_sha256'],blend_sha256=r['blend_sha256'],vroid_export='NOT_RUN',cross_runner_restore='NOT_RUN'),sort_keys=True))
+          PY
   clean-body-authoring:
     # Existing protected main-push route. Never expose environment secrets to PR code.
     # The reviewed merge message deliberately selects this one detached production batch.
