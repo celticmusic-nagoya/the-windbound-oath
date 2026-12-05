@@ -1,18 +1,30 @@
 name: Shared native session qualification
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/two-shared-native-session-qa.yml'
+      - 'tools/production_qa/session_plan.py'
+      - 'tools/production_qa/shared_*.py'
+      - 'tools/production_qa/test_shared_*.py'
+      - 'tools/production_qa/test_checkpoint_resume.py'
+      - 'tools/production_qa/test_real_git_resume.py'
   push:
     branches: [infra/shared-native-session-20261122]
     paths: ['.github/workflows/two-shared-native-session-qa.yml', 'tools/production_qa/shared_*.py', 'tools/production_qa/bounded*.py', 'tools/production_qa/session_plan.py']
   workflow_dispatch:
 permissions:
-  contents: write
-  actions: read
-  statuses: write
+  contents: read
 concurrency:
-  group: two-shared-native-session-qualification
+  group: ${{ github.event_name == 'pull_request' && format('two-shared-session-pr-{0}', github.event.pull_request.number) || 'two-shared-native-session-qualification' }}
   cancel-in-progress: false
 jobs:
   qualify:
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: write
+      actions: read
+      statuses: write
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -81,6 +93,7 @@ jobs:
           print("RECOVERY_PREFLIGHT_PASS")
           PY
   windows-deadline:
+    if: github.event_name != 'pull_request'
     runs-on: windows-2025
     timeout-minutes: 10
     permissions:
@@ -120,7 +133,7 @@ jobs:
           '@ | python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   aggregate:
-    if: always()
+    if: always() && github.event_name != 'pull_request'
     needs: [qualify, windows-deadline]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -138,3 +151,46 @@ jobs:
           if [[ "$LINUX" == success && "$WINDOWS" == success ]]; then state=success; fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=two/shared-session-qa -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           [[ "$state" == success ]]
+
+  pr-checkpoint-regression:
+    if: github.event_name == 'pull_request' && github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/production_qa
+      - name: Verify exact candidate revision
+        shell: bash
+        env:
+          CANDIDATE_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          [[ "$CANDIDATE_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          parents=$(git cat-file -p HEAD | awk 'BEGIN { header=1 } header && /^parent / { print $2 } /^$/ { header=0 }')
+          mapfile -t parent_list <<< "$parents"
+          test "${#parent_list[@]}" = 2
+          test "${parent_list[1]}" = "$CANDIDATE_HEAD"
+          printf 'tested_merge=%s candidate=%s\n' "$GITHUB_SHA" "$CANDIDATE_HEAD"
+      - name: Run checkpoint regressions with disposable local Git only
+        shell: bash
+        env:
+          GIT_ALLOW_PROTOCOL: file
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python3 --version
+          git --version
+          cd tools/production_qa
+          python3 -B test_checkpoint_resume.py
+          python3 -B test_real_git_resume.py
+          python3 -B shared_controller_regression.py
+          python3 -B shared_lease_integration_test.py
+          python3 -B test_shared_fenced_checkpoint.py
+          python3 -B test_shared_fenced_session.py
+          python3 -B test_shared_blueprint_contract.py
+          python3 -B -m unittest discover -s . -p test_shared_item_correction.py -v
+          python3 -B -m unittest discover -s . -p test_shared_git_checkpoint_store.py -v
