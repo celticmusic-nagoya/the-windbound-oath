@@ -119,13 +119,15 @@
       "required_story_order": [
         "lind_village",
         "river_escape",
-        "cliff_collapse",
         "moss_forest_A1",
         "moss_forest_A2",
         "moss_forest_A3",
         "dunvar_fortress"
       ],
-      "geometry": "UNRESOLVED"
+      "geometry": "UNRESOLVED",
+      "event_mechanism": "REFER_TO_CURRENT_PRIVATE_CANON",
+      "physical_connection": "UNRESOLVED",
+      "scenic_cliff_and_riverbank_distinct": true
     },
     "private_canon_consistency": "REQUIRES_OWNER_VERIFICATION"
   },
