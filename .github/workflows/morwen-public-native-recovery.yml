@@ -400,7 +400,7 @@ jobs:
                          edited_sha256=digest(after), native_crc='PASS', preservation='NOT_PERFORMED')
           print('CHATGPT_RUNTIME_EDIT_RECEIPT ' + json.dumps(receipt, sort_keys=True))
           PY
-      - name: Qualify corrupt disposable work-copy detection and exact recovery without reinstall
+      - name: Qualify interrupted disposable restore and exact recovery without reinstall
         shell: bash
         env:
           QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
@@ -467,59 +467,89 @@ jobs:
           cmp "$doc" "$checkpoint"
           echo RUNTIME_NORMAL_PROCESS_EXIT_PASS method=cmd-q
           stage RECOVER_CORRUPT_DISPOSABLE_COPY
-          python3 - <<'PY'
-          import hashlib, os, pathlib, shutil, zipfile
+          cat > "$RUNNER_TEMP/runtime-q9.py" <<'PY'
+          import hashlib, os, pathlib, shutil, sys, tempfile, zipfile
+          
+          FAULT=b'TWO-Q8 deliberately invalid disposable work file\n'
           doc=pathlib.Path.home()/'Documents/model.vroid'
           source=pathlib.Path('evidence/body-candidate.vroid')
           saved=pathlib.Path('evidence/body-restart-preexisting.vroid')
           rejected=pathlib.Path('evidence/body-restart-rejected.bin')
-          staged=doc.with_name('.runtime-verified-restore.tmp')
+          def absent(p):
+              return not os.path.lexists(p)
+          def regular(p):
+              return not p.is_symlink() and p.is_file() and 0<p.stat().st_size<=32*1024*1024
           def digest(p):
               return hashlib.sha256(p.read_bytes()).hexdigest()
-          def valid_native(p,expected):
-              if not p.is_file() or p.is_symlink() or not 0<p.stat().st_size<=32*1024*1024:
-                  return False
-              if digest(p)!=expected:
-                  return False
+          def valid(p,expected):
+              if not regular(p) or digest(p)!=expected: return False
               try:
                   with zipfile.ZipFile(p) as z:
                       names=z.namelist()
                       return len(names)==len(set(names)) and 'v1model/data.bin' in names and z.testzip() is None
-              except (OSError,ValueError,zipfile.BadZipFile):
-                  return False
-          for p in (doc,source):
-              assert p.is_file() and not p.is_symlink() and 0<p.stat().st_size<=32*1024*1024
-          for p in (saved,rejected,staged):
-              assert not p.exists() and not p.is_symlink()
+              except (OSError,ValueError,zipfile.BadZipFile): return False
+          def fault(p):
+              return regular(p) and p.stat().st_size==len(FAULT) and p.read_bytes()==FAULT
+          def require(ok):
+              if not ok: raise RuntimeError('Q9_STATE_BLOCKED')
+          def stage_copy(expected):
+              fd,name=tempfile.mkstemp(prefix='.runtime-q9-',dir=doc.parent)
+              staged=pathlib.Path(name)
+              with os.fdopen(fd,'wb') as out,source.open('rb') as inp:
+                  shutil.copyfileobj(inp,out)
+                  out.flush()
+                  os.fsync(out.fileno())
+              require(valid(staged,expected))
+              return staged
+          require(len(sys.argv)==2 and sys.argv[1] in ('inject','resume'))
+          mode=sys.argv[1]
+          require(regular(source))
           expected=digest(source)
-          assert valid_native(source,expected) and valid_native(doc,expected)
-          assert doc.read_bytes()==source.read_bytes()
-          # Preserve the verified working copy before introducing a disposable fault.
-          doc.rename(saved)
-          with doc.open('xb') as out:
-              out.write(b'TWO-Q8 deliberately invalid disposable work file\n')
-              out.flush()
-              os.fsync(out.fileno())
-          assert not valid_native(doc,expected)
-          assert valid_native(source,expected) and valid_native(saved,expected)
-          print('RUNTIME_FAULT_DETECTED working_copy_sha_mismatch')
-          # Verify the staged restore before altering the invalid working path.
-          with source.open('rb') as inp,staged.open('xb') as out:
-              shutil.copyfileobj(inp,out)
-              out.flush()
-              os.fsync(out.fileno())
-          assert valid_native(staged,expected)
-          bad_digest=digest(doc)
-          doc.rename(rejected)
-          assert not doc.exists() and not doc.is_symlink()
-          # Exclusive hard-link publication: no silent overwrite if a file appears.
-          os.link(staged,doc)
-          assert valid_native(doc,expected)
-          assert doc.read_bytes()==source.read_bytes()==saved.read_bytes()==staged.read_bytes()
-          assert digest(rejected)==bad_digest and not valid_native(rejected,expected)
-          print('RUNTIME_FAULT_QUARANTINE_PASS')
+          require(valid(source,expected))
+          if mode=='inject':
+              require(valid(doc,expected) and absent(saved) and absent(rejected))
+              doc.rename(saved) # isolated disposable runner; no competing writer
+              with doc.open('xb') as out:
+                  out.write(FAULT)
+                  out.flush()
+                  os.fsync(out.fileno())
+              require(fault(doc) and not valid(doc,expected))
+              print('RUNTIME_FAULT_DETECTED working_copy_sha_mismatch')
+          require(valid(saved,expected) and not os.path.samefile(source,saved))
+          require(absent(rejected) or fault(rejected))
+          if valid(doc,expected):
+              require(mode=='resume')
+          else:
+              require(absent(doc) or fault(doc)) # unknown path is never replaced
+              staged=stage_copy(expected)
+              if not absent(doc):
+                  require(fault(doc))
+                  if absent(rejected): os.link(doc,rejected,follow_symlinks=False)
+                  require(fault(rejected) and fault(doc))
+                  doc.unlink() # only the injected sentinel; preserved in rejected
+              if mode=='inject':
+                  require(absent(doc) and fault(rejected))
+                  print('Q9_CONTROLLED_INTERRUPT before_exclusive_link',flush=True)
+                  sys.exit(75)
+              os.link(staged,doc,follow_symlinks=False) # fails on competing path
+          require(valid(doc,expected) and valid(saved,expected) and valid(source,expected))
+          require(doc.read_bytes()==source.read_bytes()==saved.read_bytes())
           print('RUNTIME_LOCAL_RESTORE_PASS sha256='+expected)
+          print('Q9_RESUME_PASS exact_checkpoint')
           PY
+          if python3 "$RUNNER_TEMP/runtime-q9.py" inject; then
+            echo Q9_EXPECTED_INTERRUPT_MISSING
+            exit 1
+          else
+            rc=$?
+            test "$rc" = 75
+          fi
+          test ! -e "$doc" && test ! -L "$doc"
+          test -f evidence/body-restart-rejected.bin
+          stage RESUME_INTERRUPTED_RESTORE
+          python3 "$RUNNER_TEMP/runtime-q9.py" resume
+          python3 "$RUNNER_TEMP/runtime-q9.py" resume
+          echo Q9_IDEMPOTENT_RESUME_PASS
           stage RELAUNCH
           open -a "$app" --args -logFile "$RUNNER_TEMP/vroid-restart-player.log"
           sleep 45
@@ -592,7 +622,7 @@ jobs:
           assert rejected.read_bytes()==b'TWO-Q8 deliberately invalid disposable work file\n'
           assert not zipfile.is_zipfile(rejected)
           with zipfile.ZipFile(doc) as z: assert z.testzip() is None
-          print('CHATGPT_RUNTIME_RESTART_RECEIPT '+json.dumps(dict(revision=os.environ['QUALIFICATION_REVISION'],run=os.environ['GITHUB_RUN_ID'],scope='same-runner-corrupt-disposable-copy',fault_detection='PASS',fault_quarantine='PASS',installer_calls=0,process_restart='PASS',exact_checkpoint_restore='PASS',native_reopen='PASS',reopened=v,sha256=hashlib.sha256(doc.read_bytes()).hexdigest(),crc='PASS',cross_runner_restore='NOT_RUN',crash_recovery='NOT_RUN'),sort_keys=True))
+          print('CHATGPT_RUNTIME_RESTART_RECEIPT '+json.dumps(dict(revision=os.environ['QUALIFICATION_REVISION'],run=os.environ['GITHUB_RUN_ID'],scope='same-runner-interrupted-disposable-restore',controlled_interrupt_resume='PASS',idempotent_resume='PASS',fault_detection='PASS',fault_quarantine='PASS',installer_calls=0,process_restart='PASS',exact_checkpoint_restore='PASS',native_reopen='PASS',reopened=v,sha256=hashlib.sha256(doc.read_bytes()).hexdigest(),crc='PASS',cross_runner_restore='NOT_RUN',crash_recovery='NOT_RUN'),sort_keys=True))
           PY
           stage RESTART_RECOVERY_PASS
   clean-body-authoring:
