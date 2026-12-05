@@ -1,0 +1,33 @@
+name: TWO protected environment adapter qualification
+on:
+  pull_request:
+    paths:
+      - 'tools/env_actions/protected_env*.py'
+      - '.github/workflows/two-env-protected-transport.yml'
+      - 'docs/policy/ENV_PROTECTED_TRANSFER_APPROVALS.json'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate scoped contract with no secrets
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          python3 -I tools/env_actions/protected_env.py --selftest
+          python3 -c 'import json; x=json.load(open("docs/policy/ENV_PROTECTED_TRANSFER_APPROVALS.json")); assert x["live_enabled"] is False and x["approvals"] == []'
+      - name: Install exact qualified Blender
+        run: |
+          set -euo pipefail
+          test "$(git hash-object tools/production_qa/install_blender_530.sh)" = 2c29cda71eae9d971a36a503149f302527fbb763
+          bash tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender"
+      - name: Actual native edit and reopen (public synthetic fixture only)
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/env_actions/protected_env_fixture.py -- "$RUNNER_TEMP/env-fixture"
+          cat "$RUNNER_TEMP/env-fixture/receipt.json"
