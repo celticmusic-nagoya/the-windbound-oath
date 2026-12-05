@@ -6,7 +6,7 @@ Owner PRs: #421 cliff, #364 village, #482 forest. Writer: Claude. Status: CANDID
 
 | Existing piece | What it proves | Reused for |
 |---|---|---|
-| `tools/production_qa/install_blender_530.sh` (blob `ba533685…`) | official-SHA Blender 5.3.0 on ubuntu-24.04 | runtime install, unchanged |
+| `tools/production_qa/install_blender_530.sh` (blob `2c29cda7…` at main 131672cb; branch copies may be stale) | official-SHA Blender 5.3.0 on ubuntu-24.04 | runtime install, unchanged |
 | `two-native-edit-cross-run.yml` | private Git transport from a public runner: `TWO_CHECKPOINT_WRITE_TOKEN`, per-repo credential helper, bytes only in `RUNNER_TEMP`, no public artifact | the pattern the protected mode would reuse (not wired) |
 | `morwen-public-native-recovery.yml` / `morwen-request-launch.yml` | Morwen-only reviewed profile (asset ID, source SHA, private destination, release readback) | per-request control fields; not used as a bypass |
 | `binreg-reusable.yml` + `.binreg/receipts` | SHA before/after, approval_ref, rights, work-branch-only | receipt fields; outputs registered through binreg when published |

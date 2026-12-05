@@ -86,7 +86,7 @@ jobs:
           # owner branches can carry an older installer: always use the exact qualified bytes from main
           git fetch -q --depth=1 origin main
           git show FETCH_HEAD:tools/production_qa/install_blender_530.sh > "$RUNNER_TEMP/install_blender_530.sh"
-          test "$(git hash-object "$RUNNER_TEMP/install_blender_530.sh")" = ba5336850900f90faaa2d33fd846aec9b57b4663
+          test "$(git hash-object "$RUNNER_TEMP/install_blender_530.sh")" = 2c29cda71eae9d971a36a503149f302527fbb763
           bash "$RUNNER_TEMP/install_blender_530.sh" "$RUNNER_TEMP/blender"
       - name: Execute pinned script
         env:
