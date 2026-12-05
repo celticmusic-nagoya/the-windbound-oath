@@ -8,6 +8,12 @@ if mode=="seed":
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.mesh.primitive_cube_add()
     bpy.context.object.name=name
+    image = bpy.data.images.new("synthetic external image", width=1, height=1)
+    image.source = "FILE"
+    image.filepath = "//synthetic-missing-texture.png"
+    image.use_fake_user = True
+    sound = bpy.data.sounds.load("//synthetic-missing-audio.wav", check_existing=False)
+    sound.use_fake_user = True
     bpy.ops.wm.save_as_mainfile(filepath=src,compress=False)
 elif mode=="edit":
     bpy.ops.wm.open_mainfile(filepath=src,load_ui=False)

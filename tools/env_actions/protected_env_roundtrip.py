@@ -45,8 +45,29 @@ def run(blender, work):
     p.need(commit,"FIXTURE_SOURCE_COMMIT")
     reader=work/"reader";command("git","init","-q",reader)
     p.git(reader,"fetch","-q",remote_url,commit)
-    restored=native/"restored.blend"
+    restore_dir = native / "restored"
+    restore_dir.mkdir()
+    restored = restore_dir / "source.blend"
     p.restore(reader,commit,"production/fixture/source.blend",blob,sha,restored)
+    checker = Path(__file__).with_name("protected_env_native.py")
+    inventory_path = native / "inventory.json"
+    invocation = [str(blender), "-b", str(restored), "--factory-startup", "--disable-autoexec",
+                  "--python-exit-code", "1", "--python", str(checker), "--", "inventory", str(inventory_path)]
+    rejected = subprocess.run([*invocation, "0" * 64], capture_output=True, text=True, timeout=120)
+    p.need(rejected.returncode != 0 and "SOURCE_SHA" in rejected.stderr
+           and not inventory_path.exists(), "INVENTORY_WRONG_SHA_ACCEPTED")
+    command(*invocation, sha)
+    inventory = json.loads(inventory_path.read_text())
+    p.need(inventory["status"] == "INVENTORY_ONLY_NOT_PREFLIGHT" and inventory["source_sha256"] == sha
+           and inventory["external_image_paths"] == ["//synthetic-missing-texture.png"]
+           and inventory["unclassified_paths"] == ["//synthetic-missing-audio.wav"]
+           and inventory["holds"] == ["UNCLASSIFIED_BLEND_PATHS"]
+           and p.digest(restored) == (n, sha, blob), "INVENTORY_FIXTURE_RESULT")
+    original_inventory = inventory_path.read_bytes()
+    overwrite = subprocess.run([*invocation, sha], capture_output=True, text=True, timeout=120)
+    p.need(overwrite.returncode != 0 and "FileExistsError" in overwrite.stderr
+           and inventory_path.read_bytes() == original_inventory, "INVENTORY_OVERWRITE")
+    print("NATIVE_DEPENDENCY_INVENTORY_PASS restored SHA, image/audio classification, wrong SHA and overwrite rejected")
     out=work/"out";out.mkdir()
     candidate=out/"candidate.blend"
     b("edit",restored,candidate)
@@ -54,7 +75,7 @@ def run(blender, work):
     p.need(p.digest(candidate)[1]!=sha,"NO_NATIVE_DELTA")
     b("verify",candidate,candidate)
     (out/"qa.json").write_text(json.dumps({"source_sha256":sha,
-        "candidate_sha256":p.digest(candidate)[1],"native_edit_reopen":"PASS","scope":"SYNTHETIC_ONLY"}))
+        "candidate_sha256":p.digest(candidate)[1],"native_edit_reopen":"PASS","scope":"SYNTHETIC_ONLY","dependency_inventory":inventory}))
     profile={"approval_ref":"https://github.com/example/synthetic-fixture",
         "outputs":{"branch":"fixture/results","prefix":"production/fixture/results"}}
     req=p.private_request(profile,out,"1")
