@@ -33,6 +33,9 @@ EXTRA=r'''
                 if o.animation_data:o.animation_data.action=None
     clear_actions();scene.frame_set(1)
     rest,_=apply_packet(encode(neutral()))
+    # Establish actual object parenting, not a manual world-space surrogate.
+    obj.parent=rig;obj.matrix_parent_inverse=rig.matrix_world.inverted();bpy.context.view_layer.update()
+    rest,_=evaluated()[1],None
     sole_ids={};rest_z={}
     for side,sign in [('L',1),('R',-1)]:
         indices=[i for i,v in enumerate(rest) if sign*v.x>.035 and v.z<.075]
@@ -41,7 +44,10 @@ EXTRA=r'''
         sole_ids[side]=[i for i in indices if rest[i].z<=rest_z[side]+.004]
         assert len(sole_ids[side])>=5
     ground=min(rest_z.values());assert max(rest_z.values())-ground<.005,rest_z
-    def world_points(vs,rr):return [rr.matrix_world@v for v in vs]
+    def world_points(vs,rr):
+        oo=obj.evaluated_get(bpy.context.evaluated_depsgraph_get());mw=oo.matrix_world
+        assert max(abs(mw[i][j]-rr.matrix_world[i][j]) for i in range(4) for j in range(4))<1e-6
+        return [mw@v for v in vs]
     def level_feet():
         # Preserve the evaluated ankle position, replace foot orientation by its rest orientation.
         # Toe FK remains neutral. Existing native rotation constraints stay active.
@@ -52,7 +58,7 @@ EXTRA=r'''
             basis=base.inverted()@desired
             rig.pose.bones['foot.'+side].rotation_euler=basis.to_euler('XYZ')
             bpy.context.view_layer.update()
-    rows=[];states=[];expected=[];meshes=[]
+    rows=[];states=[];expected=[];meshes=[];fixed_poles={};pose_mats=[]
     for i in range(STEPS+1):
         t=i/STEPS;a=math.tau*t;root=Vector((.012*math.sin(a),-STRIDE*t,-.065+.006*math.cos(2*a)))
         d=neutral();d['root_translation_m']=list(root);d['fk_deg']['spine']=[3*math.sin(a),0,0]
@@ -61,8 +67,22 @@ EXTRA=r'''
             d['fk_deg']['forearm.'+side]=[10+5*sign*math.sin(a),0,0]
             world,stance,lift=foot_track(t,side);key='leg.'+side
             d['chains'][key]['mode']='IK';d['chains'][key]['target_m']=list(Vector(world)-root)
-        apply_packet(encode(d));level_feet();rr,vs=evaluated();states.append(read_controls());meshes.append(vs)
+        apply_packet(encode(d))
+        # Lock each chain's calibration to its first frame, rather than selecting a
+        # new angle from near-equal optimization scores on every sample.
+        for key,(u,l,t0,p) in CHAINS.items():
+            if not key.startswith('leg'):continue
+            constraint=rig.pose.bones[l].constraints[0]
+            if i==0:fixed_poles[key]=constraint.pole_angle
+            else:constraint.pole_angle=fixed_poles[key]
+        bpy.context.view_layer.update();level_feet();rr,vs=evaluated()
+        states.append(read_controls());meshes.append(vs)
+        pose_mats.append({n:rr.pose.bones[n].matrix.to_quaternion().copy() for n in packetns['BONES']})
         expected.append({side:foot_track(t,side) for side in ('L','R')})
+    independent_loop=max((a-b).length for a,b in zip(meshes[0],meshes[-1]))
+    quat_loop={n:min(q.rotation_difference(pose_mats[-1][n]).angle,abs(math.tau-q.rotation_difference(pose_mats[-1][n]).angle)) for n,q in pose_mats[0].items()}
+    print('P04A_LOOP_DIAGNOSTIC '+json.dumps(dict(independent_loop_m=independent_loop,rotation_error_rad=quat_loop,fixed_poles=fixed_poles)),flush=True)
+    assert independent_loop<.0001,independent_loop
     # Actual 25-key native clip: no interpolation claim for subframes.
     for frame,state in enumerate(states,1):
         restore_controls(state);rig.keyframe_insert(data_path='location',frame=frame)
@@ -82,7 +102,7 @@ EXTRA=r'''
         for prefix in ('Target.','Pole.'):linear(bpy.data.objects[prefix+key].animation_data.action)
     scene.frame_start=1;scene.frame_end=STEPS+1;scene.render.fps=FPS
     def capture_walk():
-        local=[];metrics=[];prev={};slips=[];support_pairs=0
+        local=[];metrics=[];prev={};slips=[];support_pairs=0;pole_dots=[]
         for i,ex in enumerate(expected):
             scene.frame_set(i+1);rr,vs=evaluated();local.append(vs);world=world_points(vs,rr)
             assert any(x[1] for x in ex.values()),i
@@ -92,6 +112,11 @@ EXTRA=r'''
                 angle=min(angle,abs(math.tau-angle))
                 band=[world[j] for j in sole_ids[side]];low=min(p.z for p in band)
                 error=(ankle-Vector(target)).length
+                u,l,t0,p=CHAINS['leg.'+side];bu=rr.pose.bones[u];bl=rr.pose.bones[l]
+                a=bu.head;axis=(bl.tail-a).normalized();bend=bl.head-a;direction=rr.matrix_world.inverted()@bpy.data.objects['Pole.leg.'+side].matrix_world.translation-a
+                bend-=axis*bend.dot(axis);direction-=axis*direction.dot(axis)
+                dot=bend.normalized().dot(direction.normalized());pole_dots.append(dot)
+                assert dot>.995,(i,side,'pole',dot)
                 assert error<.001,(i,side,'ankle',error)
                 assert angle<.01,(i,side,'orientation',angle)
                 if stance and side in prev and prev[side][0]:
@@ -100,8 +125,8 @@ EXTRA=r'''
                         slip=max((a-b).length for a,b in zip(band,prev[side][1]));slips.append(slip);support_pairs+=1
                 prev[side]=(stance,band,target)
                 metrics.append(dict(frame=i+1,side=side,stance=stance,lift_m=lift,ankle_error_m=error,orientation_rad=angle,sole_min_m=low,sole_delta_m=low-rest_z[side]))
-        return local,metrics,slips,support_pairs
-    first,metrics,slips,pairs=capture_walk()
+        return local,metrics,slips,support_pairs,pole_dots
+    first,metrics,slips,pairs,pole_dots=capture_walk()
     stance=[r for r in metrics if r['stance']];swing=[r for r in metrics if not r['stance']]
     max_ground=max(abs(r['sole_delta_m']) for r in stance)
     max_pen=max(0.,ground-min(r['sole_min_m'] for r in metrics))
@@ -114,12 +139,13 @@ EXTRA=r'''
     assert min(peak.values())>.035,peak
     bake=max((a-b).length for aa,bb in zip(meshes,first) for a,b in zip(aa,bb));assert bake<.0001,bake
     loop=max((a-b).length for a,b in zip(first[0],first[-1]));assert loop<.0001,loop
+    adjacent=max((a-b).length for aa,bb in zip(first,first[1:]) for a,b in zip(aa,bb));assert adjacent<.10,adjacent
     scene.frame_set(1);a=rig.location.copy();scene.frame_set(STEPS+1);root_error=(rig.location-a-Vector((0,-STRIDE,0))).length;assert root_error<1e-6
     native=out/'plain_walk_P04A.blend';bpy.ops.wm.save_as_mainfile(filepath=str(native),compress=True)
     digest=hashlib.sha256(native.read_bytes()).hexdigest()
     bpy.ops.wm.open_mainfile(filepath=str(native),load_ui=False)
     scene=bpy.context.scene;rig=bpy.data.objects['PlainRig'];obj=bpy.data.objects['PlainBody']
-    second,metrics2,slips2,pairs2=capture_walk();reopen=max((a-b).length for aa,bb in zip(first,second) for a,b in zip(aa,bb));assert reopen<1e-5
+    second,metrics2,slips2,pairs2,pole_dots2=capture_walk();reopen=max((a-b).length for aa,bb in zip(first,second) for a,b in zip(aa,bb));assert reopen<1e-5
     # Follow root translation with camera for matched native preview poses.
     cam=scene.camera;cam0=cam.location.copy();renders=[]
     for frame in (1,7,13,19):
@@ -127,7 +153,7 @@ EXTRA=r'''
         bpy.ops.render.render(write_still=True);im=Image.open(path).convert('RGBA');assert im.size==(192,192)
         alpha=im.getchannel('A');assert alpha.getbbox() and alpha.getextrema()==(0,255);renders.append(hashlib.sha256(path.read_bytes()).hexdigest())
     assert len(set(renders))==4
-    report=dict(status='PASS',scope='synthetic flat-foot walking fixture; sampled sole band, no heel toe roll, anatomical collision or art qualification',frames=STEPS+1,fps=FPS,stride_m=STRIDE,duty=DUTY,vertex_samples=(STEPS+1)*len(first[0]),ankle_checks=len(metrics),stance_checks=len(stance),support_pairs=pairs,sole_band_vertices={s:len(v) for s,v in sole_ids.items()},ground_m=ground,max_ankle_error_m=max(r['ankle_error_m'] for r in metrics),max_foot_orientation_rad=max(r['orientation_rad'] for r in metrics),max_stance_height_m=max_ground,max_floor_penetration_m=max_pen,max_sole_slip_m=max(slips),peak_swing_height_m=peak,bake_m=bake,loop_local_mesh_m=loop,root_error_m=root_error,reopen_m=reopen,native_bytes=native.stat().st_size,native_sha256=digest,renders=renders)
+    report=dict(status='PASS',scope='synthetic flat-foot walking fixture; sampled sole band, no heel toe roll, anatomical collision or art qualification',frames=STEPS+1,fps=FPS,stride_m=STRIDE,duty=DUTY,vertex_samples=(STEPS+1)*len(first[0]),ankle_checks=len(metrics),stance_checks=len(stance),support_pairs=pairs,sole_band_vertices={s:len(v) for s,v in sole_ids.items()},ground_m=ground,max_ankle_error_m=max(r['ankle_error_m'] for r in metrics),max_foot_orientation_rad=max(r['orientation_rad'] for r in metrics),max_stance_height_m=max_ground,max_floor_penetration_m=max_pen,max_sole_slip_m=max(slips),peak_swing_height_m=peak,bake_m=bake,loop_local_mesh_m=loop,independent_loop_m=independent_loop,max_adjacent_local_mesh_m=adjacent,min_pole_dot=min(pole_dots+pole_dots2),root_error_m=root_error,reopen_m=reopen,native_bytes=native.stat().st_size,native_sha256=digest,renders=renders)
     (out/'p04a.json').write_text(json.dumps(report,sort_keys=True));(out/'contact_samples.json').write_text(json.dumps(metrics,sort_keys=True))
     print('TWO_PLAIN_RIG_P04A '+json.dumps(report,separators=(',',':')),flush=True)
 '''
