@@ -23,7 +23,10 @@ def run(blender, work):
     os.environ["GIT_ALLOW_PROTOCOL"]="file"
     remote=work/"fixture-vault.git"
     command("git","init","--bare","-q",remote)
-    command("git","--git-dir",remote,"config","uploadpack.allowFilter","true")
+    # The local bare fixture deliberately uses a full fetch: newer Git rejects
+    # absolute paths as promisor remote names during filtered one-shot fetches.
+    command("git","--git-dir",remote,"config","uploadpack.allowFilter","false")
+    remote_url=remote.as_uri()
     seed=work/"seed"; command("git","init","-q","-b","main",seed)
     (seed/"README").write_text("synthetic fixture only\n")
     p.git(seed,"add","README");p.git(seed,"commit","-qm","fixture base")
@@ -38,10 +41,10 @@ def run(blender, work):
     n,sha,blob=p.digest(src)
     gh=SimpleNamespace(repo=p.VAULT)
     commit,_=br.commit_items(gh,"git","main","fixture/source",
-                             [("production/fixture/source.blend",str(src))],"synthetic source",remote=str(remote))
+                             [("production/fixture/source.blend",str(src))],"synthetic source",remote=remote_url)
     p.need(commit,"FIXTURE_SOURCE_COMMIT")
     reader=work/"reader";command("git","init","-q",reader)
-    p.git(reader,"fetch","-q",str(remote),commit)
+    p.git(reader,"fetch","-q",remote_url,commit)
     restored=native/"restored.blend"
     p.restore(reader,commit,"production/fixture/source.blend",blob,sha,restored)
     out=work/"out";out.mkdir()
@@ -59,11 +62,11 @@ def run(blender, work):
     receipt=br.make_receipt(req,rid,"git",p.VAULT,"private")
     items=[(x["dest"],x["src"]) for x in req["files"]]
     items.append((rpath,(json.dumps(receipt,indent=1)+"\n").encode()))
-    result,_=br.commit_items(gh,"git","main","fixture/results",items,"synthetic candidate and receipt",remote=str(remote))
+    result,_=br.commit_items(gh,"git","main","fixture/results",items,"synthetic candidate and receipt",remote=remote_url)
     p.need(result,"MISSING_RESULT_COMMIT")
-    checked=br.verify_git(p.VAULT,"fixture/results",req["files"],remote=str(remote))
+    checked=br.verify_git(p.VAULT,"fixture/results",req["files"],remote=remote_url)
     p.need(len(checked)==len(req["files"]) and all(x["ok"] for x in checked),"BINREG_READBACK")
-    p.git(reader,"fetch","-q",str(remote),result)
+    p.git(reader,"fetch","-q",remote_url,result)
     final=native/"readback.blend"
     native_entry=next(x for x in req["files"] if x["dest"].endswith(".blend"))
     p.restore(reader,result,native_entry["dest"],native_entry["git_blob"],native_entry["sha256"],final)
