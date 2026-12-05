@@ -68,6 +68,31 @@ class GitCheckpointStore:
         self.root = Path(root).resolve()
         self.previous = previous
 
+    def validate_resume(self, records, deadline):
+        """Read-only preflight before acquiring a writer or authoring any stage.
+
+        An invalid local ledger is not authority to discard durable records.
+        The caller must restore the exact pinned checkpoint into a fresh root,
+        or reconcile an invalid ledger with its owner before retrying.
+        Publication still performs its original independent byte checks.
+        """
+        try:
+            files = files_for(records)
+            for name, expected in files.items():
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("resume validation deadline exhausted")
+                path = (self.root / name).resolve()
+                if not path.is_relative_to(self.root) or not path.is_file():
+                    raise ValueError(f"checkpoint file is missing or escapes root: {name}")
+                with path.open("rb") as stream:
+                    if sha_stream(stream, deadline) != expected:
+                        raise ValueError(f"checkpoint file SHA mismatch: {name}")
+        except TimeoutError:
+            raise
+        except (OSError, ValueError, RuntimeError) as error:
+            raise ValueError("resume preflight failed; restore pinned checkpoint or reconcile ledger: "
+                             + str(error)) from error
+
     def __call__(self, records, token, deadline):
         files = files_for(records)
         assert_owned(self.remote, self.asset, token, deadline=deadline)
