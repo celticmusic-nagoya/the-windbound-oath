@@ -2,6 +2,8 @@
 Synthetic selftest on hosted Blender; real source/candidate usage requires reviewed
 private profile and owner scope. No mesh edit, save, network or publication.
 """
+from array import array
+from contextlib import contextmanager
 import hashlib
 import json
 import math
@@ -121,6 +123,68 @@ def hash_mesh(obj,dg):
     return h.hexdigest()
 
 
+LAYER_FLAGS = ("exclude", "hide_viewport", "holdout", "indirect_only")
+
+
+def layer_paths(node, parents=()):
+    path = (*parents, node)
+    yield path
+    for child in node.children:
+        yield from layer_paths(child, path)
+
+
+def effective_path(path):
+    excluded = any(node.exclude for node in path)
+    return {
+        "render": not excluded and not any(node.collection.hide_render for node in path),
+        "viewport": not excluded and not any(
+            node.hide_viewport or node.collection.hide_viewport for node in path
+        ),
+        "holdout": any(node.holdout for node in path),
+        "indirect_only": any(node.indirect_only for node in path),
+    }
+
+
+def layer_snapshot(scene, peaceful):
+    result = {}
+    for layer in scene.view_layers:
+        paths = list(layer_paths(layer.layer_collection))
+        result[layer.name] = {
+            "use": layer.use,
+            "paths": [
+                {
+                    "collections": [node.collection.name for node in path],
+                    "flags": {flag: getattr(path[-1], flag) for flag in LAYER_FLAGS},
+                    "effective": effective_path(path),
+                }
+                for path in sorted(paths, key=lambda path: tuple(node.collection.name for node in path))
+            ],
+            "peaceful": {
+                "in_layer": peaceful.name in layer.objects,
+                "hidden": peaceful.hide_get(view_layer=layer) if peaceful.name in layer.objects else None,
+            },
+        }
+    return result
+
+
+def collection_snapshot():
+    """Record collection flags and hierarchy, including scene root links."""
+    return {
+        "collections": {
+            c.name: {
+                "hide_render": c.hide_render,
+                "hide_viewport": c.hide_viewport,
+                "children": sorted(child.name for child in c.children),
+            }
+            for c in bpy.data.collections
+        },
+        "scene_roots": {
+            scene.name: sorted(child.name for child in scene.collection.children)
+            for scene in bpy.data.scenes
+        },
+    }
+
+
 def village_snapshot(contract):
     dg=bpy.context.evaluated_depsgraph_get()
     target=bpy.data.objects.get(contract["aftermath_object"])
@@ -134,7 +198,10 @@ def village_snapshot(contract):
         loc,_,_,_=tree.ray_cast(origin,Vector((0,0,-1)),contract["ray_length"])
         probes.append(None if loc is None else float(loc.z))
     return {"objects":{o.name:hash_mesh(o,dg) for o in bpy.data.objects},
-            "target":target.name,"peaceful":peaceful.name,"interior_ray_hit_z":probes}
+            "target":target.name,"peaceful":peaceful.name,"interior_ray_hit_z":probes,
+            "collection_state":collection_snapshot(),
+            "scene":bpy.context.scene.name, "active_view_layer":bpy.context.view_layer.name,
+            "view_layers":layer_snapshot(bpy.context.scene, peaceful)}
 
 
 def compare_village(before,after,contract):
@@ -154,42 +221,84 @@ def compare_village(before,after,contract):
     b=sum(floor(z) for z in before_hits); a=sum(floor(z) for z in after_hits)
     minimum=contract["minimum_floor_hits"]
     require(type(minimum) is int and 1<=minimum<=len(after_hits),"invalid probe minimum")
-    ok=not missing and not changed and not bad_added and a>=minimum and a>b
+    collections_changed=before["collection_state"]!=after["collection_state"]
+    layers_changed = any(before[key] != after[key] for key in ("scene", "active_view_layer", "view_layers"))
+    ok = (not missing and not changed and not bad_added and not collections_changed
+          and not layers_changed and a >= minimum and a > b)
     return {"state":"LOCAL_HOLLOW_QA_PASS" if ok else "HOLD","missing_objects":sorted(missing),
             "changed_protected_objects":changed,"unexpected_new_objects":bad_added,
-            "added_objects":added,"floor_hits_before":b,"floor_hits_after":a,
+            "added_objects":added,"collection_state_changed":collections_changed,"view_layer_state_changed":layers_changed,
+            "floor_hits_before":b,"floor_hits_after":a,
             "total_probes":len(after_hits),"collision":"NOT_RUN","scene_32_views":"NOT_RUN","G2":"NOT_RUN"}
 
 
-def render_village(contract,out,label):
+@contextmanager
+def phase_visibility(scene, phase, peaceful, aftermath, parts, hidden):
+    phase_objects = [peaceful, aftermath, *parts, *hidden]
+    approved = set(phase_objects)
+    collections = list(aftermath.users_collection)
+    initial_objects = {obj: obj.hide_render for obj in phase_objects}
+    initial_collections = {col: col.hide_render for col in collections}
+    layers = [layer for layer in scene.view_layers if layer.use]
+    require(bool(layers), "no enabled render view layer")
+    is_aftermath = phase == "aftermath"
+    shown = [aftermath, *parts] if is_aftermath else [peaceful]
+    try:
+        for col in collections:
+            require(all(obj in approved for obj in col.objects), "unreviewed phase collection member")
+            if col.hide_render and is_aftermath:
+                require(all(obj in approved for obj in col.all_objects), "unreviewed phase collection descendant")
+                col.hide_render = False
+        for obj in phase_objects:
+            obj.hide_render = obj not in shown
+        for layer in layers:
+            paths = [(path[-1].collection, effective_path(path)) for path in layer_paths(layer.layer_collection)]
+            for obj in shown:
+                require(any(obj.name in col.objects and state["render"]
+                            and not state["holdout"] and not state["indirect_only"]
+                            for col, state in paths), "phase target has no direct render path")
+        yield
+    finally:
+        for obj, value in initial_objects.items():
+            obj.hide_render = value
+        for col, value in initial_collections.items():
+            col.hide_render = value
+
+
+def render_village(contract,out,label, *, denoise=True):
     """Registered cameras supplied by reviewed private profile. No scene save."""
     scene=bpy.context.scene
     require(label in ("before","after") and len(contract["views"])==2,"camera registry")
-    scene.render.engine="CYCLES";scene.cycles.samples=8;scene.cycles.use_denoising=True
+    scene.render.engine="CYCLES";scene.cycles.samples=8;scene.cycles.use_denoising=denoise
     scene.render.resolution_x=640;scene.render.resolution_y=360;scene.render.resolution_percentage=100
     scene.render.image_settings.file_format="PNG"
     p=bpy.data.objects[contract["peaceful_object"]]; a=bpy.data.objects[contract["aftermath_object"]]
     parts=[o for o in bpy.data.objects if o.name.startswith(contract["new_object_prefix"])]
     hidden=[bpy.data.objects.get(n) for n in contract["phase_hidden_objects"]]
     require(all(o and o not in (a,p) and o not in parts for o in hidden),"phase visibility inventory")
-    for phase in ("peaceful","aftermath"):
-        af=phase=="aftermath";p.hide_render=af;a.hide_render=not af
-        for c in a.users_collection:
-            c.hide_render=False
-            require(all(o in (a,p) or o in parts or o in hidden for o in c.objects),"unreviewed phase collection member")
-        for o in hidden:o.hide_render=True
-        for o in parts:o.hide_render=not af
-        for i,v in enumerate(contract["views"]):
-            camera=bpy.data.cameras.new("registered_QA");camera.lens=float(v["lens_mm"])
-            obj=bpy.data.objects.new("registered_QA",camera);scene.collection.objects.link(obj)
-            obj.location=Vector(v["location"]);obj.rotation_euler=(Vector(v["target"])-obj.location).to_track_quat("-Z","Y").to_euler()
-            scene.camera=obj
-            dest=out/(f"{label}_{phase}_{i}.png")
-            require(not dest.exists(),"render already exists")
-            scene.render.filepath=str(dest)
-            bpy.ops.render.render(write_still=True)
-            require(dest.is_file() and dest.stat().st_size>0,"render missing")
-            bpy.data.objects.remove(obj,do_unlink=True);bpy.data.cameras.remove(camera)
+    previous_camera = scene.camera
+    previous_filepath = scene.render.filepath
+    try:
+        for phase in ("peaceful","aftermath"):
+            with phase_visibility(scene, phase, p, a, parts, hidden):
+                for i,v in enumerate(contract["views"]):
+                    camera=bpy.data.cameras.new("registered_QA");camera.lens=float(v["lens_mm"])
+                    obj=bpy.data.objects.new("registered_QA",camera);scene.collection.objects.link(obj)
+                    try:
+                        obj.location=Vector(v["location"]);obj.rotation_euler=(Vector(v["target"])-obj.location).to_track_quat("-Z","Y").to_euler()
+                        scene.camera=obj
+                        dest=out/(f"{label}_{phase}_{i}.png")
+                        require(not dest.exists(),"render already exists")
+                        scene.render.filepath=str(dest)
+                        bpy.ops.render.render(write_still=True)
+                        require(dest.is_file() and dest.stat().st_size>0,"render missing")
+                    finally:
+                        bpy.data.objects.remove(obj, do_unlink=True)
+                        bpy.data.cameras.remove(camera)
+
+    finally:
+        scene.camera = previous_camera
+        scene.render.filepath = previous_filepath
 
 
 def selftest():
@@ -224,16 +333,54 @@ def selftest():
     c={"aftermath_object":"burnt","peaceful_object":"peaceful","new_object_prefix":"aftermath-",
        "interior_probes":[[-0.5,-0.5],[-0.5,0.5],[0,0],[0.5,-0.5],[0.5,0.5]],
        "ray_start_z":4,"ray_length":8,"floor_hit_range":[-0.01,0.05],"minimum_floor_hits":5}
+    parent=bpy.data.collections.new("fixture parent")
+    bpy.context.scene.collection.children.link(parent)
+    child=bpy.data.collections.new("fixture child")
+    parent.children.link(child)
+    for collection in list(peaceful.users_collection):
+        collection.objects.unlink(peaceful)
+    child.objects.link(peaceful)
     bpy.context.view_layer.update();before=village_snapshot(c)
     target.scale.z=0.01;target.location.z=0.01;bpy.context.view_layer.update()
     after=village_snapshot(c)
     assert compare_village(before,after,c)["state"]=="LOCAL_HOLLOW_QA_PASS"
+    for flag in ("hide_render", "hide_viewport"):
+        setattr(parent,flag,True)
+        bpy.context.view_layer.update()
+        report=compare_village(before,village_snapshot(c),c)
+        assert report["state"]=="HOLD" and report["collection_state_changed"]
+        setattr(parent,flag,False)
+    parent.children.unlink(child)
+    bpy.context.scene.collection.children.link(child)
+    bpy.context.view_layer.update()
+    report=compare_village(before,village_snapshot(c),c)
+    assert report["state"]=="HOLD" and report["collection_state_changed"]
+    bpy.context.scene.collection.children.unlink(child)
+    parent.children.link(child)
+    bpy.context.view_layer.update()
+    assert compare_village(before,village_snapshot(c),c)["state"]=="LOCAL_HOLLOW_QA_PASS"
+    other_layer = bpy.context.scene.view_layers.new("Alternate")
+    before["view_layers"] = layer_snapshot(bpy.context.scene, peaceful)
+    for flag in LAYER_FLAGS:
+        layer_parent = other_layer.layer_collection.children[parent.name]
+        setattr(layer_parent, flag, True)
+        report = compare_village(before, village_snapshot(c), c)
+        assert report["state"] == "HOLD" and report["view_layer_state_changed"], flag
+        setattr(layer_parent, flag, False)
+        assert compare_village(before, village_snapshot(c), c)["state"] == "LOCAL_HOLLOW_QA_PASS", flag
+    other_layer.use = False
+    assert compare_village(before, village_snapshot(c), c)["view_layer_state_changed"]
+    other_layer.use = True
+    peaceful.hide_set(True, view_layer=other_layer)
+    assert compare_village(before, village_snapshot(c), c)["state"] == "HOLD"
+    peaceful.hide_set(False, view_layer=other_layer)
+    assert compare_village(before, village_snapshot(c), c)["state"] == "LOCAL_HOLLOW_QA_PASS"
     peaceful.location.x+=0.1;bpy.context.view_layer.update()
     assert compare_village(before,village_snapshot(c),c)["state"]=="HOLD"
     peaceful.location.x-=0.1;bpy.context.view_layer.update()
     cube("unexpected",(9,0,0),(1,1,1));bpy.context.view_layer.update()
     assert compare_village(before,village_snapshot(c),c)["state"]=="HOLD"
-    print("ENV_EVALUATED_GEOMETRY_SELFTEST_PASS 7")
+    print("ENV_EVALUATED_GEOMETRY_SELFTEST_PASS (collection hierarchy, four View Layer flags, use, object visibility, restoration)")
 
 def render_fixture(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -252,10 +399,36 @@ def render_fixture(out):
     c={"aftermath_object":"burnt","peaceful_object":"peaceful","new_object_prefix":"aftermath-",
        "phase_hidden_objects":[],"views":[{"location":[4,-6,4],"target":[0,0,0],"lens_mm":35},
                                          {"location":[-4,-6,3],"target":[0,0,0],"lens_mm":35}]}
+    scene.render.film_transparent = True
+    col.hide_render = True
+    before_flags = (col.hide_render, p.hide_render, a.hide_render)
+    child = bpy.data.collections.new("unreviewed descendant")
+    col.children.link(child)
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    unrelated = bpy.context.object
+    child.objects.link(unrelated)
+    try:
+        with phase_visibility(scene, "aftermath", p, a, [], []):
+            raise AssertionError("unrelated descendant exposed")
+    except ValueError as exc:
+        assert str(exc) == "unreviewed phase collection descendant"
+    assert before_flags == (col.hide_render, p.hide_render, a.hide_render)
+    bpy.data.objects.remove(unrelated, do_unlink=True)
+    bpy.data.collections.remove(child)
+    layer_col = bpy.context.view_layer.layer_collection.children[col.name]
+    layer_col.exclude = True
+    try:
+        with phase_visibility(scene, "aftermath", p, a, [], []):
+            raise AssertionError("excluded target accepted")
+    except ValueError as exc:
+        assert str(exc) == "phase target has no direct render path"
+    assert before_flags == (col.hide_render, p.hide_render, a.hide_render) and layer_col.exclude
+    layer_col.exclude = False
     out.mkdir(parents=True,exist_ok=False)
-    render_village(c,out,"before")
+    render_village(c,out,"before",denoise=False)
     a.scale.z=.15
-    render_village(c,out,"after")
+    render_village(c,out,"after",denoise=False)
+    assert before_flags == (col.hide_render, p.hide_render, a.hide_render)
     names={f.name for f in out.iterdir()}
     assert names=={f"{l}_{p}_{i}.png" for l in ("before","after") for p in ("peaceful","aftermath") for i in range(2)}
     for i in range(2):
@@ -263,7 +436,20 @@ def render_fixture(out):
             data=(out/name).read_bytes();assert data.startswith(b"\x89PNG\r\n\x1a\n")
             return hashlib.sha256(data).hexdigest()
         assert digest(f"before_aftermath_{i}.png")!=digest(f"after_aftermath_{i}.png")
-    print("ENV_REGISTERED_RENDER_FIXTURE_PASS 8")
+        def pixels(label):
+            image = bpy.data.images.load(str(out / f"{label}_peaceful_{i}.png"), check_existing=False)
+            try:
+                values = array("f", [0.0]) * len(image.pixels)
+                image.pixels.foreach_get(values)
+                return values
+            finally:
+                bpy.data.images.remove(image)
+        before, after = pixels("before"), pixels("after")
+        # Transparent background makes loss of the peaceful silhouette observable.
+        assert 0 < sum(a > 0.99 for a in before[3::4]) < len(before) // 4
+        assert before[3::4] == after[3::4], "peaceful silhouette changed"
+        assert max(abs(a - b) for a, b in zip(before, after)) <= 1 / 255, "peaceful pixels changed"
+    print("ENV_REGISTERED_RENDER_FIXTURE_PASS 8 (peaceful alpha exact, pixel tolerance 1/255, phase restored)")
 
 
 def main():
