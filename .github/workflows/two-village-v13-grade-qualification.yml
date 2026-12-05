@@ -4,6 +4,7 @@ on:
     branches: [feature/lind-ecology-01]
     paths:
       - 'tools/map_blender/lind/ecology/verify_v13_grade_native.py'
+      - 'tools/map_blender/lind/ecology/compare_v13_grade_scene.py'
       - '.github/workflows/two-village-v13-grade-qualification.yml'
 permissions:
   contents: read
@@ -21,6 +22,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             tools/map_blender/lind/ecology/verify_v13_grade_native.py
+            tools/map_blender/lind/ecology/compare_v13_grade_scene.py
             docs/production/lind/ecology/V13_GRADE_CANDIDATE_20261205.json
           sparse-checkout-cone-mode: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -46,10 +48,11 @@ jobs:
           set -euo pipefail
           test "$(git hash-object qualified-installer/tools/production_qa/install_blender_530.sh)" = 2c29cda71eae9d971a36a503149f302527fbb763
           bash qualified-installer/tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender530"
-      - name: Verify isolated native grade candidate and reopen
+      - name: Compare isolated native grade scene and approach diagnostics
         run: |
           set -euo pipefail
           echo "V13_GRADE_SOURCE_HEAD=$(git rev-parse HEAD)"
           test "$(git hash-object docs/production/lind/ecology/V13_GRADE_CANDIDATE_20261205.json)" = 1f2e57509ddb86737ef7d4a75668f49815b986ef
-          "$RUNNER_TEMP/blender530/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/ecology/verify_v13_grade_native.py -- "$RUNNER_TEMP/v13.blend" docs/production/lind/ecology/V13_GRADE_CANDIDATE_20261205.json "$RUNNER_TEMP/v13-grade-candidate.blend"
+          test "$(git hash-object tools/map_blender/lind/ecology/verify_v13_grade_native.py)" = 01f2cc410196697b53d2bf0857adb666b3a58262
+          "$RUNNER_TEMP/blender530/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/ecology/compare_v13_grade_scene.py -- "$RUNNER_TEMP/v13.blend" docs/production/lind/ecology/V13_GRADE_CANDIDATE_20261205.json "$RUNNER_TEMP/v13-grade-scene"
       # No uploads, no protected input or native/PNG distribution.
