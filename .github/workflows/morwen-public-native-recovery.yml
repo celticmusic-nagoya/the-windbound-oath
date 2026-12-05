@@ -785,6 +785,126 @@ jobs:
           }
           grep -E '^Q11B_(STAGE [a-z0-9-]+|META_STATE (ready|options|unknown)|FIELD_PASS (name|version|creator))$' q11b.log
           grep '^Q11B_VROID_EXPORT_RECEIPT ' q11b.log
+      - name: Q11c same runner signed Blender import and independent native reopen
+        shell: bash
+        env:
+          QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = macOS
+          test "$(uname -m)" = arm64
+          test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
+          scripts="$GITHUB_WORKSPACE/tools/production_qa"
+          test "$(git hash-object "$scripts/import_vrm_transfer.py")" = aea7f6b8daa68bc75221ad1cff303dae39d387cb
+          cd "$RUNNER_TEMP/morwen-clean-qualification"
+          work=$(mktemp -d)
+          export BLENDER_USER_CONFIG="$work/config" BLENDER_USER_SCRIPTS="$work/scripts"
+          vrm="$HOME/Documents/TWO-Runtime-Probe.vrm"
+          native="$HOME/Documents/model.vroid"
+          test -f "$vrm" && test ! -L "$vrm"
+          test -f "$native" && test ! -L "$native"
+          # Bind the consumer to the actual export receipt from this run and revision.
+          python3 - "$vrm" "$native" <<'PY'
+          import hashlib,json,os,sys
+          from pathlib import Path
+          rows=[s.removeprefix('Q11B_VROID_EXPORT_RECEIPT ') for s in Path('q11b.log').read_text().splitlines() if s.startswith('Q11B_VROID_EXPORT_RECEIPT ')]
+          assert len(rows)==1
+          r=json.loads(rows[0])
+          assert r['run']==os.environ['GITHUB_RUN_ID'] and r['revision']==os.environ['QUALIFICATION_REVISION']
+          assert r['scope']=='fresh-disposable-standard-local-only' and r['metadata']=='PASS' and r['source_unchanged']=='PASS'
+          for path,key in zip(sys.argv[1:],('vrm_sha256','native_sha256')):
+              p=Path(path);assert p.is_file() and not p.is_symlink() and hashlib.sha256(p.read_bytes()).hexdigest()==r[key]
+          assert Path(sys.argv[2]).read_bytes()==Path('evidence/model.vroid').read_bytes()
+          print('Q11C_EXPORT_BINDING_PASS')
+          PY
+          # Official release list + independently corroborated pin; compare live upstream
+          # checksum manifest BEFORE downloading or executing the DMG.
+          base=https://mirror.blender.org/release/Blender5.3
+          pkg=blender-5.3.0-macos-arm64.dmg
+          pin=2d802b54766741e612cead50b03ebbc8eb64dadc71eda932573d256b8a784720
+          echo Q11C_STAGE CHECKSUM_MANIFEST
+          curl --fail --location --proto '=https' --connect-timeout 20 --max-time 120 "$base/blender-5.3.0.sha256" -o "$work/checksums"
+          python3 - "$work/checksums" "$pkg" "$pin" <<'PY'
+          import sys,re
+          from pathlib import Path
+          rows=Path(sys.argv[1]).read_text().splitlines()
+          found=[]
+          for row in rows:
+              m=re.fullmatch(r'\s*([a-fA-F0-9]{64})\s+\*?(\S+)\s*',row)
+              if m and m[2]==sys.argv[2]:found.append(m[1].lower())
+          assert found==[sys.argv[3]], 'OFFICIAL_MACOS_SHA_PIN_MISMATCH'
+          print('Q11C_OFFICIAL_SHA_PIN_PASS')
+          PY
+          echo Q11C_STAGE INSTALL_BLENDER
+          curl --fail --location --proto '=https' --connect-timeout 20 --max-time 420 "$base/$pkg" -o "$work/$pkg"
+          printf '%s  %s\n' "$pin" "$work/$pkg" | shasum -a 256 -c
+          hdiutil verify "$work/$pkg" > "$work/dmg-verify.log" 2>&1
+          mkdir "$work/mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$work/mount" "$work/$pkg" > "$work/mount.log" 2>&1
+          trap 'hdiutil detach "$work/mount" >/dev/null 2>&1 || true' EXIT
+          src="$work/mount/Blender.app"
+          test -d "$src" && test ! -L "$src"
+          codesign --verify --deep --strict "$src"
+          spctl --assess --type execute -vv "$src"
+          ditto "$src" "$work/Blender.app"
+          hdiutil detach "$work/mount"
+          trap - EXIT
+          codesign --verify --deep --strict "$work/Blender.app"
+          spctl --assess --type execute -vv "$work/Blender.app"
+          blender="$work/Blender.app/Contents/MacOS/Blender"
+          test -x "$blender"
+          "$blender" -b --factory-startup --python-exit-code 1 --python-expr 'import bpy,platform;assert tuple(bpy.app.version)==(5,3,0) and platform.machine()=="arm64";print("Q11C_MACOS_BLENDER_RUNTIME_PASS")'
+          echo Q11C_STAGE INSTALL_ADDON
+          addon="$work/vrm-extension.zip"
+          curl --fail --location --proto '=https' --connect-timeout 20 --max-time 120 https://github.com/saturday06/VRM-Addon-for-Blender/releases/download/v4.10.5/VRM_Addon_for_Blender-Extension-4_10_5.zip -o "$addon"
+          printf '%s  %s\n' 5f0dd6a277f33961cc453ca401d36ae99272f6bcd06994e8c375d2b922b44bf1 "$addon" | shasum -a 256 -c
+          "$blender" --command extension install-file -r user_default -e "$addon" > "$work/addon.log" 2>&1 || { echo Q11C_ADDON_INSTALL_BLOCKED; exit 1; }
+          expected=$(shasum -a 256 "$vrm" | cut -d' ' -f1)
+          echo Q11C_STAGE IMPORT_SAVE_REOPEN
+          # Native and raw logs stay inside the disposable runner.
+          "$blender" -b --python-exit-code 1 --python "$scripts/import_vrm_transfer.py" -- "$vrm" "$expected" "$work/probe.blend" "$work/receipt.json" > "$work/import.log" 2>&1 || {
+            python3 - "$work/import.log" <<'PY'
+          from pathlib import Path
+          import sys
+          t=Path(sys.argv[1]).read_text(errors='replace')
+          for v in ('requires Blender 5.3.0','requires qualified VRM add-on','exactly one qualified VRM add-on','VRM import did not finish','inventory or source bytes changed','no weighted deformation response','invalid imported morph binding','import lacks essential editable or packed resources'):
+              if v in t:print('Q11C_IMPORT_DIAGNOSTIC '+v)
+          PY
+            echo Q11C_IMPORT_BLOCKED; exit 1;
+          }
+          echo Q11C_STAGE INDEPENDENT_REOPEN
+          cat > "$work/reopen.py" <<'PY'
+          import bpy,hashlib,json,sys
+          from pathlib import Path
+          w,vrm,native,scripts=map(Path,sys.argv[sys.argv.index('--')+1:])
+          sys.path.insert(0,str(scripts))
+          from import_vrm_transfer import inventory,inspect_vrm,verify_vrm1_rig
+          def sha(p):
+              assert p.is_file() and not p.is_symlink()
+              return hashlib.sha256(p.read_bytes()).hexdigest()
+          assert tuple(bpy.app.version)==(5,3,0)
+          r=json.loads((w/'receipt.json').read_text())
+          raw=vrm.read_bytes()
+          assert sha(vrm)==r['vrm_sha256'] and sha(w/'probe.blend')==r['blend_sha256']
+          assert r['blender']=='5.3.0' and r['addon']=='4.10.5'
+          assert inventory(bpy)==r['saved_and_reopened']
+          source=inspect_vrm(raw)
+          assert source==r['source']
+          q=verify_vrm1_rig(bpy,raw)
+          assert len(q['humanoid_mapping'])==len(source['humanoid_bones'])>0
+          assert len(q['weighted_pose_probe'])==5 and all(v['max_displacement_local_units']>1e-5 for v in q['weighted_pose_probe'].values())
+          assert len(q['embedded_images'])==source['images']>0 and all(v['exact_packed_match'] for v in q['embedded_images'])
+          assert q['humanoid_mapping']==r['rig_probe']['humanoid_mapping']
+          assert q['morph_bindings']==r['rig_probe']['morph_bindings']
+          assert q['spring_counts']==r['rig_probe']['spring_counts']
+          assert sha(w/'probe.blend')==r['blend_sha256']
+          assert native.read_bytes()==Path('evidence/model.vroid').read_bytes()
+          print('Q11C_CHAIN_RECEIPT '+json.dumps(dict(scope='actual-vroid-same-macos-runner',blender=r['blender'],addon=r['addon'],vrm_sha256=sha(vrm),blend_sha256=sha(w/'probe.blend'),native_sha256=sha(native),humanoid=len(q['humanoid_mapping']),expressions=len(source['expressions']),weighted_pose_probes=5,embedded_image_matches=len(q['embedded_images']),independent_process_reopen='PASS',source_unchanged='PASS',cross_runner_restore='NOT_RUN',preservation='NOT_PERFORMED'),sort_keys=True),flush=True)
+          PY
+          "$blender" -b "$work/probe.blend" --python-exit-code 1 --python "$work/reopen.py" -- "$work" "$vrm" "$native" "$scripts" > "$work/reopen.log" 2>&1 || { echo Q11C_INDEPENDENT_REOPEN_BLOCKED; exit 1; }
+          grep '^Q11C_CHAIN_RECEIPT ' "$work/reopen.log"
   chatgpt-blender-consumer-qualification:
     # Q11a: generated diagnostic VRM only, no originals, credentials, uploads or protected environment.
     # Q11a already passed; do not repeat its consumer run.
