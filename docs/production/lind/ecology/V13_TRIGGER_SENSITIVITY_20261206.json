@@ -1,0 +1,169 @@
+{
+  "schema": "two.env.v13.trigger_sensitivity.receipt.v1",
+  "status": "HISTORICAL_BOUNDED_SURFACE_TEST_ONLY",
+  "main": "a2ab41e51f9e37f689102f63842d6c4b2d2cdc73",
+  "source": {
+    "eco_head": "3e40dd405df5c72a93a369dada14fd9dc13ee42c",
+    "hq_head": "9064c3163f2907d63f1e5fde83da9c709348f3b1",
+    "archive_sha256": "f564317fb154c7ef6ed47f55d22b331d73ff9799e859a436ef212f5f77c98a6d",
+    "native_sha256": "c7abc4d59ea235be0aa785239a7b55563ad608afc9428fbd81207d282cd34691",
+    "raw_sha256": "e400cac041f0f0157c6ee9db95e27c47e527ab5e3558f9c88ace3ff8c51fff27",
+    "prior_threshold_zip_sha256": "2d9bbbe10aa9b849db94f749d0bc3c07883997f27f57c26fae217c09fd69f989",
+    "prior_threshold_blob": "a1a7a8c117ee29c5ddcf77fd2fc09bd4260b4dba"
+  },
+  "method": "Exact historical SDNA arrays with previous 11 terrain Z edits and two rigid building transforms. Clip planar convex saved faces to local Z slab .08..1.8, project to XY; conservative full convex hull fallback for unsuitable polygons (0 used in selected inventory). Square swept XY envelope from central road to trigger, Minkowski square for actor+trigger, separate return footprint. Intersect terrain triangles exactly with rectangle and union for coverage, evaluate plane heights on clipped vertices, positive area multiple coverage guard; bound intersecting paving polygons' full vertex max. Includes relevant saved visible meshes and COL_ proxies, no full solid containment or evaluated visibility. Four local fixture assertions pass.",
+  "parameters": {
+    "actor_radius_BU": [
+      0.2,
+      0.3,
+      0.4
+    ],
+    "offset_outward_BU": [
+      0.2,
+      0.4,
+      0.6,
+      0.8,
+      1
+    ],
+    "trigger_halfwidth_BU": 0.15,
+    "return_offset_from_trigger_BU": 0.7,
+    "minimum_return_margin_BU": 0.1,
+    "slab_BU": [
+      0.08,
+      1.8
+    ],
+    "formal": false
+  },
+  "counts": {
+    "tested": 60,
+    "clear_bounded": 44,
+    "hold": 16,
+    "per_building": 15,
+    "per_building_clear": 11,
+    "fixture_assertions": 4
+  },
+  "clear_offsets_by_radius_all_four": {
+    "0.2": [
+      0.4,
+      0.6,
+      0.8,
+      1
+    ],
+    "0.3": [
+      0.4,
+      0.6,
+      0.8,
+      1
+    ],
+    "0.4": [
+      0.6,
+      0.8,
+      1
+    ]
+  },
+  "selected": {
+    "status": "PROPOSAL_NOT_APPROVED",
+    "radius_BU": 0.4,
+    "outward_from_external_anchor_BU": 0.6,
+    "actor_trigger_union_halfwidth_BU": 0.55,
+    "return_to_trigger_margin_BU": 0.15,
+    "rows": [
+      {
+        "building": "house_a",
+        "trigger_center_xy": [
+          -16.399999618530273,
+          3.9999999046325683
+        ],
+        "return_center_xy": [
+          -16.399999618530273,
+          3.2999999046325685
+        ],
+        "swept_paving_upper_BU": 0.031838104128837585,
+        "return_paving_upper_BU": 0,
+        "ground_range_BU": [
+          0,
+          0
+        ],
+        "uncovered_area_BU2_at_numerical_tolerance": 0,
+        "positive_area_ground_overlap": 0,
+        "hit_faces": 0,
+        "conservative_face_fallbacks": 0
+      },
+      {
+        "building": "house_b",
+        "trigger_center_xy": [
+          -23.999998092651367,
+          -4.30000057220459
+        ],
+        "return_center_xy": [
+          -23.999998092651367,
+          -3.60000057220459
+        ],
+        "swept_paving_upper_BU": 0.029966069385409355,
+        "return_paving_upper_BU": 0,
+        "ground_range_BU": [
+          0,
+          0
+        ],
+        "uncovered_area_BU2_at_numerical_tolerance": 0,
+        "positive_area_ground_overlap": 0,
+        "hit_faces": 0,
+        "conservative_face_fallbacks": 0
+      },
+      {
+        "building": "inn",
+        "trigger_center_xy": [
+          18.5,
+          2.100000286102295
+        ],
+        "return_center_xy": [
+          18.5,
+          1.4000002861022949
+        ],
+        "swept_paving_upper_BU": 0.030701162293553352,
+        "return_paving_upper_BU": 0.0304354727268219,
+        "ground_range_BU": [
+          0,
+          0
+        ],
+        "uncovered_area_BU2_at_numerical_tolerance": 0,
+        "positive_area_ground_overlap": 0,
+        "hit_faces": 0,
+        "conservative_face_fallbacks": 0
+      },
+      {
+        "building": "shop",
+        "trigger_center_xy": [
+          24.400001525878906,
+          -4.399999523162842
+        ],
+        "return_center_xy": [
+          24.400001525878906,
+          -3.6999995231628415
+        ],
+        "swept_paving_upper_BU": 0.03196162357926369,
+        "return_paving_upper_BU": 0,
+        "ground_range_BU": [
+          0,
+          0
+        ],
+        "uncovered_area_BU2_at_numerical_tolerance": 0,
+        "positive_area_ground_overlap": 0,
+        "hit_faces": 0,
+        "conservative_face_fallbacks": 0
+      }
+    ]
+  },
+  "evidence": {
+    "bundle_sha256": "df202809cf6908b2b4ce8afc60d9427a048c9daf7454b692cec6d9a4c99d9929",
+    "script_sha256": "c94bd599dae8ed547993c879cff5ac03a8fc7969434d3fc18c61f464e3622626",
+    "report_sha256": "b82e28719f74da7ff6f20c5a6b05add473e7c39d722a373864e9b000194d708d",
+    "log_sha256": "b27a9f64cf62ff242f8199993565bb8235c417a84be2ba8c54dca2eb4b0c1063",
+    "storage": "Conversation attachment, no remote binary preservation"
+  },
+  "limits": [
+    "Not live actor body, not approved units/size/step/trigger geometry. No containment, runtime collider completeness, doors/phase activation, return spawn or save/reentry implementation. Local reference Z0, slab excludes below .08; ground flat and paving upper bound only, does not certify traversal.",
+    "No formal dwelling or runtime IDs mapped. No current protected native, new native change/render, G2/G4, main merge, adoption, publication or cost."
+  ],
+  "next": "HQ/runtime owner review measured external trigger and reciprocal return mapping; pass actual character collision dimensions and exact terrain/scene transform, test state/return reentry lock on assigned runtime. Reuse evidence, do not continue isolated historical measurements without an unresolved integration requirement."
+}
