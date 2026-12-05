@@ -5,10 +5,13 @@ on:
       - 'tools/env_actions/protected_env*.py'
       - '.github/workflows/two-env-protected-transport.yml'
       - 'docs/policy/ENV_PROTECTED_TRANSFER_APPROVALS.json'
+  issue_comment:
+    types: [created]
 permissions:
   contents: read
 jobs:
   contract:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -20,6 +23,7 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           python3 -I tools/env_actions/protected_env.py --selftest
+          python3 -I tools/env_actions/protected_env_worker.py selftest
           python3 -c 'import json; x=json.load(open("docs/policy/ENV_PROTECTED_TRANSFER_APPROVALS.json")); assert x["live_enabled"] is False and x["approvals"] == []'
       - name: Install exact qualified Blender
         run: |
@@ -30,3 +34,64 @@ jobs:
         run: |
           set -euo pipefail
           python3 -I tools/env_actions/protected_env_roundtrip.py "$RUNNER_TEMP/blender/blender" "$RUNNER_TEMP/env-fixture"
+  protected:
+    if: >-
+      github.event_name == 'issue_comment' &&
+      github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.issue.pull_request &&
+      contains(fromJSON('[421,364,482]'), github.event.issue.number) &&
+      github.event.sender.id == 315379131 &&
+      github.event.comment.user.id == 315379131 &&
+      github.event.comment.author_association == 'OWNER' &&
+      startsWith(github.event.comment.body, '/two-env-protected-run ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: read
+      issues: read
+    concurrency:
+      group: two-env-protected-reviewed-main
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Reviewed main gate and consume existing writer reservation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/env_actions/protected_env_worker.py prepare "$RUNNER_TEMP/two-env-private"
+      - name: Install fixed Blender before protected data
+        run: |
+          set -euo pipefail
+          test "$(git hash-object tools/production_qa/install_blender_530.sh)" = 2c29cda71eae9d971a36a503149f302527fbb763
+          bash tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender"
+          sudo unshare --net -- true
+      - name: Restore exact private profile and inputs
+        env:
+          TWO_CHECKPOINT_TOKEN: ${{ secrets.TWO_CHECKPOINT_WRITE_TOKEN }}
+        run: python3 -I tools/env_actions/protected_env_worker.py restore "$RUNNER_TEMP/two-env-private"
+      - name: Native candidate edit offline without credentials
+        run: python3 -I tools/env_actions/protected_env_worker.py native "$RUNNER_TEMP/two-env-private" "$RUNNER_TEMP/blender/blender"
+      - name: Recheck existing writer fence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/env_actions/protected_env_worker.py fence "$RUNNER_TEMP/two-env-private"
+      - name: Preserve candidate and receipt privately
+        env:
+          TWO_CHECKPOINT_TOKEN: ${{ secrets.TWO_CHECKPOINT_WRITE_TOKEN }}
+        run: python3 -I tools/env_actions/protected_env_worker.py preserve "$RUNNER_TEMP/two-env-private"
+      - name: Confirm private receipt and release only owned fence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/env_actions/protected_env_worker.py finish "$RUNNER_TEMP/two-env-private"
+      - name: Remove ephemeral working directory
+        if: always()
+        run: |
+          set -euo pipefail
+          # No private file is uploaded to public artifacts or cache. A failed reservation remains held for reconciliation.
+          rm -rf -- "$RUNNER_TEMP/two-env-private"
