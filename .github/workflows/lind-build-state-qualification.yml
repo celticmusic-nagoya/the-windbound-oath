@@ -6,6 +6,7 @@ on:
       - '.github/workflows/lind-build-state-qualification.yml'
       - 'tools/map_blender/lind/buildings/state_compare.py'
       - 'tools/map_blender/lind/buildings/state_fixed_candidate.py'
+      - 'tools/map_blender/lind/buildings/state_render_candidate.py'
 permissions:
   contents: read
 concurrency:
@@ -35,11 +36,12 @@ jobs:
           set -euo pipefail
           test "$(git hash-object qualified-installer/tools/production_qa/install_blender_530.sh)" = 2c29cda71eae9d971a36a503149f302527fbb763
           bash qualified-installer/tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender"
-      - name: Generate and verify fixed masonry candidate (three states)
+      - name: Reproduce qualified masonry and render matched state triples
         run: |
           set -euo pipefail
           echo "BUILD_SOURCE_HEAD=$(git rev-parse HEAD)"
           test "$(git hash-object tools/map_blender/lind/buildings/build_village_buildings.py)" = fd7044ae623059675dd41a39834f6da377865c88
           test "$(git hash-object tools/map_blender/lind/buildings/state_compare.py)" = 611096b899ae498177f65cbf2b6a79b88e4aa8d1
-          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/buildings/state_fixed_candidate.py -- "$RUNNER_TEMP/build-fixed"
-      # Native outputs are ephemeral. No uploads, private credentials, or asset adoption.
+          test "$(git hash-object tools/map_blender/lind/buildings/state_fixed_candidate.py)" = 6ba276ffb4ff3ddab2dba76b9742de3dffd8cd35
+          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/buildings/state_render_candidate.py -- "$RUNNER_TEMP/build-render"
+      # Temporary models and PNGs are not uploaded; technical measurements only.
