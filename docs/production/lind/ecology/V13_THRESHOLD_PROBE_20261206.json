@@ -1,0 +1,94 @@
+{
+  "schema": "two.env.v13.threshold_probe.receipt.v1",
+  "status": "HISTORICAL_SAVED_MESH_DIAGNOSTIC_NOT_RUNTIME",
+  "main": "a2ab41e51f9e37f689102f63842d6c4b2d2cdc73",
+  "source": {
+    "eco_head": "353a76a32224c392822f7e82cab750b92e5902a8",
+    "hq_head": "9064c3163f2907d63f1e5fde83da9c709348f3b1",
+    "native_sha256": "c7abc4d59ea235be0aa785239a7b55563ad608afc9428fbd81207d282cd34691",
+    "raw_sha256": "e400cac041f0f0157c6ee9db95e27c47e527ab5e3558f9c88ace3ff8c51fff27",
+    "archive_sha256": "f564317fb154c7ef6ed47f55d22b331d73ff9799e859a436ef212f5f77c98a6d",
+    "prior_portal_zip_sha256": "7e49c3be2ad38a7490f386ae69ecc3848e679c25a841bc3e05359889794df600",
+    "generator_blob": "fd7044ae623059675dd41a39834f6da377865c88",
+    "generator_ref": "f54a6856494d2cd5ad5124cf85b02981e05c8b63"
+  },
+  "method": "Exact saved SDNA mesh arrays, prior qualified rigid and 11 Z patch, planar convex face fan tessellation, axis-perpendicular barycentric rays; 5 lanes x36 stations at 0.05 BU over provisional 1.75 BU external/internal segment. Highest upward-facing surface below sill+0.10 BU; not validated usable support. 3 fixed heights per lane above sill against target-building geometry. Zero excluded nonplanar/concave/degenerate faces among bounded inventory.",
+  "rows": [
+    {
+      "building": "house_a",
+      "samples": 180,
+      "tested_horizontal_rays": 15,
+      "blocked_rays": 15,
+      "max_adjacent_top_delta_BU": 0.25,
+      "first_elevated_sample_BU": 0.6,
+      "last_sample_before_BU": 0.55,
+      "first_object": "V8_GEO_DWELL01_WALLS",
+      "centerline_blocked_rays": 3,
+      "all_blocked_object_role": "OPENINGS"
+    },
+    {
+      "building": "house_b",
+      "samples": 180,
+      "tested_horizontal_rays": 15,
+      "blocked_rays": 9,
+      "max_adjacent_top_delta_BU": 0.282289753737065,
+      "first_elevated_sample_BU": 0.15,
+      "last_sample_before_BU": 0.1,
+      "first_object": "V8_GEO_DWELL02_DRESSINGS",
+      "centerline_blocked_rays": 3,
+      "all_blocked_object_role": "OPENINGS"
+    },
+    {
+      "building": "inn",
+      "samples": 180,
+      "tested_horizontal_rays": 15,
+      "blocked_rays": 15,
+      "max_adjacent_top_delta_BU": 0.25,
+      "first_elevated_sample_BU": 0.15,
+      "last_sample_before_BU": 0.1,
+      "first_object": "V9_GEO_INN_DRESSINGS",
+      "centerline_blocked_rays": 3,
+      "all_blocked_object_role": "OPENINGS"
+    },
+    {
+      "building": "shop",
+      "samples": 180,
+      "tested_horizontal_rays": 15,
+      "blocked_rays": 15,
+      "max_adjacent_top_delta_BU": 0.3151622887700797,
+      "first_elevated_sample_BU": 0.65,
+      "last_sample_before_BU": 0.6,
+      "first_object": "V9_GEO_SHOP_WALLS",
+      "centerline_blocked_rays": 3,
+      "all_blocked_object_role": "OPENINGS"
+    }
+  ],
+  "inn_connection": {
+    "main_wall_ray_count": 15,
+    "main_wall_intersections": 15,
+    "wall_surface_y_BU": [
+      4.8,
+      5.35
+    ],
+    "main_floor_min_y_BU": 5.350000381469727,
+    "floor_probe_count": 205,
+    "floor_hits": 55,
+    "floor_first_sample_y_BU": 5.35,
+    "source_cause": "layout inn S has windows only (lines 144–146); cross_gable lines 488–527 adds front and side walls; _interior lines 921–928 only main rectangle. No main-wall through-opening or wing-floor geometry."
+  },
+  "failure": "Python zstandard unavailable; switched to existing zstd CLI, source and decompressed SHA verified. No native editor.",
+  "evidence": {
+    "bundle_sha256": "2d9bbbe10aa9b849db94f749d0bc3c07883997f27f57c26fae217c09fd69f989",
+    "threshold_script_sha256": "b7dd424c3af5cd4a5a1f25d241fa883b2e7e8eabf15f734ec63eda02f240e4e6",
+    "threshold_report_sha256": "854d1d9df79b4fd55f3e4e193af2e310326795e4b1c075fadf95a6ffcd80f9f3",
+    "inn_script_sha256": "464b99b6fbd7f3e087b044904c7ecc1acc23ea9677aaf032050efcd462274826",
+    "inn_report_sha256": "835260aea5f14759a3377d1d29f0b28c6e55cf49fb10b0640be5f0452cfc6841",
+    "storage": "Conversation attachment; no remote binary preservation."
+  },
+  "decision": "Preserve existing separate interior loading semantics. Do not carve inn main wall or add floor/steps until HQ confirms continuous traversal requirement. For portal loading evaluate exterior trigger footprint with finite actor envelope, measured flat support/door activation/return and source/runtime mapping. B and inn first elevated sample at .15 BU, candidate approach trigger needs careful footprint clearance. No official thresholds or approval.",
+  "limits": [
+    "Historical source only, no current protected native or fresh bpy evaluation.",
+    "Closed decorative panels are not evidence of current runtime bug. No swept capsule, actual floor collision, door opening state or traversal test.",
+    "No new rendering, original/scene edit, main merge, formal adoption, publication, cost."
+  ]
+}
