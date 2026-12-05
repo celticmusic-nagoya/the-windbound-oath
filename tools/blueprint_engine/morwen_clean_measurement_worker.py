@@ -1,0 +1,580 @@
+"""Candidate bridge for the existing protected Morwen workflow.
+
+No public native files or secrets, no new controller. Separate authorized input,
+token-free GUI and private registration steps. A reviewed private contract is
+mandatory; its exact SHA256 is bound by the separately approved merge message.
+"""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+import tempfile
+import io
+import zipfile
+
+from binary_registry import twoput as registry
+from blueprint_engine import morwen_body_source_pair as pair
+from blueprint_engine import morwen_clean_measurement_export as export
+from production_qa import morwen_public_recovery_clean_package as native
+# Reuse the pinned transport, not the historical source-specific CLI module.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"private-preservation"))
+from release_transport import request
+
+REPO = "celticmusic-nagoya/the-windbound-oath"
+DEST = REPO + "-handoff"
+BASE = "https://api.github.com/repos/" + DEST
+PREFIX = "[MORWEN-CLEAN-MEASUREMENT]"
+CONTRACT_PATH = "reference/production/morwen-clean-measurement-contract.json"
+CONTRACT_BRANCH = "candidate/morwen-measurement-contract-20261202"
+ROLES = ("standard", "candidate")
+
+def need(ok, why):
+    if not ok:
+        raise ValueError(why)
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+def sha(value, length=64):
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{%d}" % length, value) is not None
+
+def encoded(value):
+    return json.dumps(value, sort_keys=True, indent=2, allow_nan=False).encode()
+
+def write_new(path, raw):
+    with Path(path).open("xb") as f:
+        f.write(raw)
+        f.flush()
+        os.fsync(f.fileno())
+    need(Path(path).read_bytes() == raw, "local readback")
+
+def admission(e, event):
+    need(e.get("GITHUB_REPOSITORY") == REPO and e.get("GITHUB_EVENT_NAME") == "push"
+         and e.get("GITHUB_REF") == "refs/heads/main" and e.get("GITHUB_ACTOR_ID") == "315379131"
+         and e.get("GITHUB_RUN_ATTEMPT") == "1" and e.get("MORWEN_PRIVATE_TRANSFER_APPROVED") == "true"
+         and e.get("RUNNER_ENVIRONMENT") == "github-hosted" and e.get("RUNNER_OS") == "macOS"
+         and re.fullmatch("[1-9][0-9]{0,19}", e.get("GITHUB_RUN_ID","")), "protected admission")
+    rev = e.get("GITHUB_SHA")
+    before = event.get("before")
+    need(event.get("repository",{}).get("private") is False
+         and event["repository"].get("full_name") == REPO and event.get("ref") == "refs/heads/main"
+         and all(event.get(k) is False for k in ("deleted","created","forced"))
+         and sha(rev,40) and sha(before,40) and before != rev and before != "0"*40
+         and event.get("after") == rev == event.get("head_commit",{}).get("id"), "event binding")
+    first = event["head_commit"]["message"].splitlines()[0]
+    m = re.fullmatch(re.escape(PREFIX) + r" ([0-9a-f]{64})", first)
+    need(m is not None, "exact reviewed contract pin required")
+    return m.group(1)
+
+def private_repo(api, token):
+    info = api(token,"GET",BASE)
+    need(info.get("id") == 1420925740 and info.get("private") is True
+         and info.get("full_name") == DEST, "private destination identity")
+
+def contract_schema(c):
+    need(set(c) == {"schema","review_state","archives","pair_receipt_sha256","profiles","profile_sha256"}
+         and c["schema"] == "two.morwen.measurement.contract.v1"
+         and c["review_state"] == "INDEPENDENTLY_REVIEWED_PRIVATE_MEASUREMENT_INPUTS"
+         and sha(c["pair_receipt_sha256"]), "reviewed contract schema")
+    need(set(c["archives"]) == {"standard","morph"} and set(c["profiles"]) == set(c["profile_sha256"]) == set(ROLES),
+         "both archive and profile roles required")
+    for role, a in c["archives"].items():
+        need(set(a) == {"sha256","size","run_id","revision","release_id","asset_id"}
+             and sha(a["sha256"]) and sha(a["revision"],40)
+             and isinstance(a["run_id"],str) and re.fullmatch("[1-9][0-9]{0,19}",a["run_id"])
+             and type(a["size"]) is int and 0 < a["size"] <= native.CAP
+             and all(type(a[k]) is int and a[k]>0 for k in ("release_id","asset_id")), "archive pin")
+    a,b = c["archives"]["standard"],c["archives"]["morph"]
+    need(all(a[k]!=b[k] for k in ("sha256","run_id","release_id","asset_id")), "distinct archives")
+    for role in ROLES:
+        need(sha(c["profile_sha256"][role]) and digest(encoded(c["profiles"][role])) == c["profile_sha256"][role],
+             "reviewed profile pin")
+    return c
+
+def fetch_contract(api, token, pin):
+    private_repo(api,token)
+    ref=api(token,"GET",BASE+"/git/ref/heads/"+CONTRACT_BRANCH)
+    revision=ref.get("object",{}).get("sha")
+    need(ref.get("ref")=="refs/heads/"+CONTRACT_BRANCH and ref.get("object",{}).get("type")=="commit"
+         and sha(revision,40),"private review branch ref")
+    obj=api(token,"GET",BASE+"/contents/"+CONTRACT_PATH+"?ref="+revision)
+    need(obj.get("type")=="file" and obj.get("encoding")=="base64" and obj.get("size",0)<=65536,
+         "private contract file")
+    raw=base64.b64decode(obj["content"])
+    need(0<len(raw)==obj["size"]<=65536 and digest(raw)==pin,"approved contract digest mismatch")
+    private_repo(api,token)
+    c=contract_schema(native.unique_json(raw))
+    need(raw==encoded(c),"contract must use canonical JSON encoding")
+    return c
+
+def download_archive(api,token,role,a):
+    private_repo(api,token)
+    kind,name=("standard","Morwen-clean-standard-native.zip") if role=="standard" else ("body","Morwen-clean-body-native.zip")
+    tag="morwen-clean-"+kind+"-native-run-"+a["run_id"]
+    release=api(token,"GET",BASE+"/releases/tags/"+tag)
+    assets=release.get("assets",[])
+    need(release.get("id")==a["release_id"] and release.get("tag_name")==tag
+         and release.get("draft") is False and release.get("prerelease") is True
+         and len(assets)==1,"archive release identity")
+    x=assets[0]
+    need(x.get("id")==a["asset_id"] and x.get("name")==name and x.get("state")=="uploaded"
+         and x.get("size")==a["size"] and x.get("digest")=="sha256:"+a["sha256"],"archive metadata")
+    raw=api(token,"GET",BASE+"/releases/assets/"+str(a["asset_id"]),binary=True,limit=a["size"])
+    need(len(raw)==a["size"] and digest(raw)==a["sha256"],"archive bytes")
+    return raw
+
+def stage(root,c,api,token):
+    for role in ("standard","morph"):
+        write_new(root/(role+".zip"), download_archive(api,token,role,c["archives"][role]))
+    pins={r:{k:v for k,v in a.items() if k not in ("release_id","asset_id")} for r,a in c["archives"].items()}
+    data=pair.stage_pair(root/"standard.zip",root/"morph.zip",pins,root/"pair")
+    need(digest((root/"pair/pair-receipt.json").read_bytes())==c["pair_receipt_sha256"],"reviewed pair receipt pin")
+    for role in ROLES:
+        export.profile_metadata(c["profiles"][role],data,role,c["pair_receipt_sha256"])
+        write_new(root/(role+"-profile.json"),encoded(c["profiles"][role]))
+    write_new(root/"contract.json",encoded(c))
+
+def binreg(root,token,args,name):
+    tool=Path(__file__).resolve().parents[1]/"binary_registry/twoput.py"
+    # Only this subprocess sees the existing private token; no credentials in GUI.
+    env=dict(os.environ,GITHUB_TOKEN=token)
+    env.pop("DEST_TOKEN",None)
+    env.pop("GH_TOKEN",None)
+    out=root/(name+".json")
+    err=root/(name+".stderr")
+    with out.open("xb") as f,err.open("xb") as g:
+        p=subprocess.run([sys.executable,str(tool),*args],env=env,stdout=f,stderr=g,timeout=600)
+    need(p.returncode==0,"binreg command blocked")
+    return native.unique_json(native.read_regular(out,262144))
+
+def prepare(root,e,event):
+    pin=admission(e,event)
+    token=e.get("DEST_TOKEN")
+    need(bool(token),"existing protected credential required")
+    root.mkdir(mode=0o700,exist_ok=False)
+    c=fetch_contract(request,token,pin)
+    stage(root,c,request,token)
+    probe=binreg(root,token,["probe","--repo",DEST,"--write-test"],"binreg-probe")
+    need(probe.get("checks",{}).get("visibility")=="private"
+         and any(x in probe.get("route_order",[]) for x in ("git","api")), "private binreg route unavailable")
+    print("CLEAN_MEASUREMENT_INPUTS_AND_PRIVATE_ROUTE_VERIFIED")
+
+def process_count():
+    text=subprocess.check_output(["swift","-e",
+        'import AppKit; print(NSRunningApplication.runningApplications(withBundleIdentifier: "net.pixiv.vroid.macosx").count)'],text=True)
+    return int(text.strip())
+
+def gui_roles(root, role):
+    need(role in ROLES,"exact role required")
+    need(sys.platform=="darwin" and os.environ.get("RUNNER_OS")=="macOS"
+         and not any(os.environ.get(k) for k in ("DEST_TOKEN","GH_TOKEN","GITHUB_TOKEN")),"token-free GUI required")
+    raw_contract=native.read_regular(root/"contract.json",65536)
+    event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+    pin=event["head_commit"]["message"].splitlines()[0]
+    need(pin==PREFIX+" "+digest(raw_contract),"GUI contract binding")
+    c=contract_schema(native.unique_json(raw_contract))
+    temp=Path(os.environ["RUNNER_TEMP"])
+    startup=Path(__file__).resolve().parents[1]/"production_qa/morwen_public_recovery_startup.sh"
+    raw=native.read_regular(startup,131072)
+    need(hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()=="abdb65aeebc9ade3bbebaba7dabb5599d7d1d55c","startup pin")
+    marker=b"# Preserve immutable input before attempting any GUI action."
+    need(raw.count(marker)==1,"startup boundary")
+    prefix=root/"startup.sh"
+    if os.path.lexists(prefix):
+        need(native.read_regular(prefix,131072)==raw.split(marker)[0],"startup prefix changed")
+    else:
+        write_new(prefix,raw.split(marker)[0])
+    document=Path.home()/"Documents/model.vroid"
+    gui=temp/"two-gui"
+    if role=="candidate":
+        need(native.read_regular(root/"standard-registered",64)==b"VERIFIED","standard private registration required")
+    for role in (role,):
+        need(process_count()==0 and not os.path.lexists(document),"fresh app session required")
+        session=root/(role+"-session")
+        session.mkdir(mode=0o700)
+        (session/"evidence").mkdir(mode=0o700)
+        write_new(session/"startup-started",b"STARTED")
+        with (session/"startup.log").open("xb") as log:
+            subprocess.run(["bash",str(prefix)],cwd=session,stdout=log,stderr=log,check=True,timeout=360)
+            access=(session/"evidence/input-access.txt").read_text().splitlines()
+            need("true" in access and "1024 768" in access,"qualified display/access")
+            # Previously qualified welcome Skip, only on observed matching screen.
+            shot=session/"welcome.png"
+            subprocess.run([str(gui),"screenshot",str(shot)],stdout=log,stderr=log,check=True)
+            ocr=subprocess.check_output([str(gui),"ocr",str(shot)],text=True)
+            if "Welcome to VRoid Studio" in ocr:
+                subprocess.run(["swift",str(temp/"vroid-click.swift"),str(shot),"Skip","Welcome to VRoid Studio"],
+                               stdout=log,stderr=log,check=True)
+                time.sleep(5)
+            write_new(session/"export-started",b"STARTED")
+            subprocess.run([sys.executable,"-m","blueprint_engine.morwen_clean_measurement_export",
+                            str(gui),str(document),str(root/role),str(root/(role+"-profile.json")),
+                            c["profile_sha256"][role],str(root/"pair"),c["pair_receipt_sha256"],role],
+                           stdout=log,stderr=log,check=True,timeout=600)
+            write_new(session/"export-returned",b"RETURNED")
+        # Normal quit only. Never kill a dirty editor or replace a live model.
+        subprocess.run(["osascript","-e",'tell application id "net.pixiv.vroid.macosx" to quit'],
+                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=30)
+        for _ in range(20):
+            if process_count()==0: break
+            time.sleep(1)
+        need(process_count()==0,"editor did not exit cleanly")
+        data=export.read_pinned_json(root/"pair/pair-receipt.json",c["pair_receipt_sha256"])
+        export.check_source(document,root/"pair"/(role+".vroid"),data["source_sha256"][role],data["native_members"][role])
+        retired=session/"reopened-copy.vroid"
+        need(not os.path.lexists(retired),"retired copy already exists")
+        document.rename(retired)
+        export.check_source(retired,root/"pair"/(role+".vroid"),data["source_sha256"][role],data["native_members"][role])
+        write_new(session/"quit-verified",b"VERIFIED")
+    print("CLEAN_MEASUREMENT_ROLE_EXPORT_REVIEW_REQUIRED",role)
+
+def private_contract(root,e,event):
+    pin=admission(e,event)
+    token=e.get("DEST_TOKEN")
+    need(bool(token),"existing protected credential required")
+    private_repo(request,token)
+    raw=native.read_regular(root/"contract.json",65536)
+    need(digest(raw)==pin,"preservation contract binding")
+    return contract_schema(native.unique_json(raw)),token
+
+def preserve_role(root,e,event,role, recovery=False):
+    need(role in ROLES,"exact role required")
+    c,token=private_contract(root,e,event)
+    need(native.read_regular(root/(role+"-session")/"quit-verified",32)==b"VERIFIED",
+         "completed source-checked session required")
+    output=root/("Morwen-clean-measurement-"+role+".zip")
+    # A recovery revalidates the exact successful local export and compares a
+    # newly built deterministic package before using the original package bytes.
+    if os.path.lexists(output):
+        need(recovery,"existing role package")
+        check=root/("revalidated-"+role+".zip")
+        pin=export.pack_measurement_role(root/"pair",c["pair_receipt_sha256"],role,
+            root/role,(root/(role+"-profile.json"),c["profile_sha256"][role]),check)
+        need(digest(native.read_regular(output,export.ROLE_PACKAGE_CAP))==pin,
+             "role package differs on recovery")
+    else:
+        pin=export.pack_measurement_role(root/"pair",c["pair_receipt_sha256"],role,
+            root/role,(root/(role+"-profile.json"),c["profile_sha256"][role]),output)
+    register_private_package(root,e,token,output,pin,role,recovery=recovery)
+    marker=root/(role+"-registered")
+    if os.path.lexists(marker):
+        need(recovery and native.read_regular(marker,64)==b"VERIFIED","registration marker mismatch")
+    else:
+        write_new(marker,b"VERIFIED")
+    print("CLEAN_MEASUREMENT_ROLE_PRIVATE_READBACK_VERIFIED",role)
+
+def registration_files(root,output,digest_value,route,run,kind):
+    raw=native.read_regular(output,export.ROLE_PACKAGE_CAP)
+    need(digest(raw)==digest_value,"registration source mismatch")
+    dest="assets/candidates/morwen-measurement/"+run+"/"+output.name
+    if route=="git" or len(raw)<=registry.API_MAX:
+        return [(output,dest,digest_value,len(raw))]
+    # Use the existing binreg chunk format. Each part and the manifest are
+    # registered with ordinary private API readback; no new inbox Action needed.
+    chunks=root/("chunks-"+kind)
+    if not os.path.lexists(chunks):
+        chunks.mkdir(mode=0o700)
+        registry.chunk_out(output,chunks,part_size=32*1024*1024,dest=dest)
+    export.private_directory(chunks)
+    manifest=native.unique_json(native.read_regular(chunks/"chunks.json",65536))
+    need(manifest["final"]["sha256"]==digest_value and manifest["final"]["size"]==len(raw)
+         and manifest["final"]["dest"]==dest and manifest["encoding"]=="raw","chunk identity")
+    # Reassemble in an exclusive scratch location; verify final SHA before transfer.
+    with tempfile.TemporaryDirectory(prefix=".assemble-",dir=root) as d:
+        restored=Path(d)/"role.zip"
+        registry.chunk_in(chunks,restored)
+        need(digest(native.read_regular(restored,export.ROLE_PACKAGE_CAP))==digest_value,"chunk reconstruction")
+    files=[]
+    for part in manifest["parts"]:
+        name=part["file"]
+        need(re.fullmatch(r"part-[0-9]{5}\.bin",name) is not None,"chunk filename")
+        payload=native.read_regular(chunks/name,registry.API_MAX)
+        need(digest(payload)==part["sha256"] and len(payload)==part["size"],"chunk pin")
+        files.append((chunks/name,dest+".parts/"+name,part["sha256"],len(payload)))
+    manifest_raw=native.read_regular(chunks/"chunks.json",65536)
+    files.append((chunks/"chunks.json",dest+".parts/chunks.json",digest(manifest_raw),len(manifest_raw)))
+    return files
+
+def verify_registration(result,files,req):
+    expected={d:(h,n) for _,d,h,n in files}
+    rows=result.get("readback",[])
+    need(result.get("visibility")=="private" and result.get("branch")==req["branch"]
+         and result.get("status") in ("REGISTERED","ALREADY_REGISTERED")
+         and len(rows)==len(expected) and {x.get("dest") for x in rows}==set(expected)
+         and all(x.get("ok") is True and (x.get("sha256"),x.get("size"))==expected[x["dest"]] for x in rows),
+         "private registration readback")
+
+def recover_receipt(root,token,req_path,req,route,files):
+    # binreg can commit data before its receipt commit. Resume only when all
+    # exact registered files already read back; use its existing receipt writer.
+    # Keep credentials confined to this process (not the GUI) and use exact branch.
+    old={k:os.environ.get(k) for k in ("GITHUB_TOKEN","GH_TOKEN")}
+    os.environ["GITHUB_TOKEN"]=token
+    os.environ.pop("GH_TOKEN",None)
+    try:
+        full=registry.load_request(req_path)
+        gh=registry.GH(DEST)
+        need(gh.visibility()[0]=="private","private receipt destination")
+        result=dict(visibility="private",branch=req["branch"],status="ALREADY_REGISTERED",
+                    readback=registry.verify_api(gh,req["branch"],full["files"]))
+        verify_registration(result,files,req)
+        rid,path=registry.receipt_path(full)
+        tip=gh.ref_sha(req["branch"])
+        need(sha(tip,40),"receipt branch tip")
+        obj=gh.call("GET","contents/"+path+"?ref="+tip,ok404=True)
+        if obj is None:
+            receipt=registry.make_receipt(full,rid,route,DEST,"private")
+            raw=(json.dumps(receipt,indent=1,ensure_ascii=False)+"\n").encode()
+            registry.commit_items(gh,route,"main",req["branch"],[(path,raw)],"binreg: recover verified role receipt",log=lambda _:None)
+            tip=gh.ref_sha(req["branch"])
+            obj=gh.call("GET","contents/"+path+"?ref="+tip)
+        saved=native.unique_json(base64.b64decode(obj["content"],validate=False))
+        need(saved.get("id")==rid and saved.get("visibility")=="private"
+             and saved.get("repo")==DEST and saved.get("branch")==req["branch"]
+             and saved.get("automerge") is False
+             and {(f["dest"],f["sha256"],f["size"]) for f in saved["files"]}==
+                 {(d,h,n) for _,d,h,n in files},"receipt recovery mismatch")
+        verify_registration(dict(visibility="private",branch=req["branch"],status="ALREADY_REGISTERED",
+            readback=registry.verify_api(gh,req["branch"],full["files"])),files,req)
+    finally:
+        for k,v in old.items():
+            if v is None: os.environ.pop(k,None)
+            else: os.environ[k]=v
+
+def register_private_package(root,e,token,output,digest_value,kind,recovery=False):
+    need(kind in (*ROLES,"failure"),"registration scope")
+    private_repo(request,token)
+    probe=native.unique_json(native.read_regular(root/"binreg-probe.json",262144))
+    need(probe.get("checks",{}).get("visibility")=="private","private probe required")
+    routes=probe.get("route_order",[])
+    route="git" if "git" in routes else "api" if "api" in routes else None
+    # On a git transport failure switch to API only if it was independently
+    # probed and the previous request used a single unsplit API-sized file.
+    if recovery and route=="git" and "api" in routes and output.stat().st_size<=registry.API_MAX:
+        route="api"
+    need(route is not None,"private registration route unavailable")
+    run=e["GITHUB_RUN_ID"]
+    files=registration_files(root,output,digest_value,route,run,kind)
+    req=dict(schema="binreg/1",repo=DEST,base="main",branch="asset/morwen-measurement-"+run+"-"+kind,
+             agent="chatgpt",task="morwen-clean-measurement-"+run+"-"+kind,message="Register private clean VRM measurement "+kind,
+             pr=dict(open=True,automerge=False,title="Private Morwen measurement "+kind),
+             files=[dict(src=str(p.relative_to(root)),dest=d,sha256=h,
+                         approval="candidate-private",approval_ref="Protected reviewed measurement run "+run,
+                         rights="Private measurement only; no public distribution or formal adoption") for p,d,h,n in files])
+    req_path=root/("binreg-"+kind+"-request.json")
+    if os.path.lexists(req_path):
+        need(recovery and native.read_regular(req_path,65536)==encoded(req),"registration request mismatch")
+    else:
+        write_new(req_path,encoded(req))
+    suffix="-recover" if recovery else ""
+    result=binreg(root,token,["push",str(req_path),"--transport",route],"binreg-"+kind+suffix+"-result")
+    verify_registration(result,files,req)
+    # Validate the durable receipt even for a successful fresh registration.
+    recover_receipt(root,token,req_path,req,route,files)
+    need(digest(native.read_regular(output,export.ROLE_PACKAGE_CAP))==digest_value,"local package changed")
+
+# Only bounded fixed-name full-frame evidence. No native/VRM data, raw logs,
+# OCR, profile contents, arbitrary paths or credentials.
+FAILURE_STAGES={"startup-started":b"STARTED","export-started":b"STARTED",
+                "export-returned":b"RETURNED","quit-verified":b"VERIFIED"}
+FAILURE_SHOTS=("measurement-home","measurement-open-dialog","measurement-open-selected",
+               "measurement-reopened-editor","export-editor","export-menu","vrm-options",
+               *tuple(f"vrm-metadata-{p}-{i}" for p in range(2) for i in range(5)),
+               *tuple(f"metadata-{f}-{p}" for f in ("name","version","creator") for p in ("before","after")),
+               "vrm-metadata-bottom","vrm-permissions","vrm-native-save")
+
+def failure_package(root,output,contract_pin,run,revision):
+    root,output=Path(root),Path(output)
+    export.private_directory(root)
+    need(output.parent==root and sha(contract_pin) and sha(revision,40)
+         and re.fullmatch("[1-9][0-9]{0,19}",run),"failure package identity")
+    entries={}
+    roles={}
+    for role in ROLES:
+        session=root/(role+"-session")
+        directory=root/role
+        state={"markers":[],"captures":[],"rejected":[]}
+        roles[role]=state
+        if os.path.lexists(session):
+            export.private_directory(session)
+            for name,value in FAILURE_STAGES.items():
+                p=session/name
+                if os.path.lexists(p):
+                    if not p.is_symlink() and p.is_file() and p.stat().st_size<=32:
+                        if p.read_bytes()==value:
+                            state["markers"].append(name)
+        if not os.path.lexists(directory):
+            continue
+        export.private_directory(directory)
+        # Latest four available qualified full-screen captures per role.
+        for name in reversed(FAILURE_SHOTS):
+            p=directory/(name+".png")
+            if not os.path.lexists(p):
+                continue
+            try:
+                raw=native.read_regular(p,native.PNG_CAP)
+                native.png_evidence(raw)
+                need(sum(map(len,entries.values()))+len(raw)<=24*1024*1024,"diagnostic budget")
+            except (ValueError,OSError):
+                state["rejected"].append(name)
+                continue
+            entries[role+"/"+p.name]=raw
+            state["captures"].append(name)
+            if len(state["captures"])==4:
+                break
+    entries["failure-receipt.json"]=encoded(dict(status="PRIVATE_MEASUREMENT_FAILURE_DIAGNOSTIC_ONLY",
+        run_id=run,revision=revision,contract_sha256=contract_pin,roles=roles,
+        formal_adoption=False,D4="NOT_ASSESSED",anatomical_ratio="NOT_MEASURED",
+        limitations=["No claim of export success; bounded screenshots only.",
+                     "No native/VRM output included; no inferred failure cause."]))
+    entries["SHA256SUMS.json"]=encoded({n:digest(raw) for n,raw in entries.items()})
+    buf=io.BytesIO()
+    with zipfile.ZipFile(buf,"w",zipfile.ZIP_STORED) as z:
+        for name,raw in sorted(entries.items()):
+            info=zipfile.ZipInfo(name)
+            info.external_attr=0o100600<<16
+            z.writestr(info,raw)
+    raw=buf.getvalue()
+    need(len(raw)<=native.CAP,"diagnostic cap")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        need(z.testzip() is None and set(z.namelist())==set(entries)
+             and all(z.read(n)==v for n,v in entries.items()),"diagnostic readback")
+    write_new(output,raw)
+    return digest(raw)
+
+def preserve_failure(root,e,event):
+    pin=admission(e,event)
+    token=e.get("DEST_TOKEN")
+    need(bool(token),"existing protected credential required")
+    private_repo(request,token)
+    raw=native.read_regular(root/"contract.json",65536)
+    need(digest(raw)==pin,"failure contract binding")
+    contract_schema(native.unique_json(raw))
+    output=root/"Morwen-clean-measurement-failure.zip"
+    digest_value=failure_package(root,output,pin,e["GITHUB_RUN_ID"],e["GITHUB_SHA"])
+    register_private_package(root,e,token,output,digest_value,"failure")
+    print("CLEAN_MEASUREMENT_FAILURE_DIAGNOSTIC_PRIVATE_READBACK_VERIFIED")
+
+
+def review_packet(seed, standard_path, morph_path, output):
+    """Offline, read-only input review prep; never mark a contract reviewed.
+
+    Archive pins come from the non-author source QA seed. Actual source bytes
+    determine the full native fingerprints and exactly serialized pair receipt.
+    The reviewer separately supplies verified author/version/rights and signs
+    off both roles. No native files are copied or GUI launched here.
+    """
+    need(seed.get("schema")=="two.morwen.measurement.seed.v1"
+         and seed.get("review_state")=="PENDING_CONTRACT_REVIEW_NOT_EXECUTABLE"
+         and seed.get("formal_adoption") is False,"pending source seed required")
+    archives=seed["archives"]
+    need(set(archives)=={"standard","morph"},"archive roles")
+    pins={r:{k:v for k,v in a.items() if k not in ("release_id","asset_id")} for r,a in archives.items()}
+    _, receipt=pair.validate_pair(native.read_regular(standard_path,native.CAP),
+                                 native.read_regular(morph_path,native.CAP),pins)
+    pin=digest(encoded(receipt))
+    expected=seed["expected"]
+    for role in ROLES:
+        prefix=expected[role+"_native_sha256_prefix"]
+        need(isinstance(prefix,str) and re.fullmatch("[0-9a-f]{8}",prefix)
+             and receipt["source_sha256"][role].startswith(prefix),"source QA prefix mismatch")
+        need(receipt["head_size"][role]==expected[role+"_head_size"],"source QA probe mismatch")
+    out=Path(output)
+    export.private_directory(out.parent)
+    out.mkdir(mode=0o700,exist_ok=False)
+    write_new(out/"pair-receipt.json",encoded(receipt))
+    profiles={}
+    for role in ROLES:
+        profiles[role]=dict(app_version="2.16.0",source_sha256=receipt["source_sha256"][role],
+            pair_receipt_sha256=pin,role=role,sequence="CLEAN-BODY-MEASUREMENT-v1",
+            review_state="PENDING_PRIVATE_MEASUREMENT_PROFILE",license_review_ref=None,
+            expected_meta=dict(export.REQUIRED_PRIVATE,name="Morwen-measure-"+role,version=None,authors=[]))
+    pending=dict(schema="two.morwen.measurement.contract.v1",review_state="PENDING_CONTRACT_REVIEW_NOT_EXECUTABLE",
+        archives=archives,pair_receipt_sha256=pin,profiles=profiles,
+        profile_sha256={r:digest(encoded(v)) for r,v in profiles.items()})
+    write_new(out/"pending-contract.json",encoded(pending))
+    return pending
+
+
+def fetch_review_packet(seed_path, seed_pin, output, api, token):
+    """Read-only reviewer convenience path, never an activation or write route.
+
+    Reuses the verified private Release reader. No GitHub writes, application
+    launch, credential changes, review approval, or native modifications.
+    The separately supplied seed digest binds the independently verified pins.
+    Downloaded ZIP bytes remain in a temporary owner-only scratch directory.
+    """
+    need(bool(token) and sha(seed_pin),"existing reviewer credential and seed pin required")
+    raw=native.read_regular(seed_path,65536)
+    need(digest(raw)==seed_pin,"review seed digest mismatch")
+    seed=native.unique_json(raw)
+    need(seed.get("schema")=="two.morwen.measurement.seed.v1"
+         and seed.get("review_state")=="PENDING_CONTRACT_REVIEW_NOT_EXECUTABLE"
+         and seed.get("formal_adoption") is False,"pending seed required")
+    archives=seed.get("archives",{})
+    need(set(archives)=={"standard","morph"},"two archive roles required")
+    for a in archives.values():
+        need(set(a)=={"sha256","size","run_id","revision","release_id","asset_id"}
+             and sha(a["sha256"]) and sha(a["revision"],40)
+             and isinstance(a["run_id"],str) and re.fullmatch("[1-9][0-9]{0,19}",a["run_id"])
+             and type(a["size"]) is int and 0<a["size"]<=native.CAP
+             and all(type(a[k]) is int and a[k]>0 for k in ("release_id","asset_id")),"invalid archive pin")
+    need(all(archives["standard"][k]!=archives["morph"][k] for k in
+             ("sha256","run_id","release_id","asset_id")),"distinct archives required")
+    out=Path(output)
+    export.private_directory(out.parent)
+    need(not os.path.lexists(out),"refuse existing review output")
+    def get_only(credential,method,url,**kwargs):
+        need(method=="GET","reviewer route is read-only")
+        return api(credential,method,url,**kwargs)
+    with tempfile.TemporaryDirectory(prefix=".morwen-review-",dir=out.parent) as d:
+        work=Path(d)
+        export.private_directory(work)
+        for role in ("standard","morph"):
+            write_new(work/(role+".zip"),download_archive(get_only,token,role,archives[role]))
+        pending=review_packet(seed,work/"standard.zip",work/"morph.zip",out)
+    return pending
+
+def existing_reviewer_token():
+    # Never print or persist the token; use the reviewer's existing authentication.
+    token=os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if not token:
+        token=subprocess.check_output(["gh","auth","token","--hostname","github.com"],
+                                      stderr=subprocess.DEVNULL,text=True,timeout=15).strip()
+    need(bool(token),"no existing reviewer credential")
+    return token
+
+def main():
+    os.umask(0o077)
+    step=sys.argv[1]
+    if step=="review-packet-fetch":
+        seed,pin,out=sys.argv[2:]
+        fetch_review_packet(Path(seed),pin,Path(out),request,existing_reviewer_token())
+        print("CLEAN_MEASUREMENT_REVIEW_PACKET_PENDING")
+        return
+    if step=="review-packet":
+        seed,std,morph,out=map(Path,sys.argv[2:])
+        review_packet(native.unique_json(native.read_regular(seed,65536)),std,morph,out)
+        print("CLEAN_MEASUREMENT_REVIEW_PACKET_PENDING")
+        return
+    root=Path(os.environ["RUNNER_TEMP"])/"morwen-clean-measurement"
+    if step=="gui":
+        gui_roles(root,sys.argv[2])
+    else:
+        event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+        if step=="prepare": prepare(root,os.environ,event)
+        elif step in ("preserve-role","recover-role"):
+            preserve_role(root,os.environ,event,sys.argv[2],recovery=step=="recover-role")
+        elif step=="preserve-failure": preserve_failure(root,os.environ,event)
+        else: raise ValueError("unknown step")
+
+if __name__=="__main__":
+    try: main()
+    except (Exception,SystemExit):
+        print("CLEAN_MEASUREMENT_STEP_BLOCKED")
+        raise SystemExit(1) from None
