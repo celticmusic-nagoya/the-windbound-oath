@@ -400,6 +400,136 @@ jobs:
                          edited_sha256=digest(after), native_crc='PASS', preservation='NOT_PERFORMED')
           print('CHATGPT_RUNTIME_EDIT_RECEIPT ' + json.dumps(receipt, sort_keys=True))
           PY
+      - name: Qualify normal process restart and exact local checkpoint recovery without reinstall
+        shell: bash
+        env:
+          QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/morwen-clean-qualification"
+          body="$GITHUB_WORKSPACE/tools/production_qa/morwen_public_recovery_clean_body.sh"
+          test "$(git hash-object "$body")" = b956a0e4e86629c0bc1aae4d8180c0e69814d01e
+          test "$(grep -Fc '# Observe after one camera operation' "$body")" = 1
+          sed '/^# Observe after one camera operation/,$d' "$body" > "$RUNNER_TEMP/runtime-restart-helpers.sh"
+          bash -n "$RUNNER_TEMP/runtime-restart-helpers.sh"
+          source "$RUNNER_TEMP/runtime-restart-helpers.sh"
+          nav="$GITHUB_WORKSPACE/tools/production_qa/morwen_public_recovery_clean_panel_nav.py"
+          stage() { printf '%s\n' "$1" > evidence/restart-stage.txt; }
+          trap 'rc=$?; printf "RUNTIME_RESTART_STOP stage=%s exit=%s\n" "$(cat evidence/restart-stage.txt 2>/dev/null || echo PRECHECK)" "$rc"; exit "$rc"' ERR
+          app="$RUNNER_TEMP/VRoidStudio.app"
+          checkpoint=evidence/body-candidate.vroid
+          test "$(cat evidence/body-stage.txt)" = BODY_FIRST_MORPH_SAVED_REOPENED
+          cmp "$doc" "$checkpoint"
+          bash "$RUNNER_TEMP/two-ensure-vroid.sh" > "$RUNNER_TEMP/vroid-ensure-restart.log" 2>&1
+          grep -E '^CHATGPT_RUNTIME_INSTALL state=HIT installer_calls=0 seconds=[0-9]+$' "$RUNNER_TEMP/vroid-ensure-restart.log"
+          app_pids() {
+            swift -e 'import AppKit; for a in NSRunningApplication.runningApplications(withBundleIdentifier:"net.pixiv.vroid.macosx") { if !a.isTerminated { print(a.processIdentifier) } }'
+          }
+          stage BEFORE_QUIT
+          capture body-restart-before-quit
+          body_anchor body-restart-before-quit
+          python3 "$nav" --editor-safe evidence/body-restart-before-quit.txt
+          ! grep -Fq 'model.vroid*' evidence/body-restart-before-quit.txt || exit 1
+          old_pid="$(app_pids)"
+          [[ "$old_pid" =~ ^[0-9]+$ ]]
+          osascript -e 'tell application id "net.pixiv.vroid.macosx" to quit'
+          stage WAIT_NORMAL_EXIT
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if [[ -z "$(app_pids)" ]]; then break; fi
+            sleep 2
+          done
+          test -z "$(app_pids)"
+          cmp "$doc" "$checkpoint"
+          echo RUNTIME_NORMAL_PROCESS_EXIT_PASS
+          stage RESTORE_EXACT_CHECKPOINT
+          python3 - <<'PY'
+          import hashlib, pathlib, shutil, zipfile
+          doc=pathlib.Path.home()/'Documents/model.vroid'
+          source=pathlib.Path('evidence/body-candidate.vroid')
+          saved=pathlib.Path('evidence/body-restart-preexisting.vroid')
+          for p in (doc,source):
+              assert p.is_file() and not p.is_symlink() and 0<p.stat().st_size<=32*1024*1024
+          assert not saved.exists() and not saved.is_symlink()
+          assert doc.read_bytes()==source.read_bytes()
+          with zipfile.ZipFile(source) as z: assert z.testzip() is None
+          doc.rename(saved)
+          assert not doc.exists() and not doc.is_symlink()
+          with source.open('rb') as inp,doc.open('xb') as out: shutil.copyfileobj(inp,out)
+          assert doc.read_bytes()==source.read_bytes()==saved.read_bytes()
+          print('RUNTIME_LOCAL_RESTORE_PASS sha256='+hashlib.sha256(doc.read_bytes()).hexdigest())
+          PY
+          stage RELAUNCH
+          open -a "$app" --args -logFile "$RUNNER_TEMP/vroid-restart-player.log"
+          sleep 45
+          osascript -e 'tell application id "net.pixiv.vroid.macosx" to activate'
+          sleep 15
+          new_pid="$(app_pids)"
+          [[ "$new_pid" =~ ^[0-9]+$ ]]
+          test "$new_pid" != "$old_pid"
+          stage OBSERVE_HOME
+          capture body-restart-initial
+          if grep -Fq 'model.vroid' evidence/body-restart-initial.txt && grep -Fxq 'Face Sets' evidence/body-restart-initial.txt; then
+            ! grep -Fq 'model.vroid*' evidence/body-restart-initial.txt || exit 1
+            ! grep -Fxq Cancel evidence/body-restart-initial.txt || exit 1
+            "$gui" click 0.02734375 0.10026042
+            sleep 2
+            capture body-restart-menu
+            grep -Fq 'Save As' evidence/body-restart-menu.txt
+            grep -Fxq 'Back to model selection' evidence/body-restart-menu.txt
+            "$gui" click-label evidence/body-restart-menu.png 'Back to model selection' 'Save As'
+            sleep 6
+          fi
+          capture body-restart-home
+          grep -Fq 'Recently Edited' evidence/body-restart-home.txt
+          ! grep -Fxq Cancel evidence/body-restart-home.txt || exit 1
+          stage EXPLICIT_OPEN
+          swift "$RUNNER_TEMP/vroid-clean-home-click.swift" evidence/body-restart-home.png Open
+          sleep 4
+          capture body-restart-open
+          grep -Fq Documents evidence/body-restart-open.txt
+          grep -Fq Cancel evidence/body-restart-open.txt
+          "$gui" click-label evidence/body-restart-open.png model.vroid Cancel
+          sleep 2
+          capture body-restart-selected
+          grep -Fq model.vroid evidence/body-restart-selected.txt
+          grep -Fq Cancel evidence/body-restart-selected.txt
+          "$gui" key 36
+          sleep 35
+          capture body-restart-reopened
+          grep -Fq model.vroid evidence/body-restart-reopened.txt
+          ! grep -Fq 'model.vroid*' evidence/body-restart-reopened.txt || exit 1
+          ! grep -Fxq Cancel evidence/body-restart-reopened.txt || exit 1
+          cmp "$doc" "$checkpoint"
+          stage VERIFY_RESTORED_VALUE
+          body_panel body-restart-panel
+          hit=""
+          for i in 0 1 2 3 4 5 6 7 8; do
+            if test "$i" = 0; then shot=body-restart-panel; else shot=body-restart-panel-$i; fi
+            if hit=$(locate "$shot"); then break; fi
+            case "$(cat evidence/body-row-reason.txt)" in ROW_IMAGE_INVALID|ROW_VISION_ERROR|ROW_UNEXPECTED_EXIT|ROW_ARGS) exit 1 ;; esac
+            if test "$i" = 8; then hit=""; break; fi
+            panel_scroll body-restart-panel "$i" || exit 1
+            capture "body-restart-panel-$((i+1))"
+            body_anchor "body-restart-panel-$((i+1))"
+          done
+          test -n "$hit"
+          read -r reopened _ _ <<< "$hit"
+          python3 - "$reopened" <<'PY'
+          import hashlib,json,os,pathlib,re,sys,zipfile
+          root=pathlib.Path('evidence')
+          doc=pathlib.Path.home()/'Documents/model.vroid'
+          checkpoint=root/'body-candidate.vroid'
+          old=root/'body-restart-preexisting.vroid'
+          assert re.fullmatch(r'-?\d+\.\d{3}',sys.argv[1])
+          v=float(sys.argv[1])
+          m=json.loads((root/'body-morph.json').read_text())
+          assert abs(v-m['after'])<=.001
+          assert doc.read_bytes()==checkpoint.read_bytes()==old.read_bytes()
+          with zipfile.ZipFile(doc) as z: assert z.testzip() is None
+          print('CHATGPT_RUNTIME_RESTART_RECEIPT '+json.dumps(dict(revision=os.environ['QUALIFICATION_REVISION'],run=os.environ['GITHUB_RUN_ID'],scope='same-runner-normal-exit',installer_calls=0,process_restart='PASS',exact_checkpoint_restore='PASS',native_reopen='PASS',reopened=v,sha256=hashlib.sha256(doc.read_bytes()).hexdigest(),crc='PASS',cross_runner_restore='NOT_RUN',crash_recovery='NOT_RUN'),sort_keys=True))
+          PY
+          stage RESTART_RECOVERY_PASS
   clean-body-authoring:
     # Existing protected main-push route. Never expose environment secrets to PR code.
     # The reviewed merge message deliberately selects this one detached production batch.
