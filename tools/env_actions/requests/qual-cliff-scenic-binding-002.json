@@ -1,0 +1,24 @@
+{
+  "schema": "two-env-run/1",
+  "request_id": "qual-cliff-scenic-binding-002",
+  "asset": "env-route-qualification",
+  "writer": "chatgpt",
+  "owner_pr": 421,
+  "blender": "5.3.0",
+  "source": {
+    "repo": "celticmusic-nagoya/the-windbound-oath",
+    "visibility": "public",
+    "commit": "553cffabae98226f21b7585fe5fdeadc4c40baa6",
+    "path": "tools/env_actions/qual/fixture_spec.json",
+    "sha256": "c3c00c510d5f6c43a58a04dfbe1f3ba4d8a630c6c757603742568c2738de3596"
+  },
+  "inputs": [],
+  "script": {
+    "path": "tools/env_actions/qual/qual_cliff_scenic_binding.py",
+    "blob": "e72bca49bd4cc1d5177ef7a6fa9ebfefde69bef0",
+    "args": []
+  },
+  "outputs": {
+    "public_artifact": true
+  }
+}
