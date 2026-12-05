@@ -1,0 +1,695 @@
+{
+  "schema": "two.env.v13.scenic_portal_measurement.v1",
+  "status": "HISTORICAL_SCENIC_TECHNICAL_CANDIDATE",
+  "authority_main": "a2ab41e51f9e37f689102f63842d6c4b2d2cdc73",
+  "source": {
+    "eco_head": "5a9c2225439c49055363f26b7d4984e42ece5a2f",
+    "hq_head": "9064c3163f2907d63f1e5fde83da9c709348f3b1",
+    "run": 47536024234,
+    "job": 145723524292,
+    "native_sha256": "c7abc4d59ea235be0aa785239a7b55563ad608afc9428fbd81207d282cd34691",
+    "raw_sha256": "e400cac041f0f0157c6ee9db95e27c47e527ab5e3558f9c88ace3ff8c51fff27",
+    "build_audit_blob": "1cb6cd7eb861b19dfc1f1c09b5e92b967028d3c1"
+  },
+  "native_run": {
+    "records": {
+      "V13_NATIVE_GRADE_PASS": [
+        {
+          "after_reopen": {
+            "house_b": {
+              "max_abs": 0.05366968363523483,
+              "samples": 228,
+              "signed_max": 0.05366968363523483,
+              "signed_min": -0.053669609129428864
+            },
+            "shop": {
+              "max_abs": 0.07500174641609192,
+              "samples": 260,
+              "signed_max": 0.07499999552965164,
+              "signed_min": -0.07500174641609192
+            }
+          },
+          "before_save": {
+            "house_b": {
+              "max_abs": 0.05366968363523483,
+              "samples": 228,
+              "signed_max": 0.05366968363523483,
+              "signed_min": -0.053669609129428864
+            },
+            "shop": {
+              "max_abs": 0.07500174641609192,
+              "samples": 260,
+              "signed_max": 0.07499999552965164,
+              "signed_min": -0.07500174641609192
+            }
+          },
+          "candidate_sha256": "2ad479bbf76aecf03383aacda035d4736b289e3ba03cd0179daacf2f38975b37",
+          "edited_terrain_vertices": 11,
+          "moved_mesh_objects": 24,
+          "protected_mesh_objects": 297,
+          "scope": "HISTORICAL_EPHEMERAL_NATIVE_TECHNICAL_ONLY",
+          "source_sha256": "c7abc4d59ea235be0aa785239a7b55563ad608afc9428fbd81207d282cd34691"
+        }
+      ],
+      "V13_APPROACH_SURVEY": [
+        {
+          "phase": "before",
+          "rows": [
+            {
+              "building": "house_a",
+              "ground_end_BU": 0,
+              "lateral_BU": -0.6,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.0239105224609375,
+              "paved_hits": 15,
+              "stations": 47,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_a",
+              "ground_end_BU": 0,
+              "lateral_BU": -0.3,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.026744842529296875,
+              "paved_hits": 14,
+              "stations": 47,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_a",
+              "ground_end_BU": 0,
+              "lateral_BU": 0,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.017635345458984375,
+              "paved_hits": 15,
+              "stations": 47,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_a",
+              "ground_end_BU": 0,
+              "lateral_BU": 0.3,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.020101547241210938,
+              "paved_hits": 11,
+              "stations": 47,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_a",
+              "ground_end_BU": 0,
+              "lateral_BU": 0.6,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.026308059692382812,
+              "paved_hits": 13,
+              "stations": 47,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_b",
+              "ground_end_BU": 0,
+              "lateral_BU": -0.6,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.01625823974609375,
+              "paved_hits": 15,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_b",
+              "ground_end_BU": 0,
+              "lateral_BU": -0.3,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.020807266235351562,
+              "paved_hits": 10,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_b",
+              "ground_end_BU": 0,
+              "lateral_BU": 0,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.024286270141601562,
+              "paved_hits": 15,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_b",
+              "ground_end_BU": 0,
+              "lateral_BU": 0.3,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.027261734008789062,
+              "paved_hits": 15,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_b",
+              "ground_end_BU": 0,
+              "lateral_BU": 0.6,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.028226852416992188,
+              "paved_hits": 14,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "inn",
+              "ground_end_BU": 0,
+              "lateral_BU": -0.6,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.03070068359375,
+              "paved_hits": 16,
+              "stations": 29,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "inn",
+              "ground_end_BU": 0,
+              "lateral_BU": -0.3,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.030435562133789062,
+              "paved_hits": 17,
+              "stations": 29,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "inn",
+              "ground_end_BU": 0,
+              "lateral_BU": 0,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.013288497924804688,
+              "paved_hits": 12,
+              "stations": 29,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "inn",
+              "ground_end_BU": 0,
+              "lateral_BU": 0.3,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.0244293212890625,
+              "paved_hits": 16,
+              "stations": 29,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "inn",
+              "ground_end_BU": 0,
+              "lateral_BU": 0.6,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.017927169799804688,
+              "paved_hits": 17,
+              "stations": 29,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "shop",
+              "ground_end_BU": 0,
+              "lateral_BU": -0.6,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.031482696533203125,
+              "paved_hits": 29,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "shop",
+              "ground_end_BU": 0,
+              "lateral_BU": -0.3,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.024888992309570312,
+              "paved_hits": 25,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "shop",
+              "ground_end_BU": 0,
+              "lateral_BU": 0,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.028684616088867188,
+              "paved_hits": 27,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "shop",
+              "ground_end_BU": 0,
+              "lateral_BU": 0.3,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.028779983520507812,
+              "paved_hits": 23,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "shop",
+              "ground_end_BU": 0,
+              "lateral_BU": 0.6,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.027935028076171875,
+              "paved_hits": 22,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            }
+          ]
+        },
+        {
+          "phase": "after",
+          "rows": [
+            {
+              "building": "house_a",
+              "ground_end_BU": 0,
+              "lateral_BU": -0.6,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.0239105224609375,
+              "paved_hits": 15,
+              "stations": 47,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_a",
+              "ground_end_BU": 0,
+              "lateral_BU": -0.3,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.026744842529296875,
+              "paved_hits": 14,
+              "stations": 47,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_a",
+              "ground_end_BU": 0,
+              "lateral_BU": 0,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.017635345458984375,
+              "paved_hits": 15,
+              "stations": 47,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_a",
+              "ground_end_BU": 0,
+              "lateral_BU": 0.3,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.020101547241210938,
+              "paved_hits": 11,
+              "stations": 47,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_a",
+              "ground_end_BU": 0,
+              "lateral_BU": 0.6,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.026308059692382812,
+              "paved_hits": 13,
+              "stations": 47,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_b",
+              "ground_end_BU": 0,
+              "lateral_BU": -0.6,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.01625823974609375,
+              "paved_hits": 15,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_b",
+              "ground_end_BU": 0,
+              "lateral_BU": -0.3,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.020807266235351562,
+              "paved_hits": 10,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_b",
+              "ground_end_BU": 0,
+              "lateral_BU": 0,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.024286270141601562,
+              "paved_hits": 15,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_b",
+              "ground_end_BU": 0,
+              "lateral_BU": 0.3,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.027261734008789062,
+              "paved_hits": 15,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "house_b",
+              "ground_end_BU": 0,
+              "lateral_BU": 0.6,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.028226852416992188,
+              "paved_hits": 14,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "inn",
+              "ground_end_BU": 0,
+              "lateral_BU": -0.6,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.03070068359375,
+              "paved_hits": 16,
+              "stations": 29,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "inn",
+              "ground_end_BU": 0,
+              "lateral_BU": -0.3,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.030435562133789062,
+              "paved_hits": 17,
+              "stations": 29,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "inn",
+              "ground_end_BU": 0,
+              "lateral_BU": 0,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.013288497924804688,
+              "paved_hits": 12,
+              "stations": 29,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "inn",
+              "ground_end_BU": 0,
+              "lateral_BU": 0.3,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.0244293212890625,
+              "paved_hits": 16,
+              "stations": 29,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "inn",
+              "ground_end_BU": 0,
+              "lateral_BU": 0.6,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.017927169799804688,
+              "paved_hits": 17,
+              "stations": 29,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "shop",
+              "ground_end_BU": 0,
+              "lateral_BU": -0.6,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.031482696533203125,
+              "paved_hits": 29,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "shop",
+              "ground_end_BU": 0,
+              "lateral_BU": -0.3,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.024888992309570312,
+              "paved_hits": 25,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "shop",
+              "ground_end_BU": 0,
+              "lateral_BU": 0,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.028684616088867188,
+              "paved_hits": 27,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "shop",
+              "ground_end_BU": 0,
+              "lateral_BU": 0.3,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.028779983520507812,
+              "paved_hits": 23,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            },
+            {
+              "building": "shop",
+              "ground_end_BU": 0,
+              "lateral_BU": 0.6,
+              "max_ground_step_BU": 0,
+              "max_surface_step_BU": 0.027935028076171875,
+              "paved_hits": 22,
+              "stations": 51,
+              "surface_end_BU": 0,
+              "visual_ray_hits": []
+            }
+          ]
+        }
+      ],
+      "V13_GRADE_RENDER_FRAME": [
+        {
+          "phase": "before",
+          "camera": "street",
+          "png_sha256": "77444509476b7f41b47a0f5c3e2c39509decf3ff5278c888876bbfdec77ffbfe",
+          "native_sha256": "c7abc4d59ea235be0aa785239a7b55563ad608afc9428fbd81207d282cd34691",
+          "width": 640,
+          "height": 360
+        },
+        {
+          "phase": "before",
+          "camera": "plaza",
+          "png_sha256": "80604e94041b60fed868b78d86dbe9e1e00ed3cdf476b7a0856fe9bf23883291",
+          "native_sha256": "c7abc4d59ea235be0aa785239a7b55563ad608afc9428fbd81207d282cd34691",
+          "width": 640,
+          "height": 360
+        },
+        {
+          "phase": "before",
+          "camera": "overview",
+          "png_sha256": "cdfd561d34db899f6d65212fbe0991c21701ed63baec340eb976e0312caaa5c3",
+          "native_sha256": "c7abc4d59ea235be0aa785239a7b55563ad608afc9428fbd81207d282cd34691",
+          "width": 640,
+          "height": 360
+        },
+        {
+          "phase": "after",
+          "camera": "street",
+          "png_sha256": "59fc54f28dc958a52a504db82d6ce07efd951bc1250b95c90a077a1bb6a61f5f",
+          "native_sha256": "2ad479bbf76aecf03383aacda035d4736b289e3ba03cd0179daacf2f38975b37",
+          "width": 640,
+          "height": 360
+        },
+        {
+          "phase": "after",
+          "camera": "plaza",
+          "png_sha256": "627e0f23fb9cad20956d4a8ee92e3642ed1cf950a5af858e504ccd11ac5553ec",
+          "native_sha256": "2ad479bbf76aecf03383aacda035d4736b289e3ba03cd0179daacf2f38975b37",
+          "width": 640,
+          "height": 360
+        },
+        {
+          "phase": "after",
+          "camera": "overview",
+          "png_sha256": "972c96f98d7150a77b692b72a0cc9846a5746fc1041ada89b85f18ea3dddfb19",
+          "native_sha256": "2ad479bbf76aecf03383aacda035d4736b289e3ba03cd0179daacf2f38975b37",
+          "width": 640,
+          "height": 360
+        }
+      ],
+      "V13_GRADE_IMAGE_DELTA": [
+        {
+          "camera": "street",
+          "rgb_mae": 0.00820646807551384,
+          "changed_pixels": 21962,
+          "pixels": 230400
+        },
+        {
+          "camera": "plaza",
+          "rgb_mae": 0.007692339830100536,
+          "changed_pixels": 36097,
+          "pixels": 230400
+        },
+        {
+          "camera": "overview",
+          "rgb_mae": 0.01624552346765995,
+          "changed_pixels": 49825,
+          "pixels": 230400
+        }
+      ],
+      "V13_GRADE_SCENIC_COMPARISON_COMPLETE": [
+        {
+          "rendered_frames": 6,
+          "approach_station_count_per_phase": 890,
+          "diagnostic_ray_lines_per_phase": 60,
+          "candidate_sha256": "2ad479bbf76aecf03383aacda035d4736b289e3ba03cd0179daacf2f38975b37",
+          "source_sha256": "c7abc4d59ea235be0aa785239a7b55563ad608afc9428fbd81207d282cd34691",
+          "status": "TECHNICAL_RENDER_AND_VISUAL_RAY_DIAGNOSTIC_NOT_G2_G4"
+        }
+      ]
+    },
+    "approach_rows_exact_equal": true,
+    "visual_ray_hits": 0,
+    "surface_max_adjacent_difference_BU": 0.031482696533203125
+  },
+  "aperture_method": "Saved SDNA world coordinates, union of actual coplanar exterior wall polygons projected onto XZ; horizontal gaps at twelve fixed levels plus midpoint sections between vertex-Z breakpoints. For moved houses apply exact qualified 180-degree rigid transforms including vertical correction. Candidate BUILD anchor X used to identify measured lower gap. 25 terrain samples per entrance in 5x5 grid from external anchor to wall plane. Not full wall thickness or usable passage.",
+  "measurements": [
+    {
+      "building": "house_a",
+      "object": "V8_GEO_DWELL01_WALLS",
+      "coplanar_faces": 36,
+      "source_y": 5.199999809265137,
+      "candidate_y": 5.199999809265137,
+      "candidate_anchor_xy": [
+        -16.399999618530273,
+        4.599999904632568
+      ],
+      "building_dz_BU": 0,
+      "wall_plane_standoff_BU": 0.5999999046325684,
+      "lower_masonry_aperture_width_BU": 1,
+      "lower_masonry_aperture_height_BU": 2.05,
+      "sill_BU": 0.25,
+      "top_BU": 2.3,
+      "ground_samples": 25,
+      "ground_min_BU": 0,
+      "ground_max_BU": 0,
+      "sill_minus_wall_ground_BU": 0.25
+    },
+    {
+      "building": "house_b",
+      "object": "V8_GEO_DWELL02_WALLS",
+      "coplanar_faces": 62,
+      "source_y": 5.400000095367432,
+      "candidate_y": -5.500000095367431,
+      "candidate_anchor_xy": [
+        -23.999998092651367,
+        -4.90000057220459
+      ],
+      "building_dz_BU": 0.04228974420032186,
+      "wall_plane_standoff_BU": 0.5999995231628414,
+      "lower_masonry_aperture_width_BU": 1,
+      "lower_masonry_aperture_height_BU": 2.05,
+      "sill_BU": 0.29228974420032183,
+      "top_BU": 2.342289744200322,
+      "ground_samples": 25,
+      "ground_min_BU": 0,
+      "ground_max_BU": 0,
+      "sill_minus_wall_ground_BU": 0.29228974420032183
+    },
+    {
+      "building": "inn",
+      "object": "V9_GEO_INN_WALLS",
+      "coplanar_faces": 52,
+      "source_y": 3.3000001907348633,
+      "candidate_y": 3.3000001907348633,
+      "candidate_anchor_xy": [
+        18.5,
+        2.700000286102295
+      ],
+      "building_dz_BU": 0,
+      "wall_plane_standoff_BU": 0.5999999046325684,
+      "lower_masonry_aperture_width_BU": 1,
+      "lower_masonry_aperture_height_BU": 2.05,
+      "sill_BU": 0.25,
+      "top_BU": 2.3,
+      "ground_samples": 25,
+      "ground_min_BU": 0,
+      "ground_max_BU": 0,
+      "sill_minus_wall_ground_BU": 0.25
+    },
+    {
+      "building": "shop",
+      "object": "V9_GEO_SHOP_WALLS",
+      "coplanar_faces": 47,
+      "source_y": 4.599999904632568,
+      "candidate_y": -5.599999904632568,
+      "candidate_anchor_xy": [
+        24.400001525878906,
+        -4.999999523162842
+      ],
+      "building_dz_BU": 0.06516228877007961,
+      "wall_plane_standoff_BU": 0.6000003814697266,
+      "lower_masonry_aperture_width_BU": 1,
+      "lower_masonry_aperture_height_BU": 2.05,
+      "sill_BU": 0.3151622887700796,
+      "top_BU": 2.3651622887700796,
+      "ground_samples": 25,
+      "ground_min_BU": 0,
+      "ground_max_BU": 0.03704502717814919,
+      "sill_minus_wall_ground_BU": 0.3151621562872123
+    }
+  ],
+  "evidence": {
+    "bundle_sha256": "7e49c3be2ad38a7490f386ae69ecc3848e679c25a841bc3e05359889794df600",
+    "section_script_sha256": "3427d8136c16e2bae8a2a6e45c1f1a05853d0c19bc3a06cae2bea9ada8f3d6d1",
+    "section_report_sha256": "52c8edfa4801a8146ca0bbfd81a2e1befd29f8716c18042fd4419cf0ca16c576",
+    "sill_script_sha256": "c8fc44c18f77cc8e8ba0e88a3fffec2a01a99b3fb08bf0a23087e6b7badf86ec",
+    "sill_report_sha256": "b4b60b81569ae8d16857f53e40cd9565a2f38312d608025f597ddd3a6fc34d73",
+    "storage": "local conversation ZIP, not remote preserved native/PNG or scripts"
+  },
+  "failures": [
+    "Requested contract path under tools/ returned 404; not used as evidence, actual measured exterior wall planes instead.",
+    "Initial local section script KeyError building_dz_BU for house_b; retained failed script, corrected use of rigid_dz_BU and re-executed."
+  ],
+  "limits": [
+    "6 actual technical renders decoded, bytes ephemeral and not independently viewed; image differences also include building shifts and sampling noise, not measured art improvement.",
+    "120 horizontal visual rays excluding collision meshes do not establish swept actor clearance. 100 terrain samples exclude porch/step/paving/door fixtures; sill-ground difference is not actual walkable step.",
+    "Measured projected opening geometry consistent with candidate location but no confirmed dwelling identity or runtime mapping; use separate interior loading semantics. No latest protected source, no official physical unit or thresholds, no G2/G4."
+  ]
+}
