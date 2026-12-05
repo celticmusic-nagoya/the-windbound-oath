@@ -1,0 +1,118 @@
+name: TWO shared environment Blender run (candidate)
+# One shared route for environment owner PRs (#421 cliff, #364 village, #482 forest).
+# Trigger: push of tools/env_actions/requests/<id>.json on an owner branch.
+# Gate: tools/env_actions/env_run_gate.py (per-request source/SHA/owner/writer/script/output/publication).
+# Reuses tools/production_qa/install_blender_530.sh. No new engine, lease, credential or paid runner.
+on:
+  push:
+    branches:
+      - feature/lind-cliff-rock-art-study-20261118
+      - feature/lind-village-world-integration-plan-01
+      - docs/ireland-world-source-grounded-plan-20261123
+    paths:
+      - tools/env_actions/requests/**.json
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      decision: ${{ steps.plan.outputs.decision }}
+      request: ${{ steps.plan.outputs.request }}
+      asset: ${{ steps.plan.outputs.asset }}
+      public_artifact: ${{ steps.plan.outputs.public_artifact }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select the single changed request and decide (fail closed)
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)" = public
+          python3 tools/env_actions/env_run_gate.py --selftest
+          mapfile -t reqs < <(git diff --name-only --diff-filter=AM HEAD~1 HEAD -- 'tools/env_actions/requests/*.json')
+          test "${#reqs[@]}" -eq 1 || { echo "BLOCKED_EXACTLY_ONE_REQUEST_PER_PUSH (${#reqs[@]})"; exit 1; }
+          req="${reqs[0]}"
+          # approvals are read from MAIN only, never from the pushed branch
+          gh api "repos/$GITHUB_REPOSITORY/contents/docs/policy/ENV_PROTECTED_TRANSFER_APPROVALS.json?ref=main" \
+            --jq .content 2>/dev/null | base64 -d > "$RUNNER_TEMP/approvals.json" || echo '{}' > "$RUNNER_TEMP/approvals.json"
+          script=$(jq -er .script.path "$req")
+          blob=$(git rev-parse "HEAD:$script" 2>/dev/null || echo missing)
+          python3 tools/env_actions/env_run_gate.py plan "$req" "$RUNNER_TEMP/approvals.json" "$blob" | tee "$RUNNER_TEMP/plan.json"
+          {
+            echo "decision=$(jq -r .decision "$RUNNER_TEMP/plan.json")"
+            echo "request=$req"
+            echo "asset=$(jq -r '.asset // "none"' "$RUNNER_TEMP/plan.json")"
+            echo "public_artifact=$(jq -r .public_artifact "$RUNNER_TEMP/plan.json")"
+          } >> "$GITHUB_OUTPUT"
+          jq -e '.decision | startswith("RUN_")' "$RUNNER_TEMP/plan.json" >/dev/null || { echo "::warning::$(jq -r .decision "$RUNNER_TEMP/plan.json")"; }
+
+  run-public:
+    needs: plan
+    if: needs.plan.outputs.decision == 'RUN_PUBLIC'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    concurrency:
+      group: two-env-${{ needs.plan.outputs.asset }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore pinned public source and inputs
+        env:
+          REQ: ${{ needs.plan.outputs.request }}
+        run: |
+          set -euo pipefail
+          w="$RUNNER_TEMP/env"; mkdir -p "$w/in" "$w/out"
+          commit=$(jq -er .source.commit "$REQ"); path=$(jq -er .source.path "$REQ")
+          git fetch -q --depth=1 origin "$commit"
+          git show "$commit:$path" > "$w/in/source"
+          echo "$(jq -er .source.sha256 "$REQ")  $w/in/source" | sha256sum -c
+          jq -c '.inputs[]?' "$REQ" | while read -r i; do
+            d="$w/in/$(jq -r .dest <<<"$i")"; mkdir -p "$(dirname "$d")"
+            curl -fsSL --retry 1 --max-time 300 "$(jq -r .url <<<"$i")" -o "$d"
+            echo "$(jq -r .sha256 <<<"$i")  $d" | sha256sum -c
+          done
+      - name: Install pinned Blender 5.3.0 (existing qualified installer)
+        run: |
+          set -euo pipefail
+          test "$(git hash-object tools/production_qa/install_blender_530.sh)" = ba5336850900f90faaa2d33fd846aec9b57b4663
+          bash tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender"
+      - name: Execute pinned script
+        env:
+          REQ: ${{ needs.plan.outputs.request }}
+        run: |
+          set -euo pipefail
+          w="$RUNNER_TEMP/env"
+          mapfile -t args < <(jq -r '.script.args[]?' "$REQ")
+          timeout 2700 "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 \
+            --python "$(jq -er .script.path "$REQ")" -- "$w/in" "$w/out/result" "${args[@]}"
+          (cd "$w/out" && find result -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum -c SHA256SUMS)
+          cp "$REQ" "$w/out/request.json"
+          printf 'run=%s sha=%s request=%s\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" "$REQ" > "$w/out/RUN.txt"
+      - if: needs.plan.outputs.public_artifact == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: two-env-${{ needs.plan.outputs.asset }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/env/out/
+          if-no-files-found: error
+          retention-days: 14
+
+  run-private:
+    needs: plan
+    if: needs.plan.outputs.decision == 'RUN_PRIVATE'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Protected transport intentionally not wired
+        run: |
+          echo "PROTECTED_TRANSPORT_NOT_WIRED: environment assets need a director-approved, scoped reuse of the"
+          echo "existing private Git transport (two-native-edit-cross-run pattern) before any private byte is read."
+          exit 1
