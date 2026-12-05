@@ -186,7 +186,41 @@ jobs:
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_nav.py)" = 946e8eac55a4ebfc26ba60a6d5eb73508b03b579
           test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_panel_motion.py)" = 028f79efe882b2ca44aa7826925f380424c5c262
           bash -n tools/production_qa/morwen_public_recovery_clean_body.sh
-          swiftc tools/production_qa/morwen_public_recovery_clean_body_row.swift -o "$RUNNER_TEMP/clean-body-row"
+          python3 - "$RUNNER_TEMP/runtime-row.swift" <<'PY'
+          import pathlib,sys
+          src=pathlib.Path('tools/production_qa/morwen_public_recovery_clean_body_row.swift').read_text()
+          marker='func run(_ path: String) throws -> Hit {'
+          assert src.count(marker)==1
+          helper=r'''
+          func selectWithFieldCrop(_ words:[Word], image:CGImage, scale:Int) throws -> Hit {
+              do { return try select(words) }
+              catch RowFailure.valueAbsent {
+                  let labels=words.filter{normalized($0.text).lowercased()=="head size" && $0.box.minX>=0.60 && $0.box.midX<0.92}
+                  guard labels.count==1 else {throw RowFailure.labelAmbiguous}
+                  let label=labels[0]
+                  // Crop only the observed row's numeric zone. Keep the original selector
+                  // and its uniqueness, precision, row alignment and range checks.
+                  let x=max(900,Int(ceil(label.box.maxX*1024)))
+                  let center=Int(((1-label.box.midY)*768).rounded())
+                  let top=center-16, height=32
+                  guard x<1000,top>=0,top+height<=768,
+                        let crop=image.cropping(to:CGRect(x:x,y:top,width:1024-x,height:height)) else {throw RowFailure.valueAbsent}
+                  let bottom=CGFloat(768-top-height)/768
+                  let values=try recognize(crop,scale:scale,originX:x,fullWidth:1024).map { w in
+                      Word(text:w.text,box:CGRect(x:w.box.minX,y:bottom+w.box.minY*CGFloat(height)/768,width:w.box.width,height:w.box.height*CGFloat(height)/768))
+                  }
+                  let hit=try select([label]+values)
+                  return hit
+              }
+          }
+          '''
+          old_a='let a=try select(recognize(crop,scale:2,originX:x,fullWidth:image.width))'
+          old_b='let b=try select(recognize(crop,scale:3,originX:x,fullWidth:image.width))'
+          assert src.count(old_a)==src.count(old_b)==1
+          src=src.replace(marker,helper+'\n'+marker).replace(old_a,'let a=try selectWithFieldCrop(recognize(crop,scale:2,originX:x,fullWidth:image.width),image:image,scale:3)').replace(old_b,'let b=try selectWithFieldCrop(recognize(crop,scale:3,originX:x,fullWidth:image.width),image:image,scale:4)')
+          with pathlib.Path(sys.argv[1]).open('x') as out: out.write(src)
+          PY
+          swiftc "$RUNNER_TEMP/runtime-row.swift" -o "$RUNNER_TEMP/clean-body-row"
           "$RUNNER_TEMP/clean-body-row" --selftest
           mkdir -m 700 "$RUNNER_TEMP/morwen-clean-qualification"
           mkdir -p "$HOME/Documents"
@@ -301,65 +335,70 @@ jobs:
           print('STANDARD_DOCUMENT_ONLY_NOT_ADOPTED_NOT_PRESERVED')
           print('CHATGPT_RUNTIME_RECEIPT revision=' + os.environ['QUALIFICATION_REVISION'] + ' run=' + os.environ['GITHUB_RUN_ID'] + ' operation=fresh-save-reopen package=25-crc-pass')
           PY
-      - name: Reuse the same installed VRoid for three additional actual native reopens
+      - name: Actual detached parameter edit save and reopen
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/morwen-clean-qualification"
+          test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
+          bash "$RUNNER_TEMP/two-ensure-vroid.sh" > "$RUNNER_TEMP/vroid-ensure-edit.log" 2>&1
+          grep -E '^CHATGPT_RUNTIME_INSTALL state=HIT installer_calls=0 seconds=[0-9]+$' "$RUNNER_TEMP/vroid-ensure-edit.log"
+          if ! bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_public_recovery_clean_body.sh" > body.log 2>&1; then
+            python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for name in ('body-stage.txt', 'body-row-reason.txt', 'body-nav-reason.txt'):
+              p = Path('evidence') / name
+              if p.is_file() and not p.is_symlink() and p.stat().st_size <= 128:
+                  value = p.read_text().strip()
+                  if re.fullmatch(r'[A-Za-z0-9_-]{1,100}', value):
+                      print(f'RUNTIME_EDIT_DIAGNOSTIC {name}={value}')
+          for name in ('body-locator-attempts.tsv','body-input-actions.tsv'):
+              p=Path('evidence')/name
+              if p.is_file() and not p.is_symlink() and p.stat().st_size<=16384:
+                  for row in p.read_text().splitlines()[-8:]:
+                      if re.fullmatch(r'[A-Za-z0-9_-]+(?:\t[A-Za-z0-9_-]+){1,2}',row):
+                          print('RUNTIME_EDIT_TRACE '+name+' '+row.replace('\t',' '))
+          PY
+            echo CHATGPT_RUNTIME_EDIT_BLOCKED
+            exit 1
+          fi
+          echo CHATGPT_RUNTIME_EDIT_SAVE_REOPEN_PASS
+      - name: Verify exact edited native and emit bounded receipt without upload
         shell: bash
         env:
           QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          umask 077
           cd "$RUNNER_TEMP/morwen-clean-qualification"
-          for cycle in 2 3 4; do
-            bash "$RUNNER_TEMP/two-ensure-vroid.sh" > "$RUNNER_TEMP/vroid-ensure-second.log" 2>&1 || { echo CHATGPT_RUNTIME_REUSE_BLOCKED; exit 1; }
-            grep -E '^CHATGPT_RUNTIME_INSTALL state=HIT installer_calls=0 seconds=[0-9]+$' "$RUNNER_TEMP/vroid-ensure-second.log"
-            doc="$HOME/Documents/model.vroid"
-            cmp "$doc" evidence/model.vroid
-            gui="$RUNNER_TEMP/two-gui"
-            capture() {
-              swift -e 'import AppKit; print(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")' | grep -Fxq net.pixiv.vroid.macosx
-              "$gui" screenshot "evidence/$1.png"
-              swift -e 'import Vision; import Foundation; let r = VNRecognizeTextRequest(); try VNImageRequestHandler(url:URL(fileURLWithPath:CommandLine.arguments[1])).perform([r]); for o in r.results ?? [] { print(o.topCandidates(1).first?.string ?? "") }' "evidence/$1.png" > "evidence/$1.txt"
-            }
-            capture reuse-editor
-            grep -Fq model.vroid evidence/reuse-editor.txt
-            grep -Fxq 'Face Sets' evidence/reuse-editor.txt
-            ! grep -Fq 'model.vroid*' evidence/reuse-editor.txt || exit 1
-            "$gui" click 0.02734375 0.10026042
-            sleep 2
-            capture reuse-menu
-            grep -Fq 'Save As' evidence/reuse-menu.txt
-            grep -Fxq 'Back to model selection' evidence/reuse-menu.txt
-            "$gui" click-label evidence/reuse-menu.png 'Back to model selection' 'Save As'
-            sleep 6
-            capture reuse-home
-            grep -Fq 'Recently Edited' evidence/reuse-home.txt
-            swift "$RUNNER_TEMP/vroid-clean-home-click.swift" evidence/reuse-home.png Open
-            sleep 4
-            capture reuse-open
-            grep -Fq Documents evidence/reuse-open.txt
-            grep -Fq Cancel evidence/reuse-open.txt
-            "$gui" click-label evidence/reuse-open.png model.vroid Cancel
-            sleep 2
-            capture reuse-selected
-            grep -Fq model.vroid evidence/reuse-selected.txt
-            grep -Fq Cancel evidence/reuse-selected.txt
-            "$gui" key 36
-            sleep 35
-            capture reuse-reopened
-            grep -Fq model.vroid evidence/reuse-reopened.txt
-            grep -Fxq 'Face Sets' evidence/reuse-reopened.txt
-            ! grep -Fq 'model.vroid*' evidence/reuse-reopened.txt || exit 1
-            ! grep -Fq Cancel evidence/reuse-reopened.txt || exit 1
-            cmp "$doc" evidence/model.vroid
-            echo "CHATGPT_RUNTIME_REOPEN_PASS cycle=$cycle"
-          done
           python3 - <<'PY'
-          import hashlib,json,os,zipfile
+          import hashlib, json, os, zipfile
           from pathlib import Path
-          p=Path.home()/'Documents/model.vroid'
-          with zipfile.ZipFile(p) as z:
-              assert z.testzip() is None
-          print('CHATGPT_RUNTIME_REUSE_RECEIPT '+json.dumps(dict(revision=os.environ['QUALIFICATION_REVISION'],run=os.environ['GITHUB_RUN_ID'],scope='same-runner',first_install_calls=1,reuse_install_calls=0,reopen_count=4,second_native_reopen='PASS',native_sha256=hashlib.sha256(p.read_bytes()).hexdigest(),cross_runner_reuse='NOT_RUN',public_binary_cache='NOT_USED'),sort_keys=True))
+          root = Path('evidence')
+          def digest(p):
+              return hashlib.sha256(p.read_bytes()).hexdigest()
+          before = root / 'standard-before-body.vroid'
+          after = root / 'body-candidate.vroid'
+          doc = Path.home() / 'Documents/model.vroid'
+          assert (root / 'body-stage.txt').read_text().strip() == 'BODY_FIRST_MORPH_SAVED_REOPENED'
+          assert before.read_bytes() == (root / 'model.vroid').read_bytes()
+          assert after.read_bytes() == doc.read_bytes() and before.read_bytes() != after.read_bytes()
+          with zipfile.ZipFile(before) as a, zipfile.ZipFile(after) as b:
+              assert a.testzip() is None and b.testzip() is None
+              assert len(a.namelist()) == len(set(a.namelist())) == len(b.namelist()) == len(set(b.namelist()))
+              assert set(a.namelist()) == set(b.namelist())
+              assert a.read('v1model/data.bin') != b.read('v1model/data.bin')
+          m = json.loads((root / 'body-morph.json').read_text())
+          assert m['control'] == 'Head Size'
+          assert m['status'] == 'FIRST_NATIVE_MORPH_SAVED_REOPENED_NOT_ADOPTED'
+          assert .049 <= m['after'] - m['before'] <= .051
+          assert abs(m['reopened'] - m['after']) <= .001
+          receipt = dict(revision=os.environ['QUALIFICATION_REVISION'], run=os.environ['GITHUB_RUN_ID'],
+                         operation='disposable-head-size-edit-save-reopen', before=m['before'],
+                         after=m['after'], reopened=m['reopened'], standard_sha256=digest(before),
+                         edited_sha256=digest(after), native_crc='PASS', preservation='NOT_PERFORMED')
+          print('CHATGPT_RUNTIME_EDIT_RECEIPT ' + json.dumps(receipt, sort_keys=True))
           PY
   clean-body-authoring:
     # Existing protected main-push route. Never expose environment secrets to PR code.
