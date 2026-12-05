@@ -141,7 +141,7 @@ jobs:
   chatgpt-runtime-qualification:
     # Disposable standard-document operation qualification only.
     # No protected source, checkpoint, lease, secrets or artifact upload.
-    # Q11b: local fresh standard VRM export, without any transfer.
+    # Q12: edited disposable native -> VRM -> Blender; no transfer.
     if: >-
       github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
       github.event.repository.private == false &&
@@ -337,7 +337,6 @@ jobs:
           print('CHATGPT_RUNTIME_RECEIPT revision=' + os.environ['QUALIFICATION_REVISION'] + ' run=' + os.environ['GITHUB_RUN_ID'] + ' operation=fresh-save-reopen package=25-crc-pass')
           PY
       - name: Actual detached parameter edit save and reopen
-        if: false # Q11b does not repeat the qualified Q9 edit/restart sequence.
         shell: bash
         run: |
           set -euo pipefail
@@ -368,7 +367,6 @@ jobs:
           fi
           echo CHATGPT_RUNTIME_EDIT_SAVE_REOPEN_PASS
       - name: Verify exact edited native and emit bounded receipt without upload
-        if: false # Q11b does not repeat the qualified Q9 edit/restart sequence.
         shell: bash
         env:
           QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
@@ -404,7 +402,7 @@ jobs:
           print('CHATGPT_RUNTIME_EDIT_RECEIPT ' + json.dumps(receipt, sort_keys=True))
           PY
       - name: Qualify interrupted disposable restore and exact recovery without reinstall
-        if: false # Q11b does not repeat the qualified Q9 edit/restart sequence.
+        if: false # Q12 does not repeat Q9 recovery.
         shell: bash
         env:
           QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
@@ -629,7 +627,7 @@ jobs:
           print('CHATGPT_RUNTIME_RESTART_RECEIPT '+json.dumps(dict(revision=os.environ['QUALIFICATION_REVISION'],run=os.environ['GITHUB_RUN_ID'],scope='same-runner-interrupted-disposable-restore',controlled_interrupt_resume='PASS',idempotent_resume='PASS',fault_detection='PASS',fault_quarantine='PASS',installer_calls=0,process_restart='PASS',exact_checkpoint_restore='PASS',native_reopen='PASS',reopened=v,sha256=hashlib.sha256(doc.read_bytes()).hexdigest(),crc='PASS',cross_runner_restore='NOT_RUN',crash_recovery='NOT_RUN'),sort_keys=True))
           PY
           stage RESTART_RECOVERY_PASS
-      - name: Actual fresh standard VRM export and local structural validation
+      - name: Q12 actual edited standard VRM export and local structural validation
         shell: bash
         env:
           QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
@@ -651,7 +649,8 @@ jobs:
           from import_vrm_transfer import inspect_vrm
           gui=pathlib.Path(os.environ['RUNNER_TEMP'])/'two-gui'
           doc=pathlib.Path.home()/'Documents/model.vroid'
-          copy=pathlib.Path('evidence/model.vroid')
+          copy=pathlib.Path('evidence/body-candidate.vroid')
+          baseline=pathlib.Path('evidence/model.vroid')
           out=pathlib.Path('evidence')
           name='TWO-Runtime-Probe'
           meta=dict(name=name,version='1.0',authors=['TWO'],avatarPermission='onlyAuthor',commercialUsage='personalNonProfit',allowRedistribution=False,modification='allowModification',creditNotation='required',allowExcessivelyViolentUsage=False,allowExcessivelySexualUsage=False,allowPoliticalOrReligiousUsage=False,allowAntisocialOrHateUsage=False)
@@ -661,10 +660,21 @@ jobs:
           def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
           def regular(p): return p.is_file() and not p.is_symlink()
           require((out/'clean-start-status.txt').read_text().strip()=='FRESH_STANDARD_NATIVE_SAVED_REOPENED_REVIEW_REQUIRED')
+          require((out/'body-stage.txt').read_text().strip()=='BODY_FIRST_MORPH_SAVED_REOPENED')
+          morph=json.loads((out/'body-morph.json').read_text())
+          require(morph['control']=='Head Size' and morph['status']=='FIRST_NATIVE_MORPH_SAVED_REOPENED_NOT_ADOPTED')
+          require(.049<=morph['after']-morph['before']<=.051 and abs(morph['reopened']-morph['after'])<=.001)
+          require(regular(baseline) and regular(out/'standard-before-body.vroid') and baseline.read_bytes()==(out/'standard-before-body.vroid').read_bytes())
+          baseline_sha=sha(baseline)
+          require(regular(copy) and sha(copy)!=baseline_sha)
+          with zipfile.ZipFile(baseline) as bz,zipfile.ZipFile(copy) as ez:
+              require(bz.testzip() is None and ez.testzip() is None and set(bz.namelist())==set(ez.namelist()))
+              require(bz.read('v1model/data.bin')!=ez.read('v1model/data.bin'))
+          print('Q12_EDITED_NATIVE_BINDING_PASS',flush=True)
           require(regular(doc) and regular(copy) and 0<doc.stat().st_size<=32*1024*1024)
           expected=sha(copy)
           def source_ok():
-              require(regular(doc) and regular(copy) and sha(doc)==expected==sha(copy))
+              require(regular(doc) and regular(copy) and sha(doc)==expected==sha(copy) and regular(baseline) and sha(baseline)==baseline_sha)
           source_ok()
           with zipfile.ZipFile(copy) as z: require(z.testzip() is None and 'v1model/data.bin' in z.namelist())
           require(not os.path.lexists(target))
@@ -774,8 +784,10 @@ jobs:
           time.sleep(3);digest=sha(target);raw=target.read_bytes()
           require(hashlib.sha256(raw).hexdigest()==digest==sha(target))
           source_ok();report=inspect_vrm(raw)
+          # Byte delta only, not proof of a specific geometry change.
+          require(digest!='464617b223b62bdabf6fd03d9cfd35da885060097a18167b88d56e89f6c9fff1')
           require(report['version']=='1.0' and all(type(report['meta'].get(k)) is type(v) and report['meta'][k]==v for k,v in meta.items()))
-          print('Q11B_VROID_EXPORT_RECEIPT '+json.dumps(dict(scope='fresh-disposable-standard-local-only',revision=os.environ['QUALIFICATION_REVISION'],run=os.environ['GITHUB_RUN_ID'],native_sha256=expected,vrm_sha256=digest,bytes=len(raw),version=report['version'],humanoid=len(report['humanoid_bones']),expressions=len(report['expressions']),skins=report['skins'],uv_primitives=report['uv_primitives'],skin_primitives=report['skin_primitives'],images=report['images'],metadata='PASS',source_unchanged='PASS',preservation='NOT_PERFORMED',blender_import='NOT_RUN'),sort_keys=True),flush=True)
+          print('Q11B_VROID_EXPORT_RECEIPT '+json.dumps(dict(scope='edited-disposable-standard-local-only',baseline_native_sha256=baseline_sha,head_size_before=morph['before'],head_size_after=morph['after'],head_size_reopened=morph['reopened'],revision=os.environ['QUALIFICATION_REVISION'],run=os.environ['GITHUB_RUN_ID'],native_sha256=expected,vrm_sha256=digest,bytes=len(raw),version=report['version'],humanoid=len(report['humanoid_bones']),expressions=len(report['expressions']),skins=report['skins'],uv_primitives=report['uv_primitives'],skin_primitives=report['skin_primitives'],images=report['images'],metadata='PASS',source_unchanged='PASS',preservation='NOT_PERFORMED',blender_import='NOT_RUN'),sort_keys=True),flush=True)
           PY
           "$RUNNER_TEMP/q11b-venv/bin/python" -m py_compile "$RUNNER_TEMP/q11b-export.py"
           "$RUNNER_TEMP/q11b-venv/bin/python" "$RUNNER_TEMP/q11b-export.py" > q11b.log 2>&1 || {
@@ -784,6 +796,7 @@ jobs:
             exit 1
           }
           grep -E '^Q11B_(STAGE [a-z0-9-]+|META_STATE (ready|options|unknown)|FIELD_PASS (name|version|creator))$' q11b.log
+          grep '^Q12_EDITED_NATIVE_BINDING_PASS$' q11b.log
           grep '^Q11B_VROID_EXPORT_RECEIPT ' q11b.log
       - name: Q11c same runner signed Blender import and independent native reopen
         shell: bash
@@ -813,10 +826,12 @@ jobs:
           assert len(rows)==1
           r=json.loads(rows[0])
           assert r['run']==os.environ['GITHUB_RUN_ID'] and r['revision']==os.environ['QUALIFICATION_REVISION']
-          assert r['scope']=='fresh-disposable-standard-local-only' and r['metadata']=='PASS' and r['source_unchanged']=='PASS'
+          assert r['scope']=='edited-disposable-standard-local-only' and r['metadata']=='PASS' and r['source_unchanged']=='PASS'
+          assert .049<=r['head_size_after']-r['head_size_before']<=.051 and abs(r['head_size_reopened']-r['head_size_after'])<=.001
           for path,key in zip(sys.argv[1:],('vrm_sha256','native_sha256')):
               p=Path(path);assert p.is_file() and not p.is_symlink() and hashlib.sha256(p.read_bytes()).hexdigest()==r[key]
-          assert Path(sys.argv[2]).read_bytes()==Path('evidence/model.vroid').read_bytes()
+          assert Path(sys.argv[2]).read_bytes()==Path('evidence/body-candidate.vroid').read_bytes()
+          assert hashlib.sha256(Path('evidence/model.vroid').read_bytes()).hexdigest()==r['baseline_native_sha256']!=r['native_sha256']
           print('Q11C_EXPORT_BINDING_PASS')
           PY
           # Official release list + independently corroborated pin; compare live upstream
@@ -900,8 +915,11 @@ jobs:
           assert q['morph_bindings']==r['rig_probe']['morph_bindings']
           assert q['spring_counts']==r['rig_probe']['spring_counts']
           assert sha(w/'probe.blend')==r['blend_sha256']
-          assert native.read_bytes()==Path('evidence/model.vroid').read_bytes()
-          print('Q11C_CHAIN_RECEIPT '+json.dumps(dict(scope='actual-vroid-same-macos-runner',blender=r['blender'],addon=r['addon'],vrm_sha256=sha(vrm),blend_sha256=sha(w/'probe.blend'),native_sha256=sha(native),humanoid=len(q['humanoid_mapping']),expressions=len(source['expressions']),weighted_pose_probes=5,embedded_image_matches=len(q['embedded_images']),independent_process_reopen='PASS',source_unchanged='PASS',cross_runner_restore='NOT_RUN',preservation='NOT_PERFORMED'),sort_keys=True),flush=True)
+          assert native.read_bytes()==Path('evidence/body-candidate.vroid').read_bytes()
+          er=[json.loads(s.removeprefix('Q11B_VROID_EXPORT_RECEIPT ')) for s in Path('q11b.log').read_text().splitlines() if s.startswith('Q11B_VROID_EXPORT_RECEIPT ')]
+          assert len(er)==1 and er[0]['native_sha256']==sha(native) and er[0]['vrm_sha256']==sha(vrm)
+          assert er[0]['baseline_native_sha256']==sha(Path('evidence/model.vroid'))!=sha(native)
+          print('Q11C_CHAIN_RECEIPT '+json.dumps(dict(scope='actual-edited-vroid-same-macos-runner',baseline_native_sha256=er[0]['baseline_native_sha256'],head_size_before=er[0]['head_size_before'],head_size_after=er[0]['head_size_after'],head_size_reopened=er[0]['head_size_reopened'],blender=r['blender'],addon=r['addon'],vrm_sha256=sha(vrm),blend_sha256=sha(w/'probe.blend'),native_sha256=sha(native),humanoid=len(q['humanoid_mapping']),expressions=len(source['expressions']),weighted_pose_probes=5,embedded_image_matches=len(q['embedded_images']),independent_process_reopen='PASS',source_unchanged='PASS',cross_runner_restore='NOT_RUN',preservation='NOT_PERFORMED'),sort_keys=True),flush=True)
           PY
           "$blender" -b "$work/probe.blend" --python-exit-code 1 --python "$work/reopen.py" -- "$work" "$vrm" "$native" "$scripts" > "$work/reopen.log" 2>&1 || { echo Q11C_INDEPENDENT_REOPEN_BLOCKED; exit 1; }
           grep '^Q11C_CHAIN_RECEIPT ' "$work/reopen.log"
