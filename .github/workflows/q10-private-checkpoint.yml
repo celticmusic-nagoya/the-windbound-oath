@@ -1,8 +1,13 @@
 # REVIEW ONLY. This file is not in .github/workflows. Both protected jobs are hard-disabled.
 # Do not install/activate until independent review and exact-scope trusted-main delivery authority.
 # Director approval reference: #748 comment 7437448892 (Q10 disposable only).
-name: Q10 disposable VRoid private preservation (review candidate)
+name: Q10 disposable VRoid private preservation (disabled review)
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/q10-private-checkpoint.yml'
+      - 'tools/production_qa/*checkpoint*.py'
+      - 'tools/production_qa/*q10_worker.py'
   push:
     branches: [main]
     paths: ['.github/workflows/q10-private-checkpoint.yml']
