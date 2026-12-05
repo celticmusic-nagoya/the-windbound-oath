@@ -1,0 +1,269 @@
+{
+  "schema": "two.env.v13.grade_candidate.receipt.v1",
+  "status": "HISTORICAL_READ_ONLY_NUMERICAL_CANDIDATE",
+  "authority_main": "a2ab41e51f9e37f689102f63842d6c4b2d2cdc73",
+  "hq_head": "9064c3163f2907d63f1e5fde83da9c709348f3b1",
+  "source_native_sha256": "c7abc4d59ea235be0aa785239a7b55563ad608afc9428fbd81207d282cd34691",
+  "source_raw_sha256": "e400cac041f0f0157c6ee9db95e27c47e527ab5e3558f9c88ace3ff8c51fff27",
+  "source_previous_receipt_blob": "636713e2f93026c5d6e37dae3f8ab7e852963b95",
+  "terrain": {
+    "vertices": 2622,
+    "triangles": 4836,
+    "frozen_vertices": 609,
+    "seam_xy_vertices": 200,
+    "boundary_vertices": 402,
+    "protected_counts": {
+      "V13_paving_stonework": 95,
+      "V13_unengraved_standing_stone": 4,
+      "V13_landmark_tree": 26,
+      "HOME": 35,
+      "house_a": 28,
+      "inn": 46,
+      "provisional_central_road": 183
+    }
+  },
+  "method": "Actual saved V13 mesh vertices; barycentric hits on all four source ground meshes, signed plinth residual, rigid vertical minimax, then scipy HiGHS linear programming for shop free support vertices, frozen source seams/boundaries and protected triangle vertex sets. Directional edge grade <= max(existing,.30). Float32 world-Z simulation recheck, no actual Blender save.",
+  "trial_parameters": {
+    "max_residual_BU": 0.08,
+    "solver_target_BU": 0.075,
+    "max_terrain_delta_BU": 0.4,
+    "max_building_dz_BU": 0.5,
+    "edge_grade": 0.3,
+    "building_mask_margin_BU": 0.5,
+    "central_road_halfwidth_BU": 2.5,
+    "formal": false
+  },
+  "foundation": {
+    "house_b": {
+      "samples": 228,
+      "source_xy": [
+        -26,
+        9
+      ],
+      "target_xy": [
+        -24,
+        -9.1
+      ],
+      "yaw_deg": 180,
+      "initial_min": -0.09595942511064376,
+      "initial_max": 0.011379936710000038,
+      "building_dz_BU": 0.04228974420032186,
+      "float32_max_abs_BU": 0.053669680048054114,
+      "changed_vertices": 0
+    },
+    "shop": {
+      "samples": 260,
+      "source_xy": [
+        31.5,
+        8.8
+      ],
+      "target_xy": [
+        26,
+        -9.8
+      ],
+      "yaw_deg": 180,
+      "initial_min": -0.3417033946959691,
+      "initial_max": 0.010588040575385094,
+      "rigid_dz_BU": 0.165557677060292,
+      "rigid_max_abs_BU": 0.1761457176356771,
+      "building_dz_BU": 0.06516228877007961,
+      "max_terrain_delta_BU": 0.2315305979315463,
+      "float32_max_abs_BU": 0.07500000522822131,
+      "changed_vertices": 11,
+      "changed_triangles": 42,
+      "free_support_vertices": 11,
+      "protected_support_vertices": 13,
+      "max_old_triangle_grade": 0.1648445045911492,
+      "max_new_triangle_grade": 0.2720169924882378,
+      "lp_status": 0
+    }
+  },
+  "patch": [
+    {
+      "mesh": "V9_east_grade",
+      "vertex_index": 20,
+      "xyz_before": [
+        25,
+        -7.5,
+        0
+      ],
+      "delta_z_BU": 0.2315305979315463
+    },
+    {
+      "mesh": "V9_east_grade",
+      "vertex_index": 21,
+      "xyz_before": [
+        27.5,
+        -7.5,
+        0
+      ],
+      "delta_z_BU": 0.2315305979315463
+    },
+    {
+      "mesh": "V9_east_grade",
+      "vertex_index": 22,
+      "xyz_before": [
+        30,
+        -7.5,
+        0
+      ],
+      "delta_z_BU": 0.10083724380510983
+    },
+    {
+      "mesh": "V10_perimeter_heightfield",
+      "vertex_index": 731,
+      "xyz_before": [
+        22.5,
+        -15,
+        0.43394696712493896
+      ],
+      "delta_z_BU": -0.2088430173338487
+    },
+    {
+      "mesh": "V10_perimeter_heightfield",
+      "vertex_index": 732,
+      "xyz_before": [
+        25,
+        -15,
+        0.4482724666595459
+      ],
+      "delta_z_BU": -0.2315305979315463
+    },
+    {
+      "mesh": "V10_perimeter_heightfield",
+      "vertex_index": 733,
+      "xyz_before": [
+        27.5,
+        -15,
+        0.4544607400894165
+      ],
+      "delta_z_BU": -0.23153059793154626
+    },
+    {
+      "mesh": "V10_perimeter_heightfield",
+      "vertex_index": 734,
+      "xyz_before": [
+        30,
+        -15,
+        0.45211905241012573
+      ],
+      "delta_z_BU": -0.2315305979315463
+    },
+    {
+      "mesh": "V10_perimeter_heightfield",
+      "vertex_index": 794,
+      "xyz_before": [
+        22.5,
+        -12.5,
+        0.13965167105197906
+      ],
+      "delta_z_BU": -0.14019107664930985
+    },
+    {
+      "mesh": "V10_perimeter_heightfield",
+      "vertex_index": 795,
+      "xyz_before": [
+        25,
+        -12.5,
+        0.1410563588142395
+      ],
+      "delta_z_BU": -0.16316735194647566
+    },
+    {
+      "mesh": "V10_perimeter_heightfield",
+      "vertex_index": 796,
+      "xyz_before": [
+        27.5,
+        -12.5,
+        0.14002656936645508
+      ],
+      "delta_z_BU": -0.13968166526252354
+    },
+    {
+      "mesh": "V10_perimeter_heightfield",
+      "vertex_index": 797,
+      "xyz_before": [
+        30,
+        -12.5,
+        0.13650041818618774
+      ],
+      "delta_z_BU": -0.1383800817223297
+    }
+  ],
+  "plant_mask": [
+    {
+      "id": "HOME",
+      "lo": [
+        -6.75,
+        2.7743544578552246
+      ],
+      "hi": [
+        6.551140785217285,
+        12.777795314788818
+      ]
+    },
+    {
+      "id": "house_a",
+      "lo": [
+        -20.504053115844727,
+        3.5195021629333496
+      ],
+      "hi": [
+        -11.49596881866455,
+        11.761137962341309
+      ]
+    },
+    {
+      "id": "inn",
+      "lo": [
+        11.69603157043457,
+        2.340000629425049
+      ],
+      "hi": [
+        25.600000381469727,
+        13.760000228881836
+      ]
+    },
+    {
+      "id": "house_b",
+      "lo": [
+        -28,
+        -13.659999465942382
+      ],
+      "hi": [
+        -19.75,
+        -3.2966505050659176
+      ]
+    },
+    {
+      "id": "shop",
+      "lo": [
+        21.349998474121094,
+        -14.960000038146973
+      ],
+      "hi": [
+        30.260881423950195,
+        -3.6725006103515625
+      ]
+    }
+  ],
+  "vegetation": {
+    "saved_name_family_render_bit_inventory": 162,
+    "conservative_xy_overlaps_with_five_building_masks_or_paving_or_central_road": 0,
+    "affected_patch_aabb_hits_in_scanned_scene_object_families": 0,
+    "not_root_or_runtime_QA": true
+  },
+  "evidence": {
+    "first_solve_report_sha256": "a75e462519a8dc8cb601be2f10e590f52abd5ee6797b9a9485f987258c18f56a",
+    "final_report_sha256": "9d7a99c56f9898654402ecc796bf761c1fe039f53005b0b6389cfbdf9b5c8c7b",
+    "script_sha256": "9070eacdfed6e57bdea77e3a63e7c08b6031829a9d6852aa07780c01656a9dbe",
+    "local_bundle_sha256": "006df82d352e89f17728944cf129e44a2ff1ee2a08836164745d88467e51349d",
+    "storage": "conversation attachment; not remote binary or full script preservation"
+  },
+  "limits": [
+    "Historical saved mesh only, no latest protected native, no evaluated Blender scene.",
+    "No source mutation. Candidate patch must be applied only to separately authorized exact-source work copy after review; no world unit conversion or formal tolerances.",
+    "Plant inventory uses name family/saved render restriction bit, not evaluated visibility; no doorway corridors, water, root or swept actor tests.",
+    "Slope increases on affected triangles; no G2/G4 or actual render. No adoption/merge/publication of native/additional cost."
+  ]
+}
