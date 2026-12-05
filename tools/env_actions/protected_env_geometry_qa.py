@@ -185,27 +185,47 @@ def collection_snapshot():
     }
 
 
+def floor_stations(contract):
+    stations = contract["interior_probes"]
+    require(isinstance(stations, dict) and len(stations) >= 5, "insufficient hollow stations")
+    require(all(isinstance(name, str) and name and isinstance(xy, (list, tuple))
+                and len(xy) == 2 and all(type(v) in (int, float) and math.isfinite(v) for v in xy)
+                for name, xy in stations.items()), "invalid hollow station")
+    # Blender's vectors store float32. Reject sites that collapse to the same ray origin.
+    require(len({tuple(Vector(xy)) for xy in stations.values()}) == len(stations),
+            "duplicate hollow station coordinates")
+    return {name: list(xy) for name, xy in stations.items()}
+
+
+def expected_parts(contract):
+    names = contract["expected_new_objects"]
+    require(isinstance(names, list) and all(isinstance(name, str) and name for name in names)
+            and len(set(names)) == len(names), "invalid new object inventory")
+    return set(names)
+
+
 def village_snapshot(contract):
     dg=bpy.context.evaluated_depsgraph_get()
     target=bpy.data.objects.get(contract["aftermath_object"])
     peaceful=bpy.data.objects.get(contract["peaceful_object"])
     require(target and peaceful and target!=peaceful and target.type=="MESH","village objects missing")
     tree=bvh(world_triangles(target,dg))
-    probes=[]
-    require(len(contract["interior_probes"])>=5,"insufficient hollow probes")
-    for xy in contract["interior_probes"]:
+    probes={}
+    stations = floor_stations(contract)
+    for name, xy in stations.items():
         origin=Vector((xy[0],xy[1],contract["ray_start_z"]))
         loc,_,_,_=tree.ray_cast(origin,Vector((0,0,-1)),contract["ray_length"])
-        probes.append(None if loc is None else float(loc.z))
+        probes[name] = None if loc is None else float(loc.z)
     return {"objects":{o.name:hash_mesh(o,dg) for o in bpy.data.objects},
-            "target":target.name,"peaceful":peaceful.name,"interior_ray_hit_z":probes,
+            "target":target.name,"peaceful":peaceful.name,"interior_ray_hit_z":probes, "floor_stations":stations,
             "collection_state":collection_snapshot(),
             "scene":bpy.context.scene.name, "active_view_layer":bpy.context.view_layer.name,
             "view_layers":layer_snapshot(bpy.context.scene, peaceful)}
 
 
 def compare_village(before,after,contract):
-    target=contract["aftermath_object"]; prefix=contract["new_object_prefix"]
+    target=contract["aftermath_object"]
+    expected = expected_parts(contract)
     require(before["target"]==after["target"]==target and
             before["peaceful"]==after["peaceful"]==contract["peaceful_object"],"identity drift")
     old,new=before["objects"],after["objects"]
@@ -213,20 +233,23 @@ def compare_village(before,after,contract):
     missing=set(old)-set(new)
     changed=sorted(k for k in old if k in new and old[k]!=new[k] and k!=target)
     added=sorted(set(new)-set(old))
-    bad_added=[k for k in added if not k.startswith(prefix)]
+    bad_added=sorted(set(added)-expected)
+    absent_added=sorted(expected-set(added))
     lo,hi=contract["floor_hit_range"]
     before_hits=before["interior_ray_hit_z"]; after_hits=after["interior_ray_hit_z"]
-    require(len(before_hits)==len(after_hits)==len(contract["interior_probes"]),"probe count drift")
+    stations = floor_stations(contract)
+    require(before_hits.keys() == after_hits.keys() == stations.keys()
+            and before["floor_stations"] == after["floor_stations"] == stations, "station identity drift")
     floor=lambda z:z is not None and lo<=z<=hi
-    b=sum(floor(z) for z in before_hits); a=sum(floor(z) for z in after_hits)
+    b=sum(floor(z) for z in before_hits.values()); a=sum(floor(z) for z in after_hits.values())
     minimum=contract["minimum_floor_hits"]
     require(type(minimum) is int and 1<=minimum<=len(after_hits),"invalid probe minimum")
     collections_changed=before["collection_state"]!=after["collection_state"]
     layers_changed = any(before[key] != after[key] for key in ("scene", "active_view_layer", "view_layers"))
     ok = (not missing and not changed and not bad_added and not collections_changed
-          and not layers_changed and a >= minimum and a > b)
+          and not absent_added and not layers_changed and a >= minimum and a > b)
     return {"state":"LOCAL_HOLLOW_QA_PASS" if ok else "HOLD","missing_objects":sorted(missing),
-            "changed_protected_objects":changed,"unexpected_new_objects":bad_added,
+            "changed_protected_objects":changed,"unexpected_new_objects":bad_added,"missing_expected_new_objects":absent_added,
             "added_objects":added,"collection_state_changed":collections_changed,"view_layer_state_changed":layers_changed,
             "floor_hits_before":b,"floor_hits_after":a,
             "total_probes":len(after_hits),"collision":"NOT_RUN","scene_32_views":"NOT_RUN","G2":"NOT_RUN"}
@@ -273,7 +296,10 @@ def render_village(contract,out,label, *, denoise=True):
     scene.render.resolution_x=640;scene.render.resolution_y=360;scene.render.resolution_percentage=100
     scene.render.image_settings.file_format="PNG"
     p=bpy.data.objects[contract["peaceful_object"]]; a=bpy.data.objects[contract["aftermath_object"]]
-    parts=[o for o in bpy.data.objects if o.name.startswith(contract["new_object_prefix"])]
+    parts = [bpy.data.objects.get(name) for name in sorted(expected_parts(contract))]
+    require(all((obj is None if label == "before" else obj is not None) for obj in parts),
+            "phase addition inventory mismatch")
+    parts = [] if label == "before" else parts
     hidden=[bpy.data.objects.get(n) for n in contract["phase_hidden_objects"]]
     require(all(o and o not in (a,p) and o not in parts for o in hidden),"phase visibility inventory")
     previous_camera = scene.camera
@@ -330,8 +356,8 @@ def selftest():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     target=cube("burnt",(0,0,1),(1,1,1))
     peaceful=cube("peaceful",(4,0,1),(1,1,1))
-    c={"aftermath_object":"burnt","peaceful_object":"peaceful","new_object_prefix":"aftermath-",
-       "interior_probes":[[-0.5,-0.5],[-0.5,0.5],[0,0],[0.5,-0.5],[0.5,0.5]],
+    c={"aftermath_object":"burnt","peaceful_object":"peaceful","expected_new_objects":[],
+       "interior_probes":{"F01":[-0.5,-0.5],"F02":[-0.5,0.5],"F03":[0,0],"F04":[0.5,-0.5],"F05":[0.5,0.5]},
        "ray_start_z":4,"ray_length":8,"floor_hit_range":[-0.01,0.05],"minimum_floor_hits":5}
     parent=bpy.data.collections.new("fixture parent")
     bpy.context.scene.collection.children.link(parent)
@@ -378,8 +404,29 @@ def selftest():
     peaceful.location.x+=0.1;bpy.context.view_layer.update()
     assert compare_village(before,village_snapshot(c),c)["state"]=="HOLD"
     peaceful.location.x-=0.1;bpy.context.view_layer.update()
-    cube("unexpected",(9,0,0),(1,1,1));bpy.context.view_layer.update()
-    assert compare_village(before,village_snapshot(c),c)["state"]=="HOLD"
+    duplicate = dict(c, interior_probes=dict(c["interior_probes"], F02=c["interior_probes"]["F01"]))
+    try:
+        village_snapshot(duplicate)
+    except ValueError as exc:
+        assert str(exc) == "duplicate hollow station coordinates"
+    else:
+        raise AssertionError("duplicate floor station accepted")
+    drifted = dict(c, interior_probes=dict(c["interior_probes"]))
+    drifted["interior_probes"]["F06"] = drifted["interior_probes"].pop("F05")
+    try:
+        compare_village(before, village_snapshot(c), drifted)
+    except ValueError as exc:
+        assert str(exc) == "station identity drift"
+    else:
+        raise AssertionError("floor station identity drift accepted")
+    part = cube("aftermath-unexpected",(9,0,0),(1,1,1))
+    bpy.context.view_layer.update()
+    assert compare_village(before,village_snapshot(c),c)["unexpected_new_objects"] == [part.name]
+    expected = dict(c, expected_new_objects=["aftermath-reviewed"])
+    assert compare_village(before,village_snapshot(c),expected)["state"] == "HOLD"
+    part.name = "aftermath-reviewed"
+    assert compare_village(before,village_snapshot(c),expected)["state"] == "LOCAL_HOLLOW_QA_PASS"
+    print("C6H_STATION_AND_ADDITION_INVENTORY_PASS")
     print("ENV_EVALUATED_GEOMETRY_SELFTEST_PASS (collection hierarchy, four View Layer flags, use, object visibility, restoration)")
 
 def render_fixture(out):
@@ -396,7 +443,7 @@ def render_fixture(out):
     scene.world=bpy.data.worlds.new("fixture world");scene.world.use_nodes=True
     scene.world.node_tree.nodes["Background"].inputs["Color"].default_value=(.65,.65,.65,1)
     scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value=1
-    c={"aftermath_object":"burnt","peaceful_object":"peaceful","new_object_prefix":"aftermath-",
+    c={"aftermath_object":"burnt","peaceful_object":"peaceful","expected_new_objects":[],
        "phase_hidden_objects":[],"views":[{"location":[4,-6,4],"target":[0,0,0],"lens_mm":35},
                                          {"location":[-4,-6,3],"target":[0,0,0],"lens_mm":35}]}
     scene.render.film_transparent = True
