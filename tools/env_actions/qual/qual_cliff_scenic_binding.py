@@ -297,7 +297,37 @@ def fixture():
     report=json.loads((out/"scenic_fixture.json").read_bytes())
     test("all_sample_ids",len(report["rows"])==408 and len({(x["face"],x["kind"]) for x in report["rows"]})==408)
     test("classification",report["sample_counts"]=={"removed":{"meadow":144},"added":{"meadow":264}})
-    test("three_same_xy_stations",len(report["stations"])==3 and all(x["within_band"] and abs(x["cover_same_xy_m"]-.9)<.00001 for x in report["stations"]))
+    # The BVH uses float32 vectors. A synthetic ray from z=5 has float32
+    # spacing 2**-21 H; allow four such ULPs for the fixture arithmetic only.
+    # Retain the actual production band and report the old fixture criterion.
+    expected_cover=(.9-.864)*H
+    fixture_numeric_bound=4*2**-21*H
+    print("CLIFF_SYNTHETIC_STATION_VALUES",json.dumps(dict(stations=report["stations"],
+          expected=expected_cover,old_fixture_tolerance=.00001,
+          fixture_numeric_bound=fixture_numeric_bound),sort_keys=True),flush=True)
+    test("three_same_xy_stations",len(report["stations"])==3 and all(
+        x["within_band"] and abs(x["cover_same_xy_m"]-expected_cover)<=fixture_numeric_bound
+        for x in report["stations"]))
+    # A separate exactly representable plane/rock-height pair verifies the
+    # same native BVH arithmetic without decimal source-coordinate rounding.
+    scene_obj=bpy.data.objects["fixture_scenic"]
+    for vertex in scene_obj.data.vertices:
+        vertex.co.z=.875
+    scene_obj.data.update()
+    bpy.context.view_layer.update()
+    exact_audit=dict(audit,cover_fail=[dict(s,top_z_H=.83984375) for s in audit["cover_fail"]])
+    exact_ab=json_pin(deps/"audit.json",exact_audit)
+    exact_cfg=json.loads(cfg.read_text())
+    exact_cfg["audit_blob"]=exact_ab
+    cfg.write_text(json.dumps(exact_cfg))
+    scenic_native(cfg,out/"scenic_exact_binary_fixture.json")
+    exact_report=json.loads((out/"scenic_exact_binary_fixture.json").read_bytes())
+    exact_expected=(.875-.83984375)*H
+    print("CLIFF_SYNTHETIC_BINARY_STATIONS",json.dumps(dict(stations=exact_report["stations"],
+          expected=exact_expected),sort_keys=True),flush=True)
+    test("binary_exact_stations",len(exact_report["stations"])==3 and all(
+        x["within_band"] and abs(x["cover_same_xy_m"]-exact_expected)<=.00001
+        for x in exact_report["stations"]))
     test("evaluated_mesh",report["vertices"]==4 and report["triangles"]==2)
     for image,path in previous:
         image.filepath=path;image.reload()
