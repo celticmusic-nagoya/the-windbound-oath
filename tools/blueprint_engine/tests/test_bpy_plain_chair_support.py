@@ -125,6 +125,50 @@ def phase_worker_source():
         (out/('motion_'+label+'.json')).write_text''')
     compile(s,'P04F4 worker','exec');return s
 
+
+# F5: evaluate actual lower-foot contact and standing root before the chair fit.
+# Keep the exact F4 diagnostic thresholds and independently refit seat height.
+CALIBRATION = '''
+    def standing_trial(pitch,shift):
+        nonlocal foot_pitch_deg,standing_shift_m
+        foot_pitch_deg=pitch;standing_shift_m=shift
+        _,vs=solve_motion('chair_sit',0.,{})
+        rr,_=evaluated();world=world_points(vs,rr)
+        row=dict(frame=1.,chair=chair_review(world))
+        support=phase_review(world,rr,row)
+        area,lengths,hits=metrics_for(vs);ar=area/base_area;er=lengths/base_edges
+        floor=max(0.,ground-min(p.z for p in world))
+        pivot=max(math.hypot(world[pivot_ids[k]['toe']].x-rest[pivot_ids[k]['toe']].x,world[pivot_ids[k]['toe']].y-rest[pivot_ids[k]['toe']].y) for k in ('L','R'))
+        ankle=max((rr.matrix_world@rr.pose.bones['foot.'+k].head-bpy.data.objects['Target.leg.'+k].matrix_world.translation).length for k in ('L','R'))
+        strain=int(np.count_nonzero((ar<.10)|(ar>4.0)))+int(np.count_nonzero((er<.25)|(er>3.0)))
+        valid=bool(support['feet']['valid'] and not hits and not strain and not np.any(area<=1e-12) and row['chair']['total']==0 and floor<.005 and pivot<.005 and ankle<.001)
+        result=dict(pitch_deg=pitch,standing_shift_m=shift,eligible=valid,feet=support['feet'],centroid_m=support['center_m'],floor_m=floor,pivot_m=pivot,ankle_m=ankle,intersections=len(hits),strain=strain)
+        print('TWO_PLAIN_RIG_F5_CALIBRATION '+json.dumps(result,allow_nan=False,separators=(',',':')),flush=True)
+        return result
+    calibration=[standing_trial(p,0.) for p in (0.,-12.,-8.,-4.,4.,8.,12.)]
+    def rank_standing(r):
+        return (r['feet']['min_signed_line_m'],r['feet']['area_m2'],-abs(r['pitch_deg']),-abs(r['standing_shift_m']))
+    eligible=[r for r in calibration if r['eligible']]
+    chosen=max(eligible,key=rank_standing) if eligible else calibration[0]
+    calibration.extend(standing_trial(chosen['pitch_deg'],s) for s in (-.04,-.08,-.12))
+    eligible=[r for r in calibration if r['eligible']]
+    chosen=max(eligible,key=rank_standing) if eligible else calibration[0]
+    foot_pitch_deg=chosen['pitch_deg'];standing_shift_m=chosen['standing_shift_m']
+'''
+
+def calibrated_worker_source():
+    s=phase_worker_source()
+    s=repair.replace_once(s,'    def motion_packet(label,t):','    foot_pitch_deg=0.\\n    standing_shift_m=0.\\n    def motion_packet(label,t):'.replace('\\n','\n'))
+    s=repair.replace_once(s,'root=Vector((0,.23*posterior,-.035+(seat_end_z+.035)*wave))',
+        'root=Vector((0,.23*posterior+standing_shift_m*(1-wave),-.035+(seat_end_z+.035)*wave))')
+    s=repair.replace_once(s,'want=pb.bone.matrix_local.copy();want.translation=pb.head',
+        "want=Matrix.Rotation(math.radians(foot_pitch_deg),4,'X')@pb.bone.matrix_local;want.translation=pb.head")
+    s=repair.replace_once(s,'    seat_end_z=-.32','    seat_end_z=-.32\n'+CALIBRATION)
+    s=repair.replace_once(s,"        (out/('motion_'+label+'.json')).write_text",'''        q.update(calibration=calibration,calibration_chosen=chosen,calibration_eligible=bool(eligible))
+        q['f5_verdict']='PASS' if q['f4_verdict']=='PASS' and eligible else 'HOLD'
+        (out/('motion_'+label+'.json')).write_text''')
+    compile(s,'P04F5 worker','exec');return s
+
 class ChairPhaseTest(unittest.TestCase):
     def test_hull_negative_controls(self):
         ns={'math':math};exec(HULL_SOURCE,ns);h=ns['hull_metrics']
@@ -140,16 +184,18 @@ class ChairPhaseTest(unittest.TestCase):
         summary=ns2['phase_summary']([{'frame':1.,'phase_support':{'active':{'valid':True,'min_signed_line_m':np.float64(-.3)}}}])
         self.assertIs(type(summary['outside']),int)
         json.dumps(summary,allow_nan=False)
-        phase_worker_source()
+        phase_worker_source();calibrated_worker_source()
 
     def test_native_phase_diagnostics(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);worker=root/'worker.py';worker.write_text(phase_worker_source());out=root/'out'
+            root=Path(tmp);worker=root/'worker.py';worker.write_text(calibrated_worker_source());out=root/'out'
             p=subprocess.run([sys.executable,'-I',str(worker),str(out)],capture_output=True,text=True,timeout=480)
-            if p.returncode:print('TWO_PLAIN_RIG_P04F4_FAILURE '+(p.stdout+p.stderr)[-24000:],flush=True)
+            if p.returncode:print('TWO_PLAIN_RIG_P04F5_FAILURE '+(p.stdout+p.stderr)[-24000:],flush=True)
             self.assertEqual(p.returncode,0,(p.stdout+p.stderr)[-24000:])
             q=json.loads((out/'motion_library.json').read_text())[0]
             self.assertEqual(q['samples'],145)
             self.assertEqual(q['f4_verdict'],'PASS' if q['verdict']=='PASS' and q['phase_proxy_verdict']=='PASS' and q['all_frame_coordinate_hash_mismatches']==0 else 'HOLD')
             self.assertEqual(hashlib.sha256((out/'motion_chair_sit.blend').read_bytes()).hexdigest(),q['native_sha256'])
-            print('TWO_PLAIN_RIG_P04F4 '+json.dumps(q,separators=(',',':')),flush=True)
+            self.assertEqual(len(q['calibration']),10)
+            self.assertEqual(q['f5_verdict'],'PASS' if q['f4_verdict']=='PASS' and q['calibration_eligible'] else 'HOLD')
+            print('TWO_PLAIN_RIG_P04F5 '+json.dumps(q,separators=(',',':')),flush=True)
