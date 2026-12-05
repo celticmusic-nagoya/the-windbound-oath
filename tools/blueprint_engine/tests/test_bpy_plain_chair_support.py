@@ -39,6 +39,7 @@ class ChairSupportTest(unittest.TestCase):
             with self.subTest(lean=lean),tempfile.TemporaryDirectory() as tmp:
                 root=Path(tmp);worker=root/'worker.py';worker.write_text(worker_source(lean));out=root/'out'
                 p=subprocess.run([sys.executable,'-I',str(worker),str(out)],capture_output=True,text=True,timeout=480)
+                if p.returncode:print('TWO_PLAIN_RIG_P04F3_FAILURE lean='+str(lean)+' '+(p.stdout+p.stderr)[-24000:],flush=True)
                 self.assertEqual(p.returncode,0,(p.stdout+p.stderr)[-24000:])
                 q=json.loads((out/'motion_library.json').read_text())[0]
                 self.assertEqual(q['samples'],145);self.assertEqual(q['chair_parts'],6)
@@ -47,3 +48,86 @@ class ChairSupportTest(unittest.TestCase):
                 self.assertEqual(q['f3_verdict'],'PASS' if q['verdict']=='PASS' and q['min_support_margin_m']>=0 else 'HOLD')
                 self.assertEqual(hashlib.sha256((out/'motion_chair_sit.blend').read_bytes()).hexdigest(),q['native_sha256'])
                 print('TWO_PLAIN_RIG_P04F3 '+json.dumps(q,separators=(',',':')),flush=True)
+
+
+# F4: phase/contact diagnostics, separate from the legacy F3 proxy.
+HULL_SOURCE = '''
+def hull_metrics(points, center):
+    pts=sorted(set((float(p[0]),float(p[1])) for p in points))
+    def cross(o,a,b):return (a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0])
+    def half(seq):
+        h=[]
+        for p in seq:
+            while len(h)>=2 and cross(h[-2],h[-1],p)<=0:h.pop()
+            h.append(p)
+        return h
+    hull=half(pts)[:-1]+half(reversed(pts))[:-1]
+    edges=list(zip(hull,hull[1:]+hull[:1]))
+    area=abs(sum(a[0]*b[1]-a[1]*b[0] for a,b in edges))*.5
+    valid=len(hull)>=3 and area>1e-8 and all(math.isfinite(float(x)) for x in center)
+    margin=min(cross(a,b,center)/math.hypot(b[0]-a[0],b[1]-a[1]) for a,b in edges) if valid else None
+    return dict(valid=valid,area_m2=area,hull=hull,min_signed_line_m=margin)
+'''
+
+PHASE_SOURCE = '''
+    def phase_review(world,rr,row):
+        v=np.asarray([tuple(p) for p in world],dtype=float);tv=v[tr]
+        origin=v.mean(axis=0);a,b,c=(tv[:,i]-origin for i in range(3))
+        vol6=np.einsum('ij,ij->i',a,np.cross(b,c));total=float(vol6.sum())
+        center=origin+((a+b+c)*vol6[:,None]).sum(axis=0)/(4*total)
+        assert np.isfinite(center).all()
+        feet={side:[i for i in foot_ids[side] if abs(v[i,2]-rest_z[side])<=.003] for side in ('L','R')}
+        lo,hi=bounds['Seat']
+        seat=[int(i) for i in np.flatnonzero(np.all((v[:,:2]>=lo[:2]+.002)&(v[:,:2]<=hi[:2]-.002),axis=1)&(np.abs(v[:,2]-hi[2])<=.003)) if names[i] in ('pelvis','thigh.L','thigh.R')]
+        foot_ids_all=feet['L']+feet['R']
+        t=(row['frame']-1)/72
+        phase='standing' if t in (0,1) else ('descent' if t<.4 else ('dwell' if t<=.6 else 'rise'))
+        # Near-contact is not a measurement of load. Require bilateral seat
+        # proximity for the combined diagnostic; retain feet-only independently.
+        seat_near=row['chair']['seat']['bilateral'] and abs(row['chair']['seat']['gap_m'])<=.003
+        foot=hull_metrics(v[foot_ids_all,:2],center[:2])
+        combined=hull_metrics(v[foot_ids_all+seat,:2],center[:2])
+        active=combined if seat_near else foot
+        return dict(phase=phase,seat_near=seat_near,foot_counts={k:len(x) for k,x in feet.items()},seat_count=len(seat),center_m=center.tolist(),signed_volume_m3=total/6,root_m=list(rr.matrix_world.translation),feet=foot,combined=combined,active=active)
+    def phase_summary(rows):
+        valid=[r for r in rows if r['phase_support']['active']['valid']]
+        worst=min(valid,key=lambda r:r['phase_support']['active']['min_signed_line_m']) if valid else None
+        return dict(invalid=len(rows)-len(valid),outside=sum(r['phase_support']['active']['min_signed_line_m']<0 for r in valid),worst=None if worst is None else dict(frame=worst['frame'],**worst['phase_support']))
+'''
+
+def phase_worker_source():
+    s=worker_source(30)
+    s='import math\n'+HULL_SOURCE+s
+    s=repair.replace_once(s,'    seat_end_z=-.32',PHASE_SOURCE+'    seat_end_z=-.32')
+    s=repair.replace_once(s,"            row['support']=support_review(world,rr)","            row['support']=support_review(world,rr)\n            row['phase_support']=phase_review(world,rr,row)\n            row['coordinate_sha256']=hashlib.sha256(np.asarray([tuple(p) for p in world],dtype='<f8').tobytes()).hexdigest()")
+    for k in ('area_warn','edge_warn','collapsed'):
+        s=repair.replace_once(s,"sum(r['"+k+"'] for r in rows)","sum(r['"+k+"'] for r in allrows)")
+    s=repair.replace_once(s,"        (out/('motion_'+label+'.json')).write_text",'''        pre=phase_summary(rows);post=phase_summary(rows2)
+        mismatch=sum(a['coordinate_sha256']!=b['coordinate_sha256'] for a,b in zip(rows,rows2))
+        q.update(phase_pre=pre,phase_post=post,all_frame_coordinate_hash_mismatches=mismatch,
+                 support_mode_scope='geometric near-contact only; not force or dynamic balance')
+        q['phase_proxy_verdict']='PASS' if not (pre['invalid'] or post['invalid'] or pre['outside'] or post['outside']) else 'HOLD'
+        q['f4_verdict']='PASS' if q['verdict']=='PASS' and q['phase_proxy_verdict']=='PASS' and mismatch==0 else 'HOLD'
+        (out/('motion_'+label+'.json')).write_text''')
+    compile(s,'P04F4 worker','exec');return s
+
+class ChairPhaseTest(unittest.TestCase):
+    def test_hull_negative_controls(self):
+        ns={'math':math};exec(HULL_SOURCE,ns);h=ns['hull_metrics']
+        self.assertIsNone(h([(0,0),(1,0),(2,0)],(.5,0))['min_signed_line_m'])
+        self.assertIsNone(h([], (0,0))['min_signed_line_m'])
+        self.assertAlmostEqual(h([(0,0),(1,0),(1,1),(0,1)],(.5,.5))['min_signed_line_m'],.5)
+        self.assertAlmostEqual(h([(0,0),(1,0),(1,1),(0,1)],(2,2))['min_signed_line_m'],-1)
+        phase_worker_source()
+
+    def test_native_phase_diagnostics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);worker=root/'worker.py';worker.write_text(phase_worker_source());out=root/'out'
+            p=subprocess.run([sys.executable,'-I',str(worker),str(out)],capture_output=True,text=True,timeout=480)
+            if p.returncode:print('TWO_PLAIN_RIG_P04F4_FAILURE '+(p.stdout+p.stderr)[-24000:],flush=True)
+            self.assertEqual(p.returncode,0,(p.stdout+p.stderr)[-24000:])
+            q=json.loads((out/'motion_library.json').read_text())[0]
+            self.assertEqual(q['samples'],145)
+            self.assertEqual(q['f4_verdict'],'PASS' if q['verdict']=='PASS' and q['phase_proxy_verdict']=='PASS' and q['all_frame_coordinate_hash_mismatches']==0 else 'HOLD')
+            self.assertEqual(hashlib.sha256((out/'motion_chair_sit.blend').read_bytes()).hexdigest(),q['native_sha256'])
+            print('TWO_PLAIN_RIG_P04F4 '+json.dumps(q,separators=(',',':')),flush=True)
