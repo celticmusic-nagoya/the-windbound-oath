@@ -32,10 +32,10 @@ jobs:
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
           test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = e8f09ca09c44417db523ca09f56ecf69191d4286
           test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = 79149eb9cc449ed09a8fa1abe9860db24ce8cb7c
-          test "$(git hash-object tools/production_qa/q10_worker.py)" = 88a03217d819653d190fd10419115b2fd42091e7
+          test "$(git hash-object tools/production_qa/q10_worker.py)" = 001015294649c0a2d2727ba67de41f45ed8bfc8a
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
           test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 8207bbffc919e686f08f7a264fd22237aab4a1a7
-          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 58def5e2cd45182eb9d7fedaa881ed4eea3fae4e
+          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = f3ca1146141eb47eb5ebde64e4a8d55d5418caac
           cd tools/production_qa
           python3 -m unittest -v test_checkpoint_contract test_private_checkpoint_transport test_q10_worker
   producer:
@@ -142,10 +142,10 @@ jobs:
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
           test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = e8f09ca09c44417db523ca09f56ecf69191d4286
           test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = 79149eb9cc449ed09a8fa1abe9860db24ce8cb7c
-          test "$(git hash-object tools/production_qa/q10_worker.py)" = 88a03217d819653d190fd10419115b2fd42091e7
+          test "$(git hash-object tools/production_qa/q10_worker.py)" = 001015294649c0a2d2727ba67de41f45ed8bfc8a
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
           test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 8207bbffc919e686f08f7a264fd22237aab4a1a7
-          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 58def5e2cd45182eb9d7fedaa881ed4eea3fae4e
+          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = f3ca1146141eb47eb5ebde64e4a8d55d5418caac
           test "$(git hash-object tools/private-preservation/release_transport.py)" = a9c2d1a28e649b76608129636b294f6e2b45c97a
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Q10 destination identity preflight
@@ -430,10 +430,10 @@ jobs:
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
           test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = e8f09ca09c44417db523ca09f56ecf69191d4286
           test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = 79149eb9cc449ed09a8fa1abe9860db24ce8cb7c
-          test "$(git hash-object tools/production_qa/q10_worker.py)" = 88a03217d819653d190fd10419115b2fd42091e7
+          test "$(git hash-object tools/production_qa/q10_worker.py)" = 001015294649c0a2d2727ba67de41f45ed8bfc8a
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
           test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 8207bbffc919e686f08f7a264fd22237aab4a1a7
-          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 58def5e2cd45182eb9d7fedaa881ed4eea3fae4e
+          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = f3ca1146141eb47eb5ebde64e4a8d55d5418caac
           test "$(git hash-object tools/private-preservation/release_transport.py)" = a9c2d1a28e649b76608129636b294f6e2b45c97a
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Q10 destination identity preflight

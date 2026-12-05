@@ -1,7 +1,7 @@
 """Review candidate. Invoke only from separately reviewed trusted-main Q10 jobs."""
 import json, os, sys
 from pathlib import Path
-from checkpoint_contract import need, sha, unique_json, restore, LIMIT
+from checkpoint_contract import need, sha, unique_json, restore, LIMIT, native_check
 from private_checkpoint_transport import admit, private, publish, receive, checkpoint_pins
 
 def read(p, cap):
@@ -16,9 +16,11 @@ def source(root, home):
     need(m['control']=='Head Size' and m['status']=='FIRST_NATIVE_MORPH_SAVED_REOPENED_NOT_ADOPTED','edit scope')
     base=read(ev/'model.vroid',LIMIT);raw=read(ev/'body-candidate.vroid',LIMIT)
     need(base==read(ev/'standard-before-body.vroid',LIMIT) and raw!=base and raw==read(home/'Documents/model.vroid',LIMIT),'source binding')
+    # Validate both ZIP inventories and expansion bounds before CRC or member reads.
+    native_check(base);native_check(raw)
     import io,zipfile
     with zipfile.ZipFile(io.BytesIO(base)) as a,zipfile.ZipFile(io.BytesIO(raw)) as b:
-        need(a.testzip() is None and b.testzip() is None and set(a.namelist())==set(b.namelist()) and a.read('v1model/data.bin')!=b.read('v1model/data.bin'),'native delta')
+        need(set(a.namelist())==set(b.namelist()) and a.read('v1model/data.bin')!=b.read('v1model/data.bin'),'native delta')
     return raw,m
 
 def worker(mode,root,home,env,event,api,error):

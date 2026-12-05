@@ -35,3 +35,24 @@ class Worker(unittest.TestCase):
     def test_pr_rejected(self):
         with self.assertRaises(ValueError):worker('preflight',self.src,self.home,dict(self.env,GITHUB_EVENT_NAME='pull_request'),EVENT,self.api,Missing)
         self.assertEqual(self.api.calls,[])
+    def assert_oversize_blocked(self,baseline):
+        import struct,zipfile
+        from unittest.mock import patch
+        data=bytearray(make_native(b'oversize-fixture'))
+        pos=data.index(b'PK\x01\x02')
+        struct.pack_into('<I',data,pos+24,128*1024*1024+1)
+        if baseline:
+            for name in ('model.vroid','standard-before-body.vroid'):(self.ev/name).write_bytes(data)
+        else:
+            (self.ev/'body-candidate.vroid').write_bytes(data)
+            (self.home/'Documents/model.vroid').write_bytes(data)
+        original=zipfile.ZipFile.testzip
+        def guarded(z):
+            if sum(i.file_size for i in z.infolist())>128*1024*1024:
+                raise AssertionError('unsafe CRC before expansion bound')
+            return original(z)
+        with patch.object(zipfile.ZipFile,'testzip',guarded):
+            with self.assertRaisesRegex(ValueError,'native expansion bound'):self.prod()
+        self.assertEqual(self.api.calls,[])
+    def test_oversize_baseline_predecode(self):self.assert_oversize_blocked(True)
+    def test_oversize_edited_predecode(self):self.assert_oversize_blocked(False)
