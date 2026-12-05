@@ -100,8 +100,61 @@ def forest_report(scene, contract):
             "stone_tests":stones,"closed_solid_containment":"NOT_TESTED","G2":"NOT_RUN","LOD":"NOT_RUN"}
 
 
-def hash_mesh(obj,dg):
-    """Exact numeric evaluated world geometry, topology, slot names, UV and visibility."""
+def socket_default(socket):
+    value = getattr(socket, "default_value", None)
+    if isinstance(value, bpy.types.ID):
+        return [value.bl_rna.identifier, value.name_full, value.library.filepath if value.library else None]
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if hasattr(value, "__len__"):
+        return list(value)
+    return None
+
+
+def node_tree_record(tree, cache):
+    if tree in cache:
+        return cache[tree]
+    nodes = []
+    for node in sorted(tree.nodes, key=lambda item: item.name):
+        record = {
+            "name": node.name, "type": node.bl_idname, "mute": node.mute,
+            "inputs": [(socket.identifier, socket_default(socket)) for socket in node.inputs],
+            "outputs": [(socket.identifier, socket_default(socket)) for socket in node.outputs],
+            "settings": {key: getattr(node, key) for key in (
+                "operation", "blend_type", "distribution", "interpolation", "projection",
+                "extension", "is_active_output", "target",
+            ) if hasattr(node, key)},
+        }
+        image = getattr(node, "image", None)
+        if image is not None:
+            record["image"] = [image.name_full, image.source, image.filepath_raw,
+                               image.library.filepath if image.library else None,
+                               image.colorspace_settings.name, image.alpha_mode, bool(image.packed_file)]
+        group = getattr(node, "node_tree", None)
+        if group is not None:
+            record["group"] = node_tree_record(group, cache)
+        nodes.append(record)
+    links = sorted((link.from_node.name, link.from_socket.identifier,
+                    link.to_node.name, link.to_socket.identifier, link.is_muted,
+                    link.multi_input_sort_id)
+                   for link in tree.links)
+    cache[tree] = [nodes, links]
+    return cache[tree]
+
+
+def datablock_fields(data, fields):
+    result = {}
+    for field in fields:
+        if hasattr(data, field):
+            value = getattr(data, field)
+            result[field] = list(value) if hasattr(value, "__len__") and not isinstance(value, str) else value
+    return result
+
+
+def hash_mesh(obj,dg,appearance_cache=None):
+    """Fingerprint evaluated geometry and the recorded appearance fields."""
+    if appearance_cache is None:
+        appearance_cache = {}
     h=hashlib.sha256()
     def put(value):
         raw=json.dumps(value,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
@@ -115,11 +168,30 @@ def hash_mesh(obj,dg):
             for v in m.vertices: put(tuple(float(x) for x in ev.matrix_world @ v.co))
             for e in m.edges: put(tuple(e.vertices))
             for f in m.polygons: put([tuple(f.vertices),f.material_index,f.use_smooth])
-            put([slot.material.name if slot.material else None for slot in ev.material_slots])
+            for slot in ev.material_slots:
+                material = slot.material
+                if material is not None and material not in appearance_cache:
+                    appearance_cache[material] = [
+                        material.name_full,
+                        material.library.filepath if material.library else None,
+                        list(material.diffuse_color), material.use_nodes,
+                        node_tree_record(material.node_tree, appearance_cache) if material.node_tree else None,
+                    ]
+                put(appearance_cache.get(material))
             for layer in m.uv_layers:
                 put(layer.name)
                 for uv in layer.data:put(tuple(float(x) for x in uv.uv))
         finally:ev.to_mesh_clear()
+    elif obj.type == "CAMERA":
+        data = obj.evaluated_get(dg).data
+        put(datablock_fields(data, ("type", "lens", "ortho_scale", "shift_x", "shift_y",
+                                    "clip_start", "clip_end", "sensor_fit", "sensor_width", "sensor_height")))
+    elif obj.type == "LIGHT":
+        data = obj.evaluated_get(dg).data
+        put(datablock_fields(data, ("type", "energy", "color", "shadow_soft_size", "angle",
+                                    "shape", "size", "size_y", "spot_size", "spot_blend", "use_shadow")))
+        if data.node_tree is not None:
+            put(node_tree_record(data.node_tree, appearance_cache))
     return h.hexdigest()
 
 
@@ -216,7 +288,8 @@ def village_snapshot(contract):
         origin=Vector((xy[0],xy[1],contract["ray_start_z"]))
         loc,_,_,_=tree.ray_cast(origin,Vector((0,0,-1)),contract["ray_length"])
         probes[name] = None if loc is None else float(loc.z)
-    return {"objects":{o.name:hash_mesh(o,dg) for o in bpy.data.objects},
+    appearance_cache = {}
+    return {"objects":{o.name:hash_mesh(o,dg,appearance_cache) for o in bpy.data.objects},
             "target":target.name,"peaceful":peaceful.name,"interior_ray_hit_z":probes, "floor_stations":stations,
             "collection_state":collection_snapshot(),
             "scene":bpy.context.scene.name, "active_view_layer":bpy.context.view_layer.name,
@@ -366,6 +439,18 @@ def selftest():
     for collection in list(peaceful.users_collection):
         collection.objects.unlink(peaceful)
     child.objects.link(peaceful)
+    material = bpy.data.materials.new("protected material")
+    material.use_nodes = True
+    peaceful.data.materials.append(material)
+    shader = material.node_tree.nodes.get("Principled BSDF")
+    roughness = shader.inputs["Roughness"]
+    texture = material.node_tree.nodes.new("ShaderNodeTexImage")
+    texture.image = bpy.data.images.new("fixture image", width=4, height=4)
+    texture.image.filepath_raw = "//fixture-original.png"
+    camera = bpy.data.objects.new("protected camera", bpy.data.cameras.new("camera fixture"))
+    light = bpy.data.objects.new("protected light", bpy.data.lights.new("light fixture", "POINT"))
+    for obj in (camera, light):
+        bpy.context.scene.collection.objects.link(obj)
     bpy.context.view_layer.update();before=village_snapshot(c)
     target.scale.z=0.01;target.location.z=0.01;bpy.context.view_layer.update()
     after=village_snapshot(c)
@@ -385,6 +470,31 @@ def selftest():
     parent.children.link(child)
     bpy.context.view_layer.update()
     assert compare_village(before,village_snapshot(c),c)["state"]=="LOCAL_HOLLOW_QA_PASS"
+    for owner, field, protected in ((roughness, "default_value", peaceful),
+                                    (camera.data, "lens", camera), (light.data, "energy", light)):
+        value = getattr(owner, field)
+        setattr(owner, field, value + 0.1)
+        bpy.context.view_layer.update()
+        report = compare_village(before, village_snapshot(c), c)
+        assert report["state"] == "HOLD" and report["changed_protected_objects"] == [protected.name]
+        setattr(owner, field, value)
+        bpy.context.view_layer.update()
+        assert compare_village(before, village_snapshot(c), c)["state"] == "LOCAL_HOLLOW_QA_PASS"
+    texture.image.filepath_raw = "//fixture-changed.png"
+    report = compare_village(before, village_snapshot(c), c)
+    assert report["state"] == "HOLD" and report["changed_protected_objects"] == [peaceful.name]
+    texture.image.filepath_raw = "//fixture-original.png"
+    assert compare_village(before, village_snapshot(c), c)["state"] == "LOCAL_HOLLOW_QA_PASS"
+    link = material.node_tree.links[0]
+    from_socket, to_socket = link.from_socket, link.to_socket
+    material.node_tree.links.remove(link)
+    bpy.context.view_layer.update()
+    report = compare_village(before, village_snapshot(c), c)
+    assert report["state"] == "HOLD" and report["changed_protected_objects"] == [peaceful.name]
+    material.node_tree.links.new(from_socket, to_socket)
+    bpy.context.view_layer.update()
+    assert compare_village(before, village_snapshot(c), c)["state"] == "LOCAL_HOLLOW_QA_PASS"
+    print("C6H_PROTECTED_APPEARANCE_PASS")
     other_layer = bpy.context.scene.view_layers.new("Alternate")
     before["view_layers"] = layer_snapshot(bpy.context.scene, peaceful)
     for flag in LAYER_FLAGS:
