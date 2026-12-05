@@ -72,4 +72,32 @@ class RealCAS(unittest.TestCase):
         self.store=GitCheckpointStore(self.remote,self.asset,self.root,previous=rev)
         self.assertEqual(self.session(),[]); self.assertEqual(self.calls,[]); self.assertEqual(self.refs(),before); self.assertEqual(damaged.read_bytes(),b'damaged')
 
+    def test_stale_pinned_revision_rejected_before_authoring(self):
+        self.stages[1]['qualified']=False
+        self.session(); first=self.store.previous
+        first_records=dict(self.records)
+        self.stages[1]['qualified']=True; self.session()
+        self.records=first_records
+        self.store=GitCheckpointStore(self.remote,self.asset,self.root,previous=first)
+        before=self.refs(); self.calls.clear()
+        with self.assertRaisesRegex(ValueError,'resume preflight failed.*checkpoint revision'):
+            self.session()
+        self.assertEqual(self.calls,[]); self.assertEqual(self.refs(),before)
+    def test_missing_pin_rejected_before_authoring(self):
+        self.session(); self.store=GitCheckpointStore(self.remote,self.asset,self.root)
+        self.records={}; before=self.refs(); self.calls.clear()
+        with self.assertRaisesRegex(ValueError,'resume preflight failed.*checkpoint revision'):
+            self.session()
+        self.assertEqual(self.calls,[]); self.assertEqual(self.refs(),before)
+    def test_incomplete_local_ledger_rejected_before_authoring(self):
+        self.session(); self.records.pop('b'); before=self.refs(); self.calls.clear()
+        with self.assertRaisesRegex(ValueError,'resume preflight failed.*ledger differs'):
+            self.session()
+        self.assertEqual(self.calls,[]); self.assertEqual(self.refs(),before)
+    def test_changed_local_fingerprint_rejected_before_authoring(self):
+        self.session(); self.records['a']['fingerprint']='altered'; before=self.refs(); self.calls.clear()
+        with self.assertRaisesRegex(ValueError,'resume preflight failed.*ledger differs'):
+            self.session()
+        self.assertEqual(self.calls,[]); self.assertEqual(self.refs(),before)
+
 if __name__=='__main__': unittest.main(verbosity=2)

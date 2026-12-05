@@ -87,6 +87,17 @@ class GitCheckpointStore:
                 with path.open("rb") as stream:
                     if sha_stream(stream, deadline) != expected:
                         raise ValueError(f"checkpoint file SHA mismatch: {name}")
+            # Bind the local receipt to the exact durable revision before authoring.
+            # The existing fenced publication CAS remains authoritative for races.
+            ref = checkpoint_ref(self.asset)
+            expected_ref = f"{self.previous}\t{ref}" if self.previous is not None else ""
+            if git("ls-remote", "--refs", self.remote, ref, deadline=deadline) != expected_ref:
+                raise ValueError("checkpoint revision differs from pinned resume state")
+            if self.previous is not None:
+                persisted = json.loads(git("show", f"{self.previous}:{LEDGER}", deadline=deadline))
+                if (json.dumps(persisted, sort_keys=True, allow_nan=False)
+                        != json.dumps(records, sort_keys=True, allow_nan=False)):
+                    raise ValueError("local ledger differs from pinned checkpoint")
         except TimeoutError:
             raise
         except (OSError, ValueError, RuntimeError) as error:
