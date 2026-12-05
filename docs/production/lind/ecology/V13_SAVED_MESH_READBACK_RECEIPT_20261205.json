@@ -1,0 +1,151 @@
+{
+  "schema": "two.env.historical_native_readback.receipt.v1",
+  "status": "READ_ONLY_HISTORICAL_CANDIDATE_NOT_CURRENT_WORLD",
+  "main": "a2ab41e51f9e37f689102f63842d6c4b2d2cdc73",
+  "hq_head": "9064c3163f2907d63f1e5fde83da9c709348f3b1",
+  "sources": {
+    "v13": {
+      "run": 45815722842,
+      "artifact": 15116460812,
+      "archive_sha256": "f564317fb154c7ef6ed47f55d22b331d73ff9799e859a436ef212f5f77c98a6d",
+      "native_sha256": "c7abc4d59ea235be0aa785239a7b55563ad608afc9428fbd81207d282cd34691",
+      "outputs_verified": 10,
+      "mesh_objects": 323
+    },
+    "v4": {
+      "run": 45772812586,
+      "artifact": 15094583638,
+      "archive_sha256": "61e5c7788c80dfa2a96a5b4da21bd3f9cea2ca18ad0d8579044cb92dd89fe9b2",
+      "native_sha256": "c314c40e861b7fabba61da8f1b430321cdf126b6d0af1b26180bb2b1f8990776",
+      "outputs_verified": 3,
+      "mesh_objects": 77
+    },
+    "home_original": {
+      "run": 44850191454,
+      "artifact": 14684514477,
+      "result": "artifact list empty; no native recovery"
+    }
+  },
+  "method": "Read-only zstd decompression, Blender 5.3 file header/BHead and embedded SDNA; scope DATA address maps per mesh because temporary serialized pointer addresses repeat; verify attribute types/counts, positions, face offsets, index ranges; reconstruct saved no-parent/no-modifier/no-constraint/no-delta Euler/quaternion transforms. No Blender dependency graph.",
+  "terrain": {
+    "V3_village_reconstructed_patch": {
+      "vertices": 99,
+      "triangles": 160
+    },
+    "V8_west_grade": {
+      "vertices": 110,
+      "triangles": 180
+    },
+    "V9_east_grade": {
+      "vertices": 154,
+      "triangles": 260
+    },
+    "V10_perimeter_heightfield": {
+      "vertices": 2259,
+      "triangles": 4236
+    }
+  },
+  "home_visual_bounds": [
+    [
+      -6.25,
+      3.2743544578552246,
+      -0.25
+    ],
+    [
+      6.051140785217285,
+      12.277795314788818,
+      7.741333484649658
+    ]
+  ],
+  "foundation": {
+    "method": "unique saved minimum Z +0.025 BU vertices; barycentric vertical intersection actual four terrain triangle arrays; signed base minus highest hit; zero misses and zero multiple hits in these samples; not approved contact polygon",
+    "records": [
+      {
+        "building": "HOME",
+        "samples": 4,
+        "min": -0.2560225433838269,
+        "max": -0.25,
+        "interpretation": "buried foundation bottom, not defect verdict"
+      },
+      {
+        "building": "house_a",
+        "samples": 226,
+        "min": -0.011865167878568172,
+        "max": 0.011486995965242386
+      },
+      {
+        "building": "house_b",
+        "samples": 228,
+        "min": -0.01194496639072895,
+        "max": 0.011716892942786217,
+        "moved_min": -0.09595942511064376,
+        "moved_max": 0.011379936710000038
+      },
+      {
+        "building": "inn",
+        "samples": 412,
+        "min": -0.01786565464079004,
+        "max": 0.011906127445399761
+      },
+      {
+        "building": "shop",
+        "samples": 260,
+        "min": -0.01193687692284584,
+        "max": 0.011302709579467773,
+        "moved_min": -0.3417033946959691,
+        "moved_max": 0.010588040575385094
+      }
+    ]
+  },
+  "relocation": {
+    "house_b": {
+      "old_xy": [
+        -26,
+        9
+      ],
+      "new_xy": [
+        -24,
+        -9.1
+      ],
+      "yaw": 180,
+      "broad_aabb_overlaps": [
+        "V13_paving_stonework"
+      ],
+      "masonry_xy_area": 15.792036713568876
+    },
+    "shop": {
+      "old_xy": [
+        31.5,
+        8.8
+      ],
+      "new_xy": [
+        26,
+        -9.8
+      ],
+      "yaw": 180,
+      "broad_aabb_overlaps": [
+        "V13_unengraved_standing_stone",
+        "V13_paving_stonework"
+      ],
+      "masonry_xy_area": 18.25405737913421
+    },
+    "narrow_xy": "Both relocated masonry wall/plinth/dressing polygon unions vs saved paving, stone and landmark tree projections have zero area intersection (6/6). Shapely buffer(0) used for invalid planar polygons. Not whole-object or 3D collision, no relocation required solely on broad AABB."
+  },
+  "local_evidence": {
+    "bundle_sha256": "88d11e7762a92739b03429d6b87410e0c41f12c9e7ff4202c65d920d637e76b7",
+    "report_sha256": "cf6adc779c222c95821c9ae9072600807471600b76c061c9f37f64c5b0a2b322",
+    "scripts": {
+      "inspect_sdna.py": "a27422f5ab36b7919e34029ef920f649d119e5f0325043d1b4ba316e6adbb795",
+      "measure.py": "daa63ed45b20fe572cbbd733220cdee7f643a2edb3c94c4452ae75182145fcb6",
+      "ground_audit.py": "28f10efff3bb6013dae3110f64f36dbd820cf0730b6f76cc68a1946953b606f8",
+      "plan_overlap.py": "8797f154f4bf8a728881be1c3c1a9dbfc97108b57a8212393ea3f7c83be7004f"
+    },
+    "storage": "conversation attachment only, no source archive/native/image re-upload; receipt records exact hashes, not claim of remote script storage"
+  },
+  "limits": [
+    "V13 historical not current protected source. No local Blender/bpy. No protected activation or writer handoff.",
+    "Provisional BU, no physical scale or world transform. Old V13 building meshes rigidly evaluated, not newer BUILD generated kit.",
+    "Actual source street JPEG inspected: masonry/roof/paving present, one-sided frontage, sparse foliage/background; not independent G2, no new render.",
+    "No actual scene edits or runtime/Android QA."
+  ]
+}
