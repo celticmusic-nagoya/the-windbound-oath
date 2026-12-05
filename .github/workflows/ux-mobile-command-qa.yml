@@ -27,6 +27,39 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install playwright
           python -m playwright install --with-deps chromium
+      - name: Preserve exact public sprite inputs for geometry QA replay
+        run: |
+          python - <<'PY'
+          import hashlib, json, subprocess
+          from pathlib import Path
+          sources = {
+              'aidan': ('img/battle/characters/aidan/aidan_battle_idle.png', '642a834a37c6e125474eede5a8720697748112d3', '2d8a0ce7c44a0bb0df52563db3169bd718377a115d3587ba0a88b8ff74d660ec'),
+              'fiona': ('img/battle/characters/fiona/fiona_battle_idle.png', 'c4f3121ea1868496e3d621f819d8b0ba97dbbb87', 'bedf44d97f23664c949771d6993ad123e06f72d8dd1139542d2a45bf5753ac98'),
+              'goblin': ('img/battle/enemies/goblin/goblin_battle_idle.png', 'd881771618021fca1109abcd1aca584a9851f9f8', 'c4702d8292505d7e84b307cdf9096d16d0a9690c796060a129eea9d15c3cec01'),
+              'bg': ('img/battle/backgrounds/bg_BG-01_main.png', '4aa3f5f0a5e6e88a9a64e67233cdca0719ede83b', '8798a9b05d517c208f7c0543e35b49e0dd2014fed0c17b0245bde3ea04316473'),
+          }
+          head = subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip()
+          out = Path('qa-public-sprite-inputs')
+          verified = {}
+          for key, (path, expected_blob, expected_sha) in sources.items():
+              data = subprocess.check_output(['git','show',head+':'+path])
+              blob = hashlib.sha1(('blob %d\0' % len(data)).encode()+data).hexdigest()
+              sha = hashlib.sha256(data).hexdigest()
+              if blob != expected_blob or sha != expected_sha or Path(path).read_bytes() != data:
+                  raise SystemExit('public input mismatch: '+key)
+              verified[key] = (data, {'path':path,'blob':blob,'sha256':sha,'bytes':len(data)})
+          out.mkdir(exist_ok=False)
+          for key, (data, record) in verified.items():
+              (out/(key+'.png')).write_bytes(data)
+          (out/'manifest.json').write_text(json.dumps({'checkout':head,'scope':'already-public geometry QA inputs only','assets':{k:v[1] for k,v in verified.items()}},indent=2)+'\n',encoding='utf-8')
+          PY
+      - name: Upload exact public sprite inputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ux-mobile-public-sprite-inputs
+          path: qa-public-sprite-inputs/
+          if-no-files-found: error
+          retention-days: 7
       - name: Measure mobile battle command geometry
         run: python tools/qa/measure_command_mobile.py
       - name: Upload measurements and screenshots
