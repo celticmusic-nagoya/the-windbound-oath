@@ -82,7 +82,7 @@ def worker_source(profile):
                 assert abs(measured-flex)<.01,(i,side,'toe flex',measured,flex)
                 toe_checks.append((measured,te))''')
     s=replace(s,'assert adjacent<.10,adjacent','assert adjacent<.10,adjacent')
-    s=replace(s,"report=dict(status='PASS',scope=", "report=dict(status='PASS',profile=PROFILE,duration_s=STEPS/FPS,toe_checks=len(toe_checks),max_toe_flex_deg=math.degrees(max(x[0] for x in toe_checks)),max_toe_orientation_error_rad=max(x[1] for x in toe_checks),scope=")
+    s=replace(s,"report=dict(status='PASS',scope='synthetic heel/toe foot roll;", "report=dict(status='PASS',profile=PROFILE,duration_s=STEPS/FPS,toe_checks=len(toe_checks),max_toe_flex_deg=math.degrees(max(x[0] for x in toe_checks)),max_toe_orientation_error_rad=max(x[1] for x in toe_checks),scope='synthetic heel/toe foot roll;")
     s=s.replace('synthetic heel/toe foot roll; lower foot sampled floor and horizontal pivot; no independent toe flex, anatomy or art qualification','synthetic articulated toe and periodic speed profile; sampled contact only, no anatomy or art qualification').replace('plain_walk_P04B.blend','plain_walk_P04C.blend').replace('TWO_PLAIN_RIG_P04B','TWO_PLAIN_RIG_P04C').replace("out/'p04b.json'","out/'p04c.json'")
     compile(s,'P04C worker','exec');return s
 
