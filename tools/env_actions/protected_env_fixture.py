@@ -1,27 +1,23 @@
-"""Synthetic public qualification only, actual Blender 5.3.0 edit and reopen."""
-import bpy, sys, json, hashlib
+"""Synthetic fixture only: generate, edit restored bytes, and verify native reopen."""
+import bpy,sys
 from pathlib import Path
-root=Path(sys.argv[sys.argv.index("--")+1])
+mode,src,dest=sys.argv[sys.argv.index("--")+1:]
 assert tuple(bpy.app.version)==(5,3,0)
-root.mkdir(parents=True,exist_ok=False)
-bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.mesh.primitive_cube_add()
-o=bpy.context.object
-o.name="synthetic_transport_fixture"
-src=root/"source.blend"
-bpy.ops.wm.save_as_mainfile(filepath=str(src))
-s=hashlib.sha256(src.read_bytes()).hexdigest()
-bpy.ops.wm.open_mainfile(filepath=str(src))
-o=bpy.data.objects["synthetic_transport_fixture"]
-o.scale=(1.25,0.75,1.5)
-bpy.context.view_layer.update()
-bpy.context.scene.render.image_settings.file_format="PNG"
-out=root/"candidate.blend"
-bpy.ops.wm.save_as_mainfile(filepath=str(out))
-bpy.ops.wm.open_mainfile(filepath=str(out))
-assert tuple(bpy.data.objects["synthetic_transport_fixture"].scale)==(1.25,0.75,1.5)
-assert hashlib.sha256(src.read_bytes()).hexdigest()==s
-(root/"receipt.json").write_text(json.dumps({"blender":bpy.app.version_string,"source_sha256":s,
-"candidate_sha256":hashlib.sha256(out.read_bytes()).hexdigest(),"save_reopen":"PASS",
-"scope":"SYNTHETIC_PUBLIC_FIXTURE_NOT_PRODUCTION"}))
-print("NATIVE_FIXTURE_SAVE_REOPEN_PASS")
+name="synthetic_transport_fixture"
+if mode=="seed":
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.mesh.primitive_cube_add()
+    bpy.context.object.name=name
+    bpy.ops.wm.save_as_mainfile(filepath=src,compress=False)
+elif mode=="edit":
+    bpy.ops.wm.open_mainfile(filepath=src,load_ui=False)
+    assert tuple(bpy.data.objects[name].scale)==(1.0,1.0,1.0)
+    assert not Path(dest).exists()
+    bpy.data.objects[name].scale=(1.25,0.75,1.5)
+    bpy.context.view_layer.update()
+    bpy.ops.wm.save_as_mainfile(filepath=dest,compress=False)
+elif mode=="verify":
+    bpy.ops.wm.open_mainfile(filepath=src,load_ui=False)
+    assert tuple(bpy.data.objects[name].scale)==(1.25,0.75,1.5)
+    print("NATIVE_FIXTURE_REOPEN_PASS")
+else:raise ValueError("unknown fixture operation")

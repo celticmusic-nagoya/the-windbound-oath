@@ -102,6 +102,16 @@ def validate_profile(p, reviewed):
          (safe_path(p["source"]["member"]) and HEX64.fullmatch(p["source"]["native_sha256"])), "MEMBER_SCOPE")
     return p
 
+def bind_profile(raw, reviewed, script_blob):
+    """Bind the entire private profile to reviewed main metadata, never a caller's approval."""
+    need(type(raw) is bytes and 0 < len(raw) <= 65536, "PROFILE_BYTES")
+    need(HEX64.fullmatch(reviewed.get("profile_sha256", "")) and
+         hashlib.sha256(raw).hexdigest() == reviewed["profile_sha256"], "PROFILE_SHA_MISMATCH")
+    need(HEX40.fullmatch(reviewed.get("script_blob", "")) and
+         script_blob == reviewed["script_blob"], "SCRIPT_BLOB_MISMATCH")
+    return validate_profile(json.loads(raw), reviewed)
+
+
 def private_request(profile, out, run):
     """Generate binreg request; private-only, unique run prefix, no overwrite or PR."""
     need(re.fullmatch(r"[1-9][0-9]*", str(run)), "RUN_ID")
@@ -142,13 +152,18 @@ def selftest():
         q.update(enabled=True, writer_migrated=True, independent_review=True,
                  dest_branch="test/fixture", dest_prefix="production/test")
         validate_profile(p,q)
+        raw=json.dumps(p,sort_keys=True).encode()
+        q.update(profile_sha256=hashlib.sha256(raw).hexdigest(),script_blob="e"*40)
+        bind_profile(raw,q,"e"*40)
         restore(d,commit,p["source"]["path"],blob,sha,d/"restored.bin")
         need((d/"restored.bin").read_bytes()==source.read_bytes(), "fixture readback")
-        cases = ["exact private profile", "exact source restore"]
+        cases = ["exact private profile", "exact source restore", "profile bytes and script pin"]
         def rejected(name, fn):
             try: fn()
             except (ValueError, KeyError, TypeError, FileExistsError): cases.append(name)
             else: raise AssertionError(name)
+        rejected("profile bytes drift", lambda:bind_profile(raw+b" ",q,"e"*40))
+        rejected("script blob drift", lambda:bind_profile(raw,q,"f"*40))
         for key in ("enabled","writer_migrated","independent_review"):
             rejected(key, lambda key=key: validate_profile(p,dict(q,**{key:False})))
         for name, change in (

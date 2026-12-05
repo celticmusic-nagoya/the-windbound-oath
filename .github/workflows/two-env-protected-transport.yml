@@ -26,8 +26,7 @@ jobs:
           set -euo pipefail
           test "$(git hash-object tools/production_qa/install_blender_530.sh)" = 2c29cda71eae9d971a36a503149f302527fbb763
           bash tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender"
-      - name: Actual native edit and reopen (public synthetic fixture only)
+      - name: Actual native edit, Git restore and binreg readback (synthetic fixture only)
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/env_actions/protected_env_fixture.py -- "$RUNNER_TEMP/env-fixture"
-          cat "$RUNNER_TEMP/env-fixture/receipt.json"
+          python3 -I tools/env_actions/protected_env_roundtrip.py "$RUNNER_TEMP/blender/blender" "$RUNNER_TEMP/env-fixture"
