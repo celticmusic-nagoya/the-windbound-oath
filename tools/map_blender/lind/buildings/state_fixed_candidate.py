@@ -9,6 +9,7 @@ from pathlib import Path
 import bpy
 from mathutils import Vector, Matrix
 from bpy_extras.object_utils import world_to_camera_view
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_village_buildings as kit
 import state_compare as qa
 
