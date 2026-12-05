@@ -83,8 +83,11 @@ jobs:
       - name: Install pinned Blender 5.3.0 (existing qualified installer)
         run: |
           set -euo pipefail
-          test "$(git hash-object tools/production_qa/install_blender_530.sh)" = ba5336850900f90faaa2d33fd846aec9b57b4663
-          bash tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender"
+          # owner branches can carry an older installer: always use the exact qualified bytes from main
+          git fetch -q --depth=1 origin main
+          git show FETCH_HEAD:tools/production_qa/install_blender_530.sh > "$RUNNER_TEMP/install_blender_530.sh"
+          test "$(git hash-object "$RUNNER_TEMP/install_blender_530.sh")" = ba5336850900f90faaa2d33fd846aec9b57b4663
+          bash "$RUNNER_TEMP/install_blender_530.sh" "$RUNNER_TEMP/blender"
       - name: Execute pinned script
         env:
           REQ: ${{ needs.plan.outputs.request }}
