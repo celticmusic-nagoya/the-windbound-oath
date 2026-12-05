@@ -400,7 +400,7 @@ jobs:
                          edited_sha256=digest(after), native_crc='PASS', preservation='NOT_PERFORMED')
           print('CHATGPT_RUNTIME_EDIT_RECEIPT ' + json.dumps(receipt, sort_keys=True))
           PY
-      - name: Qualify normal process restart and exact local checkpoint recovery without reinstall
+      - name: Qualify corrupt disposable work-copy detection and exact recovery without reinstall
         shell: bash
         env:
           QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
@@ -466,22 +466,59 @@ jobs:
           test "$state" = STOPPED
           cmp "$doc" "$checkpoint"
           echo RUNTIME_NORMAL_PROCESS_EXIT_PASS method=cmd-q
-          stage RESTORE_EXACT_CHECKPOINT
+          stage RECOVER_CORRUPT_DISPOSABLE_COPY
           python3 - <<'PY'
-          import hashlib, pathlib, shutil, zipfile
+          import hashlib, os, pathlib, shutil, zipfile
           doc=pathlib.Path.home()/'Documents/model.vroid'
           source=pathlib.Path('evidence/body-candidate.vroid')
           saved=pathlib.Path('evidence/body-restart-preexisting.vroid')
+          rejected=pathlib.Path('evidence/body-restart-rejected.bin')
+          staged=doc.with_name('.runtime-verified-restore.tmp')
+          def digest(p):
+              return hashlib.sha256(p.read_bytes()).hexdigest()
+          def valid_native(p,expected):
+              if not p.is_file() or p.is_symlink() or not 0<p.stat().st_size<=32*1024*1024:
+                  return False
+              if digest(p)!=expected:
+                  return False
+              try:
+                  with zipfile.ZipFile(p) as z:
+                      names=z.namelist()
+                      return len(names)==len(set(names)) and 'v1model/data.bin' in names and z.testzip() is None
+              except (OSError,ValueError,zipfile.BadZipFile):
+                  return False
           for p in (doc,source):
               assert p.is_file() and not p.is_symlink() and 0<p.stat().st_size<=32*1024*1024
-          assert not saved.exists() and not saved.is_symlink()
+          for p in (saved,rejected,staged):
+              assert not p.exists() and not p.is_symlink()
+          expected=digest(source)
+          assert valid_native(source,expected) and valid_native(doc,expected)
           assert doc.read_bytes()==source.read_bytes()
-          with zipfile.ZipFile(source) as z: assert z.testzip() is None
+          # Preserve the verified working copy before introducing a disposable fault.
           doc.rename(saved)
+          with doc.open('xb') as out:
+              out.write(b'TWO-Q8 deliberately invalid disposable work file\n')
+              out.flush()
+              os.fsync(out.fileno())
+          assert not valid_native(doc,expected)
+          assert valid_native(source,expected) and valid_native(saved,expected)
+          print('RUNTIME_FAULT_DETECTED working_copy_sha_mismatch')
+          # Verify the staged restore before altering the invalid working path.
+          with source.open('rb') as inp,staged.open('xb') as out:
+              shutil.copyfileobj(inp,out)
+              out.flush()
+              os.fsync(out.fileno())
+          assert valid_native(staged,expected)
+          bad_digest=digest(doc)
+          doc.rename(rejected)
           assert not doc.exists() and not doc.is_symlink()
-          with source.open('rb') as inp,doc.open('xb') as out: shutil.copyfileobj(inp,out)
-          assert doc.read_bytes()==source.read_bytes()==saved.read_bytes()
-          print('RUNTIME_LOCAL_RESTORE_PASS sha256='+hashlib.sha256(doc.read_bytes()).hexdigest())
+          # Exclusive hard-link publication: no silent overwrite if a file appears.
+          os.link(staged,doc)
+          assert valid_native(doc,expected)
+          assert doc.read_bytes()==source.read_bytes()==saved.read_bytes()==staged.read_bytes()
+          assert digest(rejected)==bad_digest and not valid_native(rejected,expected)
+          print('RUNTIME_FAULT_QUARANTINE_PASS')
+          print('RUNTIME_LOCAL_RESTORE_PASS sha256='+expected)
           PY
           stage RELAUNCH
           open -a "$app" --args -logFile "$RUNNER_TEMP/vroid-restart-player.log"
@@ -551,8 +588,11 @@ jobs:
           m=json.loads((root/'body-morph.json').read_text())
           assert abs(v-m['after'])<=.001
           assert doc.read_bytes()==checkpoint.read_bytes()==old.read_bytes()
+          rejected=root/'body-restart-rejected.bin'
+          assert rejected.read_bytes()==b'TWO-Q8 deliberately invalid disposable work file\n'
+          assert not zipfile.is_zipfile(rejected)
           with zipfile.ZipFile(doc) as z: assert z.testzip() is None
-          print('CHATGPT_RUNTIME_RESTART_RECEIPT '+json.dumps(dict(revision=os.environ['QUALIFICATION_REVISION'],run=os.environ['GITHUB_RUN_ID'],scope='same-runner-normal-exit',installer_calls=0,process_restart='PASS',exact_checkpoint_restore='PASS',native_reopen='PASS',reopened=v,sha256=hashlib.sha256(doc.read_bytes()).hexdigest(),crc='PASS',cross_runner_restore='NOT_RUN',crash_recovery='NOT_RUN'),sort_keys=True))
+          print('CHATGPT_RUNTIME_RESTART_RECEIPT '+json.dumps(dict(revision=os.environ['QUALIFICATION_REVISION'],run=os.environ['GITHUB_RUN_ID'],scope='same-runner-corrupt-disposable-copy',fault_detection='PASS',fault_quarantine='PASS',installer_calls=0,process_restart='PASS',exact_checkpoint_restore='PASS',native_reopen='PASS',reopened=v,sha256=hashlib.sha256(doc.read_bytes()).hexdigest(),crc='PASS',cross_runner_restore='NOT_RUN',crash_recovery='NOT_RUN'),sort_keys=True))
           PY
           stage RESTART_RECOVERY_PASS
   clean-body-authoring:
