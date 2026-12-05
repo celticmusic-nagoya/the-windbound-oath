@@ -141,9 +141,8 @@ jobs:
   chatgpt-runtime-qualification:
     # Disposable standard-document operation qualification only.
     # No protected source, checkpoint, lease, secrets or artifact upload.
-    # Q11a executes the independent Blender consumer; retain the Q9 job for later use.
+    # Q11b: local fresh standard VRM export, without any transfer.
     if: >-
-      false &&
       github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
       github.event.repository.private == false &&
       github.event_name == 'pull_request' &&
@@ -338,6 +337,7 @@ jobs:
           print('CHATGPT_RUNTIME_RECEIPT revision=' + os.environ['QUALIFICATION_REVISION'] + ' run=' + os.environ['GITHUB_RUN_ID'] + ' operation=fresh-save-reopen package=25-crc-pass')
           PY
       - name: Actual detached parameter edit save and reopen
+        if: false # Q11b does not repeat the qualified Q9 edit/restart sequence.
         shell: bash
         run: |
           set -euo pipefail
@@ -368,6 +368,7 @@ jobs:
           fi
           echo CHATGPT_RUNTIME_EDIT_SAVE_REOPEN_PASS
       - name: Verify exact edited native and emit bounded receipt without upload
+        if: false # Q11b does not repeat the qualified Q9 edit/restart sequence.
         shell: bash
         env:
           QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
@@ -403,6 +404,7 @@ jobs:
           print('CHATGPT_RUNTIME_EDIT_RECEIPT ' + json.dumps(receipt, sort_keys=True))
           PY
       - name: Qualify interrupted disposable restore and exact recovery without reinstall
+        if: false # Q11b does not repeat the qualified Q9 edit/restart sequence.
         shell: bash
         env:
           QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
@@ -627,9 +629,167 @@ jobs:
           print('CHATGPT_RUNTIME_RESTART_RECEIPT '+json.dumps(dict(revision=os.environ['QUALIFICATION_REVISION'],run=os.environ['GITHUB_RUN_ID'],scope='same-runner-interrupted-disposable-restore',controlled_interrupt_resume='PASS',idempotent_resume='PASS',fault_detection='PASS',fault_quarantine='PASS',installer_calls=0,process_restart='PASS',exact_checkpoint_restore='PASS',native_reopen='PASS',reopened=v,sha256=hashlib.sha256(doc.read_bytes()).hexdigest(),crc='PASS',cross_runner_restore='NOT_RUN',crash_recovery='NOT_RUN'),sort_keys=True))
           PY
           stage RESTART_RECOVERY_PASS
+      - name: Actual fresh standard VRM export and local structural validation
+        shell: bash
+        env:
+          QUALIFICATION_REVISION: ${{ github.event.pull_request.head.sha }}
+          PYTHONPATH: ${{ github.workspace }}/tools/production_qa
+        run: |
+          set -euo pipefail
+          umask 077
+          test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
+          test "$(git hash-object tools/production_qa/import_vrm_transfer.py)" = aea7f6b8daa68bc75221ad1cff303dae39d387cb
+          test "$(git hash-object tools/production_qa/vrm_export_session.sh)" = d87d369c5bd7114a0f21afaeaed6e76e5709257c
+          python3 -m venv "$RUNNER_TEMP/q11b-venv"
+          "$RUNNER_TEMP/q11b-venv/bin/pip" install --only-binary=:all: 'Pillow==12.3.0'
+          cd "$RUNNER_TEMP/morwen-clean-qualification"
+          bash "$RUNNER_TEMP/two-ensure-vroid.sh" > "$RUNNER_TEMP/q11b-install.log" 2>&1
+          grep -E '^CHATGPT_RUNTIME_INSTALL state=HIT installer_calls=0 seconds=[0-9]+$' "$RUNNER_TEMP/q11b-install.log"
+          cat > "$RUNNER_TEMP/q11b-export.py" <<'PY'
+          import hashlib,json,os,pathlib,subprocess,sys,time,zipfile
+          from PIL import Image
+          from import_vrm_transfer import inspect_vrm
+          gui=pathlib.Path(os.environ['RUNNER_TEMP'])/'two-gui'
+          doc=pathlib.Path.home()/'Documents/model.vroid'
+          copy=pathlib.Path('evidence/model.vroid')
+          out=pathlib.Path('evidence')
+          name='TWO-Runtime-Probe'
+          meta=dict(name=name,version='1.0',authors=['TWO'],avatarPermission='onlyAuthor',commercialUsage='personalNonProfit',allowRedistribution=False,modification='allowModification',creditNotation='required',allowExcessivelyViolentUsage=False,allowExcessivelySexualUsage=False,allowPoliticalOrReligiousUsage=False,allowAntisocialOrHateUsage=False)
+          target=doc.parent/(name+'.vrm')
+          def require(ok):
+              if not ok: raise RuntimeError('Q11B_GUARD')
+          def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+          def regular(p): return p.is_file() and not p.is_symlink()
+          require((out/'clean-start-status.txt').read_text().strip()=='FRESH_STANDARD_NATIVE_SAVED_REOPENED_REVIEW_REQUIRED')
+          require(regular(doc) and regular(copy) and 0<doc.stat().st_size<=32*1024*1024)
+          expected=sha(copy)
+          def source_ok():
+              require(regular(doc) and regular(copy) and sha(doc)==expected==sha(copy))
+          source_ok()
+          with zipfile.ZipFile(copy) as z: require(z.testzip() is None and 'v1model/data.bin' in z.namelist())
+          require(not os.path.lexists(target))
+          def frontmost():
+              q=subprocess.check_output(['swift','-e','import AppKit; print(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")'],text=True,stderr=subprocess.DEVNULL)
+              require(q.strip()=='net.pixiv.vroid.macosx')
+          def send(*args):
+              frontmost()
+              subprocess.run([str(gui),*map(str,args)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+          def click(x,y): send('click',x/1024,y/768)
+          def ocr(path):
+              return subprocess.check_output([str(gui),'ocr',str(path)],text=True,stderr=subprocess.DEVNULL)
+          def blue(im,x,y):
+              r,g,b=im.getpixel((x,y))[:3]
+              return r<50 and 100<=g<=210 and b>220
+          def shot(n):
+              print('Q11B_STAGE '+n,flush=True)
+              p=out/('q11b-'+n+'.png')
+              require(not os.path.lexists(p))
+              send('screenshot',p);frontmost()
+              t=ocr(p)
+              with Image.open(p) as im: im=im.convert('RGB')
+              require(im.size==(1024,768) and 'model.vroid' in t and 'model.vroid*' not in t)
+              return p,t,im
+          def anchors(t,*a): require(all(x.casefold() in t.casefold() for x in a))
+          def blank(im):
+              return all(lo>=235 and hi-lo<=10 for lo,hi in im.getextrema())
+          def enter_empty_field(y, value):
+              # Reuse the input event sequence observed in successful run 44733016182.
+              # Wait for focus before emitting a single Unicode key-down event.
+              script = """
+          import CoreGraphics
+          import Foundation
+          let display = CGDisplayBounds(CGMainDisplayID())
+          let source = CGEventSource(stateID: .combinedSessionState)
+          let env = ProcessInfo.processInfo.environment
+          guard let row = env["MORWEN_INPUT_ROW"], let y = Double(row),
+                let value = env["MORWEN_INPUT_VALUE"] else { exit(1) }
+          let point = CGPoint(x: display.minX + 500 * display.width / 1024,
+                              y: display.minY + CGFloat(y) * display.height / 768)
+          for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+              guard let event = CGEvent(mouseEventSource: source, mouseType: kind,
+                                        mouseCursorPosition: point, mouseButton: .left) else { exit(1) }
+              event.post(tap: .cgSessionEventTap)
+              usleep(200000)
+          }
+          guard let key = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true) else { exit(1) }
+          let utf16 = Array(value.utf16)
+          utf16.withUnsafeBufferPointer {
+              key.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: $0.baseAddress)
+          }
+          key.post(tap: .cgSessionEventTap)
+          usleep(400000)
+          """
+              environment = dict(os.environ, MORWEN_INPUT_ROW=str(y), MORWEN_INPUT_VALUE=value)
+              return subprocess.run(["swift", "-e", script], env=environment,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+          p,t,im=shot('editor')
+          anchors(t,'Face','Hairstyle','Body','Outfit')
+          require('Cancel' not in t and 'VRM Settings' not in t)
+          source_ok();click(927,77);time.sleep(5)
+          p,t,im=shot('menu');anchors(t,'Export as VRM','Upload to VRoid Hub')
+          send('click-label',p,'Export as VRM','Export as VRM');time.sleep(10)
+          p,t,im=shot('options');anchors(t,'Export as VRM','Export Info','Reduce Polygons','Reduce Materials','Reduce Bones')
+          require('VRM Settings' not in t and [x.strip() for x in t.split('|')].count('Export')==1)
+          send('click-label',p,'Export','Export Info')
+          def metadata(t,im):
+              a=('VRM Settings','Export Format','VRM1.0','Avatar Name','Creators')
+              present=[x.casefold() in t.casefold() for x in a]
+              if all(present) and blue(im,286,189): return 'ready'
+              if not any(present) and all(x in t for x in ('Export as VRM','Export Info','Reduce Polygons','Reduce Materials','Reduce Bones')) and [x.strip() for x in t.split('|')].count('Export')==1 and all(blue(im,x,250) for x in (780,820,930,970)):return 'options'
+              return 'unknown'
+          ready=False
+          for phase in range(2):
+              states=[]
+              for i in range(5):
+                  time.sleep(3);p,t,im=shot('meta-%d-%d'%(phase,i));state=metadata(t,im);states.append(state)
+                  print('Q11B_META_STATE '+state,flush=True)
+                  if state=='ready': ready=True;break
+              if ready:break
+              if phase==0 and states==['options']*5:source_ok();click(876,250)
+              else:break
+          require(ready)
+          for field,y,region,value in (('name',451,(267,429,743,473),name),('version',545,(267,523,743,567),'1.0'),('creator',639,(267,617,743,663),'TWO')):
+              p,t,im=shot(field+'-before');require(metadata(t,im)=='ready')
+              crop=out/('q11b-'+field+'-before-crop.png');roi=im.crop(region);roi.save(crop);v=ocr(crop).strip()
+              if v!=value:
+                  require(not v and blank(roi))
+                  frontmost();require(enter_empty_field(y,value));click(320,273);time.sleep(.7)
+              p,t,im=shot(field+'-after');require(metadata(t,im)=='ready')
+              crop=out/('q11b-'+field+'-after-crop.png');im.crop(region).save(crop);require(ocr(crop).strip()==value)
+              print('Q11B_FIELD_PASS '+field,flush=True)
+          for i in range(12):send('scroll',650/1024,650/768,-12,0);time.sleep(.15)
+          time.sleep(2)
+          p,t,im=shot('bottom');anchors(t,'VRM Settings','Redistribution','Alterations allowed','Attribution')
+          send('click-label',p,'Alterations allowed','Redistribution');time.sleep(2)
+          p,t,im=shot('permissions');anchors(t,'VRM Settings','Redistribution','Alterations allowed','Attribution','Export','Back')
+          require(all(blue(im,x,y) for x,y in ((275,148),(275,290),(275,395),(400,594))))
+          source_ok();require(not os.path.lexists(target));click(505,594);time.sleep(8)
+          p,t,im=shot('save');anchors(t,'Save As:','Where:',name,'Documents','Cancel','Save')
+          require('Replace' not in t and not os.path.lexists(target))
+          send('click-label',p,'Save','Save As:')
+          for i in range(30):
+              if regular(target) and target.stat().st_size>0:break
+              time.sleep(2)
+          require(regular(target) and 0<target.stat().st_size<=128*1024*1024)
+          time.sleep(3);digest=sha(target);raw=target.read_bytes()
+          require(hashlib.sha256(raw).hexdigest()==digest==sha(target))
+          source_ok();report=inspect_vrm(raw)
+          require(report['version']=='1.0' and all(type(report['meta'].get(k)) is type(v) and report['meta'][k]==v for k,v in meta.items()))
+          print('Q11B_VROID_EXPORT_RECEIPT '+json.dumps(dict(scope='fresh-disposable-standard-local-only',revision=os.environ['QUALIFICATION_REVISION'],run=os.environ['GITHUB_RUN_ID'],native_sha256=expected,vrm_sha256=digest,bytes=len(raw),version=report['version'],humanoid=len(report['humanoid_bones']),expressions=len(report['expressions']),skins=report['skins'],uv_primitives=report['uv_primitives'],skin_primitives=report['skin_primitives'],images=report['images'],metadata='PASS',source_unchanged='PASS',preservation='NOT_PERFORMED',blender_import='NOT_RUN'),sort_keys=True),flush=True)
+          PY
+          "$RUNNER_TEMP/q11b-venv/bin/python" -m py_compile "$RUNNER_TEMP/q11b-export.py"
+          "$RUNNER_TEMP/q11b-venv/bin/python" "$RUNNER_TEMP/q11b-export.py" > q11b.log 2>&1 || {
+            grep -E '^Q11B_(STAGE [a-z0-9-]+|META_STATE (ready|options|unknown)|FIELD_PASS (name|version|creator))$' q11b.log || true
+            echo Q11B_LOCAL_EXPORT_BLOCKED
+            exit 1
+          }
+          grep -E '^Q11B_(STAGE [a-z0-9-]+|META_STATE (ready|options|unknown)|FIELD_PASS (name|version|creator))$' q11b.log
+          grep '^Q11B_VROID_EXPORT_RECEIPT ' q11b.log
   chatgpt-blender-consumer-qualification:
     # Q11a: generated diagnostic VRM only, no originals, credentials, uploads or protected environment.
+    # Q11a already passed; do not repeat its consumer run.
     if: >-
+      false &&
       github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
       github.event.repository.private == false &&
       github.event_name == 'pull_request' &&
