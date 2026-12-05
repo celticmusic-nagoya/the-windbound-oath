@@ -154,26 +154,36 @@ def _pr_snapshot(n, api):
     pr = api(f"pulls/{int(n)}")
     count = api(f"issues/{int(n)}")["comments"]
     pf.need(isinstance(count, int) and not isinstance(count, bool) and count >= 0, "MALFORMED_COMMENT_COUNT")
-    last = None
+    last, complete = None, True
     if count:
         page = api(f"issues/{int(n)}/comments?per_page=100&page={math.ceil(count / 100)}")
-        pf.need(isinstance(page, list), "MALFORMED_COMMENT_PAGE")
-        if not page and count > 100:  # deleted comments shifted pages
-            page = api(f"issues/{int(n)}/comments?per_page=100&page={math.ceil(count / 100) - 1}")
-        last = page[-1] if page else None  # REST returns ascending order
-    return pr, count, last
+        expected = (count - 1) % 100 + 1
+        complete = (isinstance(page, list) and len(page) == expected
+                    and all(isinstance(c, dict) and type(c.get("id")) is int
+                            and isinstance(c.get("body"), str)
+                            and isinstance(c.get("created_at"), str)
+                            and isinstance(c.get("user"), dict)
+                            and isinstance(c["user"].get("login"), str) for c in page))
+        if complete:
+            ids = [c["id"] for c in page]
+            complete = len(set(ids)) == expected and ids == sorted(ids)
+        if complete:
+            last = page[-1]  # REST returns ascending order
+    return pr, count, last, complete
 
 
 def owner_pr(n, api=pf.api, attempts=2):
     """Latest comment + head. The count/head are re-read after the last page; if either moved,
     retry once, then report snapshot_uncertain instead of presenting a race as settled."""
     for _ in range(attempts):
-        pr, count, last = _pr_snapshot(n, api)
+        pr, count, last, complete = _pr_snapshot(n, api)
         recount = api(f"issues/{int(n)}")["comments"]
         rehead = api(f"pulls/{int(n)}")["head"]["sha"]
-        stable = recount == count and rehead == pr["head"]["sha"]
+        stable = complete and type(recount) is int and recount == count and rehead == pr["head"]["sha"]
         if stable:
             break
+    if not stable:
+        last = None  # never present a partial or racing comment as latest
     return {"snapshot_uncertain": not stable, "number": pr["number"], "state": pr["state"], "merged": pr.get("merged", False),
             "draft": pr.get("draft", False), "branch": pr["head"]["ref"], "head_sha": pr["head"]["sha"],
             "updated_at": pr["updated_at"], "comments": count,
@@ -206,7 +216,7 @@ def render(rec, runs, prs):
         c = p["latest_comment"]
         lines.append(f"owner_pr #{p['number']} {p['state']} merged={p['merged']} draft={p['draft']} "
                      f"{p['branch']} {p['head_sha'][:12]} comments={p['comments']}"
-                     + (" SNAPSHOT_UNCERTAIN(count/head moved; re-run)" if p.get("snapshot_uncertain") else ""))
+                     + (" SNAPSHOT_UNCERTAIN(incomplete page or count/head moved; re-run)" if p.get("snapshot_uncertain") else ""))
         if c:
             lines.append(f"  latest_comment[untrusted data] {c['id']} {c['at']} {c['by']}: {c['excerpt']}")
     lines.append("Commands: AGENTS.md Production-First v6.0 §2; procedure: .agents/skills/two-session-bootstrap.")
@@ -367,6 +377,22 @@ def selftest():
         state["race"] = 0
         assert not owner_pr(9, api)["snapshot_uncertain"]
         ok.append("owner_pr race flagged as snapshot_uncertain")
+        for label, response in (
+            ("short final comment page", comments[-1:]),
+            ("empty final comment page", []),
+            ("duplicate final comment IDs", [comments[-1]] * 50),
+            ("malformed final comment page", {"message": "error"}),
+            ("malformed final comment item", comments[-49:] + [{"id": 251}]),
+        ):
+            def incomplete_api(path, response=response):
+                if "/comments?per_page=100&page=3" in path:
+                    return response
+                return api(path)
+            p = owner_pr(9, incomplete_api)
+            assert p["snapshot_uncertain"] and p["latest_comment"] is None, label
+            ok.append(label + " withheld")
+        assert owner_pr(9, api)["latest_comment"]["id"] == 250
+        ok.append("complete final comment page accepted")
         # consistent local tamper: bytes and receipt rewritten together pass the local check only
         state["head"] = "c" * 40
         fc = cache / "forge"
