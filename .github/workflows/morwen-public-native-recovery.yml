@@ -423,25 +423,49 @@ jobs:
           cmp "$doc" "$checkpoint"
           bash "$RUNNER_TEMP/two-ensure-vroid.sh" > "$RUNNER_TEMP/vroid-ensure-restart.log" 2>&1
           grep -E '^CHATGPT_RUNTIME_INSTALL state=HIT installer_calls=0 seconds=[0-9]+$' "$RUNNER_TEMP/vroid-ensure-restart.log"
-          app_pids() {
-            swift -e 'import AppKit; for a in NSRunningApplication.runningApplications(withBundleIdentifier:"net.pixiv.vroid.macosx") { if !a.isTerminated { print(a.processIdentifier) } }'
+          app_state() {
+            local result
+            result="$(swift -e 'import AppKit; let a=NSRunningApplication.runningApplications(withBundleIdentifier:"net.pixiv.vroid.macosx").filter{!$0.isTerminated}; if a.isEmpty { print("STOPPED") } else if a.count==1 { print("RUNNING \(a[0].processIdentifier)") } else { print("AMBIGUOUS") }')" || return 1
+            [[ "$result" == STOPPED || "$result" =~ ^RUNNING\ [0-9]+$ ]] || return 1
+            printf '%s\n' "$result"
           }
           stage BEFORE_QUIT
           capture body-restart-before-quit
           body_anchor body-restart-before-quit
           python3 "$nav" --editor-safe evidence/body-restart-before-quit.txt
           ! grep -Fq 'model.vroid*' evidence/body-restart-before-quit.txt || exit 1
-          old_pid="$(app_pids)"
-          [[ "$old_pid" =~ ^[0-9]+$ ]]
-          osascript -e 'tell application id "net.pixiv.vroid.macosx" to quit'
+          state="$(app_state)"
+          [[ "$state" =~ ^RUNNING\ [0-9]+$ ]]
+          old_pid="${state#RUNNING }"
+          # Q7 AppleEvent quit was canceled (-128). Use the distinct native
+          # keyboard route, only from the verified saved, focused editor.
+          stage SEND_CMD_Q
+          frontmost
+          "$gui" key 12 cmd
           stage WAIT_NORMAL_EXIT
           for attempt in 1 2 3 4 5 6 7 8 9 10; do
-            if [[ -z "$(app_pids)" ]]; then break; fi
+            state="$(app_state)"
+            if [[ "$state" == STOPPED ]]; then break; fi
+            test "$state" = "RUNNING $old_pid"
             sleep 2
           done
-          test -z "$(app_pids)"
+          if [[ "$state" != STOPPED ]]; then
+            stage QUIT_NOT_CONFIRMED
+            # Observe without forcing focus or accepting an unverified modal.
+            if frontmost; then
+              "$gui" screenshot evidence/body-quit-pending.png
+              "$gui" ocr evidence/body-quit-pending.png > evidence/body-quit-pending.txt
+              for label in 'Quit' 'Cancel' 'Save' "Don't Save" 'Exit' 'Are you sure' 'model.vroid*'; do
+                if grep -Fqi "$label" evidence/body-quit-pending.txt; then printf 'QUIT_LABEL_PRESENT %s\n' "$label"; fi
+              done
+            fi
+            echo RUNTIME_QUIT_NOT_CONFIRMED
+            exit 1
+          fi
+          state="$(app_state)"
+          test "$state" = STOPPED
           cmp "$doc" "$checkpoint"
-          echo RUNTIME_NORMAL_PROCESS_EXIT_PASS
+          echo RUNTIME_NORMAL_PROCESS_EXIT_PASS method=cmd-q
           stage RESTORE_EXACT_CHECKPOINT
           python3 - <<'PY'
           import hashlib, pathlib, shutil, zipfile
@@ -464,8 +488,9 @@ jobs:
           sleep 45
           osascript -e 'tell application id "net.pixiv.vroid.macosx" to activate'
           sleep 15
-          new_pid="$(app_pids)"
-          [[ "$new_pid" =~ ^[0-9]+$ ]]
+          state="$(app_state)"
+          [[ "$state" =~ ^RUNNING\ [0-9]+$ ]]
+          new_pid="${state#RUNNING }"
           test "$new_pid" != "$old_pid"
           stage OBSERVE_HOME
           capture body-restart-initial
