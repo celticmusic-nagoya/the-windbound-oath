@@ -1,0 +1,1729 @@
+{
+  "schema": "two.build.scenic_interface_audit.v1",
+  "status": "PROVISIONAL_READ_ONLY_LOG_DERIVED",
+  "main": "a2ab41e51f9e37f689102f63842d6c4b2d2cdc73",
+  "source": {
+    "head": "931156e74f56057205ea79ab538719915b5bf21a",
+    "run": 47519232700,
+    "job": 145671601432,
+    "layout_report_sha256": "2e7602ec85d61e9ab4aefed55c3ddd499d619c261665c548afe6c0731acdeb04",
+    "hq_head": "9064c3163f2907d63f1e5fde83da9c709348f3b1"
+  },
+  "frame": "provisional BU; no official world transform",
+  "method": "closed line segment vs actual collision mesh AABB slab test, point only; no capsule, terrain, triangle collisions or runtime",
+  "synthetic_tests": {
+    "pass": 5,
+    "total": 5
+  },
+  "states": {
+    "peaceful": {
+      "buildings": {
+        "house_a": {
+          "collision_bounds": {
+            "COL_DWELL01_shell": [
+              [
+                -19.700000762939453,
+                5.199999809265137,
+                0
+              ],
+              [
+                -12.300000190734863,
+                10.800000190734863,
+                2.5
+              ]
+            ]
+          },
+          "door_anchors": {
+            "ANC_DWELL01_DOOR_MAIN_EXT": {
+              "door_state": "open",
+              "links_to": "ANC_DWELL01_DOOR_MAIN_INT",
+              "matrix_world": [
+                [
+                  1,
+                  0,
+                  0,
+                  -16.399999618530273
+                ],
+                [
+                  0,
+                  1,
+                  0,
+                  4.599999904632568
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            },
+            "ANC_DWELL01_DOOR_MAIN_INT": {
+              "door_state": "open",
+              "links_to": "ANC_DWELL01_DOOR_MAIN_EXT",
+              "matrix_world": [
+                [
+                  -1,
+                  1.5099580252808664e-7,
+                  0,
+                  -16.399999618530273
+                ],
+                [
+                  -1.5099580252808664e-7,
+                  -1,
+                  0,
+                  6.349999904632568
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0.25
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            }
+          },
+          "parts": 12,
+          "render_bounds": [
+            [
+              -20.004053115844727,
+              4.01950216293335,
+              -0.011865167878568172
+            ],
+            [
+              -11.99596881866455,
+              11.261137962341309,
+              7.435229301452637
+            ]
+          ]
+        },
+        "house_b": {
+          "collision_bounds": {
+            "COL_DWELL02_shell": [
+              [
+                -26.900001525878906,
+                -12.700000762939453,
+                0
+              ],
+              [
+                -21.099998474121094,
+                -5.499999523162842,
+                2.5
+              ]
+            ]
+          },
+          "door_anchors": {
+            "ANC_DWELL02_DOOR_MAIN_EXT": {
+              "door_state": "open",
+              "links_to": "ANC_DWELL02_DOOR_MAIN_INT",
+              "matrix_world": [
+                [
+                  -1,
+                  -1.5099580252808664e-7,
+                  0,
+                  -23.999998092651367
+                ],
+                [
+                  1.5099580252808664e-7,
+                  -1,
+                  0,
+                  -4.90000057220459
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            },
+            "ANC_DWELL02_DOOR_MAIN_INT": {
+              "door_state": "open",
+              "links_to": "ANC_DWELL02_DOOR_MAIN_EXT",
+              "matrix_world": [
+                [
+                  1,
+                  2.384185791015625e-7,
+                  0,
+                  -23.999998092651367
+                ],
+                [
+                  -2.384185791015625e-7,
+                  1,
+                  0,
+                  -6.65000057220459
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0.25
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            }
+          },
+          "parts": 12,
+          "render_bounds": [
+            [
+              -27.499998092651367,
+              -13.160001754760742,
+              -0.01194496639072895
+            ],
+            [
+              -20.249998092651367,
+              -3.7966525554656982,
+              7.463877201080322
+            ]
+          ]
+        },
+        "inn": {
+          "collision_bounds": {
+            "COL_INN_shell": [
+              [
+                12.5,
+                4.800000190734863,
+                0
+              ],
+              [
+                24.5,
+                12.800000190734863,
+                2.5
+              ]
+            ],
+            "COL_INN_wing": [
+              [
+                16.299999237060547,
+                3.3000001907348633,
+                0
+              ],
+              [
+                20.700000762939453,
+                4.800000190734863,
+                2.5
+              ]
+            ]
+          },
+          "door_anchors": {
+            "ANC_INN_DOOR_MAIN_EXT": {
+              "door_state": "open",
+              "links_to": "ANC_INN_DOOR_MAIN_INT",
+              "matrix_world": [
+                [
+                  1,
+                  0,
+                  0,
+                  18.5
+                ],
+                [
+                  0,
+                  1,
+                  0,
+                  2.700000286102295
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            },
+            "ANC_INN_DOOR_MAIN_INT": {
+              "door_state": "open",
+              "links_to": "ANC_INN_DOOR_MAIN_EXT",
+              "matrix_world": [
+                [
+                  -1,
+                  1.5099580252808664e-7,
+                  0,
+                  18.5
+                ],
+                [
+                  -1.5099580252808664e-7,
+                  -1,
+                  0,
+                  4.450000286102295
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0.25
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            }
+          },
+          "parts": 12,
+          "render_bounds": [
+            [
+              12.19603157043457,
+              2.840000629425049,
+              -0.011857115663588047
+            ],
+            [
+              25.100000381469727,
+              13.260000228881836,
+              11.321455955505371
+            ]
+          ]
+        },
+        "shop": {
+          "collision_bounds": {
+            "COL_SHOP_shell": [
+              [
+                22.69999885559082,
+                -14.000000953674316,
+                0
+              ],
+              [
+                29.30000114440918,
+                -5.59999942779541,
+                2.5
+              ]
+            ]
+          },
+          "door_anchors": {
+            "ANC_SHOP_DOOR_MAIN_EXT": {
+              "door_state": "open",
+              "links_to": "ANC_SHOP_DOOR_MAIN_INT",
+              "matrix_world": [
+                [
+                  -1,
+                  -1.5099580252808664e-7,
+                  0,
+                  24.400001525878906
+                ],
+                [
+                  1.5099580252808664e-7,
+                  -1,
+                  0,
+                  -4.999999523162842
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            },
+            "ANC_SHOP_DOOR_MAIN_INT": {
+              "door_state": "open",
+              "links_to": "ANC_SHOP_DOOR_MAIN_EXT",
+              "matrix_world": [
+                [
+                  1,
+                  2.384185791015625e-7,
+                  0,
+                  24.400001525878906
+                ],
+                [
+                  -2.384185791015625e-7,
+                  1,
+                  0,
+                  -6.749999523162842
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0.25
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            }
+          },
+          "parts": 12,
+          "render_bounds": [
+            [
+              21.85000228881836,
+              -14.45999813079834,
+              -0.01193687692284584
+            ],
+            [
+              29.760883331298828,
+              -4.17249870300293,
+              7.932271957397461
+            ]
+          ]
+        }
+      },
+      "clearance": {
+        "house_a": 4.01950216293335,
+        "house_b": 3.7966525554656982,
+        "inn": 2.840000629425049,
+        "shop": 4.17249870300293
+      },
+      "pairs": [
+        {
+          "a": "house_a",
+          "b": "house_b",
+          "xy_aabb_overlap": false
+        },
+        {
+          "a": "house_a",
+          "b": "inn",
+          "xy_aabb_overlap": false
+        },
+        {
+          "a": "house_a",
+          "b": "shop",
+          "xy_aabb_overlap": false
+        },
+        {
+          "a": "house_b",
+          "b": "inn",
+          "xy_aabb_overlap": false
+        },
+        {
+          "a": "house_b",
+          "b": "shop",
+          "xy_aabb_overlap": false
+        },
+        {
+          "a": "inn",
+          "b": "shop",
+          "xy_aabb_overlap": false
+        }
+      ],
+      "state": "peaceful"
+    },
+    "burning": {
+      "buildings": {
+        "house_a": {
+          "collision_bounds": {
+            "COL_DWELL01_shell": [
+              [
+                -19.700000762939453,
+                5.199999809265137,
+                0
+              ],
+              [
+                -12.300000190734863,
+                10.800000190734863,
+                2.5
+              ]
+            ]
+          },
+          "door_anchors": {
+            "ANC_DWELL01_DOOR_MAIN_EXT": {
+              "door_state": "blocked",
+              "links_to": "ANC_DWELL01_DOOR_MAIN_INT",
+              "matrix_world": [
+                [
+                  1,
+                  0,
+                  0,
+                  -16.399999618530273
+                ],
+                [
+                  0,
+                  1,
+                  0,
+                  4.599999904632568
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            },
+            "ANC_DWELL01_DOOR_MAIN_INT": {
+              "door_state": "blocked",
+              "links_to": "ANC_DWELL01_DOOR_MAIN_EXT",
+              "matrix_world": [
+                [
+                  -1,
+                  1.5099580252808664e-7,
+                  0,
+                  -16.399999618530273
+                ],
+                [
+                  -1.5099580252808664e-7,
+                  -1,
+                  0,
+                  6.349999904632568
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0.25
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            }
+          },
+          "parts": 11,
+          "render_bounds": [
+            [
+              -20.003801345825195,
+              4.270746231079102,
+              -0.011865167878568172
+            ],
+            [
+              -11.996570587158203,
+              11.259054183959961,
+              7.435229301452637
+            ]
+          ]
+        },
+        "house_b": {
+          "collision_bounds": {
+            "COL_DWELL02_shell": [
+              [
+                -26.900001525878906,
+                -12.700000762939453,
+                0
+              ],
+              [
+                -21.099998474121094,
+                -5.499999523162842,
+                2.5
+              ]
+            ]
+          },
+          "door_anchors": {
+            "ANC_DWELL02_DOOR_MAIN_EXT": {
+              "door_state": "blocked",
+              "links_to": "ANC_DWELL02_DOOR_MAIN_INT",
+              "matrix_world": [
+                [
+                  -1,
+                  -1.5099580252808664e-7,
+                  0,
+                  -23.999998092651367
+                ],
+                [
+                  1.5099580252808664e-7,
+                  -1,
+                  0,
+                  -4.90000057220459
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            },
+            "ANC_DWELL02_DOOR_MAIN_INT": {
+              "door_state": "blocked",
+              "links_to": "ANC_DWELL02_DOOR_MAIN_EXT",
+              "matrix_world": [
+                [
+                  1,
+                  2.384185791015625e-7,
+                  0,
+                  -23.999998092651367
+                ],
+                [
+                  -2.384185791015625e-7,
+                  1,
+                  0,
+                  -6.65000057220459
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0.25
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            }
+          },
+          "parts": 11,
+          "render_bounds": [
+            [
+              -27.35190773010254,
+              -13.160001754760742,
+              -0.01194496639072895
+            ],
+            [
+              -20.249998092651367,
+              -4.000001430511475,
+              7.463877201080322
+            ]
+          ]
+        },
+        "inn": {
+          "collision_bounds": {
+            "COL_INN_shell": [
+              [
+                12.5,
+                4.800000190734863,
+                0
+              ],
+              [
+                24.5,
+                12.800000190734863,
+                2.5
+              ]
+            ],
+            "COL_INN_wing": [
+              [
+                16.299999237060547,
+                3.3000001907348633,
+                0
+              ],
+              [
+                20.700000762939453,
+                4.800000190734863,
+                2.5
+              ]
+            ]
+          },
+          "door_anchors": {
+            "ANC_INN_DOOR_MAIN_EXT": {
+              "door_state": "blocked",
+              "links_to": "ANC_INN_DOOR_MAIN_INT",
+              "matrix_world": [
+                [
+                  1,
+                  0,
+                  0,
+                  18.5
+                ],
+                [
+                  0,
+                  1,
+                  0,
+                  2.700000286102295
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            },
+            "ANC_INN_DOOR_MAIN_INT": {
+              "door_state": "blocked",
+              "links_to": "ANC_INN_DOOR_MAIN_EXT",
+              "matrix_world": [
+                [
+                  -1,
+                  1.5099580252808664e-7,
+                  0,
+                  18.5
+                ],
+                [
+                  -1.5099580252808664e-7,
+                  -1,
+                  0,
+                  4.450000286102295
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0.25
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            }
+          },
+          "parts": 11,
+          "render_bounds": [
+            [
+              12.195932388305664,
+              2.840000629425049,
+              -0.011857115663588047
+            ],
+            [
+              24.802616119384766,
+              13.263082504272461,
+              11.321455955505371
+            ]
+          ]
+        },
+        "shop": {
+          "collision_bounds": {
+            "COL_SHOP_shell": [
+              [
+                22.69999885559082,
+                -14.000000953674316,
+                0
+              ],
+              [
+                29.30000114440918,
+                -5.59999942779541,
+                2.5
+              ]
+            ]
+          },
+          "door_anchors": {
+            "ANC_SHOP_DOOR_MAIN_EXT": {
+              "door_state": "blocked",
+              "links_to": "ANC_SHOP_DOOR_MAIN_INT",
+              "matrix_world": [
+                [
+                  -1,
+                  -1.5099580252808664e-7,
+                  0,
+                  24.400001525878906
+                ],
+                [
+                  1.5099580252808664e-7,
+                  -1,
+                  0,
+                  -4.999999523162842
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            },
+            "ANC_SHOP_DOOR_MAIN_INT": {
+              "door_state": "blocked",
+              "links_to": "ANC_SHOP_DOOR_MAIN_EXT",
+              "matrix_world": [
+                [
+                  1,
+                  2.384185791015625e-7,
+                  0,
+                  24.400001525878906
+                ],
+                [
+                  -2.384185791015625e-7,
+                  1,
+                  0,
+                  -6.749999523162842
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0.25
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            }
+          },
+          "parts": 11,
+          "render_bounds": [
+            [
+              21.85000228881836,
+              -14.45999813079834,
+              -0.01193687692284584
+            ],
+            [
+              29.759321212768555,
+              -4.289997577667236,
+              7.932271957397461
+            ]
+          ]
+        }
+      },
+      "clearance": {
+        "house_a": 4.270746231079102,
+        "house_b": 4.000001430511475,
+        "inn": 2.840000629425049,
+        "shop": 4.289997577667236
+      },
+      "pairs": [
+        {
+          "a": "house_a",
+          "b": "house_b",
+          "xy_aabb_overlap": false
+        },
+        {
+          "a": "house_a",
+          "b": "inn",
+          "xy_aabb_overlap": false
+        },
+        {
+          "a": "house_a",
+          "b": "shop",
+          "xy_aabb_overlap": false
+        },
+        {
+          "a": "house_b",
+          "b": "inn",
+          "xy_aabb_overlap": false
+        },
+        {
+          "a": "house_b",
+          "b": "shop",
+          "xy_aabb_overlap": false
+        },
+        {
+          "a": "inn",
+          "b": "shop",
+          "xy_aabb_overlap": false
+        }
+      ],
+      "state": "burning"
+    },
+    "ruin": {
+      "buildings": {
+        "house_a": {
+          "collision_bounds": {
+            "COL_DWELL01_shell": [
+              [
+                -19.700000762939453,
+                5.199999809265137,
+                0
+              ],
+              [
+                -12.300000190734863,
+                10.800000190734863,
+                2.5
+              ]
+            ]
+          },
+          "door_anchors": {
+            "ANC_DWELL01_DOOR_MAIN_EXT": {
+              "door_state": "blocked",
+              "links_to": "ANC_DWELL01_DOOR_MAIN_INT",
+              "matrix_world": [
+                [
+                  1,
+                  0,
+                  0,
+                  -16.399999618530273
+                ],
+                [
+                  0,
+                  1,
+                  0,
+                  4.599999904632568
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            },
+            "ANC_DWELL01_DOOR_MAIN_INT": {
+              "door_state": "blocked",
+              "links_to": "ANC_DWELL01_DOOR_MAIN_EXT",
+              "matrix_world": [
+                [
+                  -1,
+                  1.5099580252808664e-7,
+                  0,
+                  -16.399999618530273
+                ],
+                [
+                  -1.5099580252808664e-7,
+                  -1,
+                  0,
+                  6.349999904632568
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0.25
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            }
+          },
+          "parts": 10,
+          "render_bounds": [
+            [
+              -19.780838012695312,
+              4.270746231079102,
+              -0.011865167878568172
+            ],
+            [
+              -12.220000267028809,
+              11.191934585571289,
+              7.435229301452637
+            ]
+          ]
+        },
+        "house_b": {
+          "collision_bounds": {
+            "COL_DWELL02_shell": [
+              [
+                -26.900001525878906,
+                -12.700000762939453,
+                0
+              ],
+              [
+                -21.099998474121094,
+                -5.499999523162842,
+                2.5
+              ]
+            ]
+          },
+          "door_anchors": {
+            "ANC_DWELL02_DOOR_MAIN_EXT": {
+              "door_state": "blocked",
+              "links_to": "ANC_DWELL02_DOOR_MAIN_INT",
+              "matrix_world": [
+                [
+                  -1,
+                  -1.5099580252808664e-7,
+                  0,
+                  -23.999998092651367
+                ],
+                [
+                  1.5099580252808664e-7,
+                  -1,
+                  0,
+                  -4.90000057220459
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            },
+            "ANC_DWELL02_DOOR_MAIN_INT": {
+              "door_state": "blocked",
+              "links_to": "ANC_DWELL02_DOOR_MAIN_EXT",
+              "matrix_world": [
+                [
+                  1,
+                  2.384185791015625e-7,
+                  0,
+                  -23.999998092651367
+                ],
+                [
+                  -2.384185791015625e-7,
+                  1,
+                  0,
+                  -6.65000057220459
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0.25
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            }
+          },
+          "parts": 10,
+          "render_bounds": [
+            [
+              -27.291934967041016,
+              -13.160001754760742,
+              -0.01194496639072895
+            ],
+            [
+              -20.249998092651367,
+              -4.000001430511475,
+              7.463877201080322
+            ]
+          ]
+        },
+        "inn": {
+          "collision_bounds": {
+            "COL_INN_shell": [
+              [
+                12.5,
+                4.800000190734863,
+                0
+              ],
+              [
+                24.5,
+                12.800000190734863,
+                2.5
+              ]
+            ],
+            "COL_INN_wing": [
+              [
+                16.299999237060547,
+                3.3000001907348633,
+                0
+              ],
+              [
+                20.700000762939453,
+                4.800000190734863,
+                2.5
+              ]
+            ]
+          },
+          "door_anchors": {
+            "ANC_INN_DOOR_MAIN_EXT": {
+              "door_state": "blocked",
+              "links_to": "ANC_INN_DOOR_MAIN_INT",
+              "matrix_world": [
+                [
+                  1,
+                  0,
+                  0,
+                  18.5
+                ],
+                [
+                  0,
+                  1,
+                  0,
+                  2.700000286102295
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            },
+            "ANC_INN_DOOR_MAIN_INT": {
+              "door_state": "blocked",
+              "links_to": "ANC_INN_DOOR_MAIN_EXT",
+              "matrix_world": [
+                [
+                  -1,
+                  1.5099580252808664e-7,
+                  0,
+                  18.5
+                ],
+                [
+                  -1.5099580252808664e-7,
+                  -1,
+                  0,
+                  4.450000286102295
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0.25
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            }
+          },
+          "parts": 10,
+          "render_bounds": [
+            [
+              12.420000076293945,
+              2.840000629425049,
+              -0.011857115663588047
+            ],
+            [
+              24.579999923706055,
+              13.260000228881836,
+              11.321455955505371
+            ]
+          ]
+        },
+        "shop": {
+          "collision_bounds": {
+            "COL_SHOP_shell": [
+              [
+                22.69999885559082,
+                -14.000000953674316,
+                0
+              ],
+              [
+                29.30000114440918,
+                -5.59999942779541,
+                2.5
+              ]
+            ]
+          },
+          "door_anchors": {
+            "ANC_SHOP_DOOR_MAIN_EXT": {
+              "door_state": "blocked",
+              "links_to": "ANC_SHOP_DOOR_MAIN_INT",
+              "matrix_world": [
+                [
+                  -1,
+                  -1.5099580252808664e-7,
+                  0,
+                  24.400001525878906
+                ],
+                [
+                  1.5099580252808664e-7,
+                  -1,
+                  0,
+                  -4.999999523162842
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            },
+            "ANC_SHOP_DOOR_MAIN_INT": {
+              "door_state": "blocked",
+              "links_to": "ANC_SHOP_DOOR_MAIN_EXT",
+              "matrix_world": [
+                [
+                  1,
+                  2.384185791015625e-7,
+                  0,
+                  24.400001525878906
+                ],
+                [
+                  -2.384185791015625e-7,
+                  1,
+                  0,
+                  -6.749999523162842
+                ],
+                [
+                  0,
+                  0,
+                  1,
+                  0.25
+                ],
+                [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              ],
+              "runtime_id": "CANDIDATE_UNMAPPED"
+            }
+          },
+          "parts": 10,
+          "render_bounds": [
+            [
+              21.85000228881836,
+              -14.45999813079834,
+              -0.01193687692284584
+            ],
+            [
+              29.691936492919922,
+              -4.289997577667236,
+              7.932271957397461
+            ]
+          ]
+        }
+      },
+      "clearance": {
+        "house_a": 4.270746231079102,
+        "house_b": 4.000001430511475,
+        "inn": 2.840000629425049,
+        "shop": 4.289997577667236
+      },
+      "pairs": [
+        {
+          "a": "house_a",
+          "b": "house_b",
+          "xy_aabb_overlap": false
+        },
+        {
+          "a": "house_a",
+          "b": "inn",
+          "xy_aabb_overlap": false
+        },
+        {
+          "a": "house_a",
+          "b": "shop",
+          "xy_aabb_overlap": false
+        },
+        {
+          "a": "house_b",
+          "b": "inn",
+          "xy_aabb_overlap": false
+        },
+        {
+          "a": "house_b",
+          "b": "shop",
+          "xy_aabb_overlap": false
+        },
+        {
+          "a": "inn",
+          "b": "shop",
+          "xy_aabb_overlap": false
+        }
+      ],
+      "state": "ruin"
+    }
+  },
+  "portal_checks": [
+    {
+      "state": "peaceful",
+      "building": "house_a",
+      "external_anchor": "ANC_DWELL01_DOOR_MAIN_EXT",
+      "internal_anchor": "ANC_DWELL01_DOOR_MAIN_INT",
+      "external_xyz": [
+        -16.399999618530273,
+        4.599999904632568,
+        0
+      ],
+      "internal_xyz": [
+        -16.399999618530273,
+        6.349999904632568,
+        0.25
+      ],
+      "door_state": "open",
+      "runtime_id": "CANDIDATE_UNMAPPED",
+      "approach_from_centerline_xyz": [
+        -16.399999618530273,
+        0,
+        0
+      ],
+      "approach_aabb_hits": [],
+      "portal_aabb_hits": [
+        {
+          "id": "COL_DWELL01_shell",
+          "t": [
+            0.3428570883614676,
+            1
+          ]
+        }
+      ],
+      "portal_length_BU": 1.7677669529663689,
+      "status": "HOLD_SOLID_PROXY_IF_CONTINUOUS_TRAVERSAL"
+    },
+    {
+      "state": "peaceful",
+      "building": "house_b",
+      "external_anchor": "ANC_DWELL02_DOOR_MAIN_EXT",
+      "internal_anchor": "ANC_DWELL02_DOOR_MAIN_INT",
+      "external_xyz": [
+        -23.999998092651367,
+        -4.90000057220459,
+        0
+      ],
+      "internal_xyz": [
+        -23.999998092651367,
+        -6.65000057220459,
+        0.25
+      ],
+      "door_state": "open",
+      "runtime_id": "CANDIDATE_UNMAPPED",
+      "approach_from_centerline_xyz": [
+        -23.999998092651367,
+        0,
+        0
+      ],
+      "approach_aabb_hits": [],
+      "portal_aabb_hits": [
+        {
+          "id": "COL_DWELL02_shell",
+          "t": [
+            0.3428565434047154,
+            1
+          ]
+        }
+      ],
+      "portal_length_BU": 1.7677669529663689,
+      "status": "HOLD_SOLID_PROXY_IF_CONTINUOUS_TRAVERSAL"
+    },
+    {
+      "state": "peaceful",
+      "building": "inn",
+      "external_anchor": "ANC_INN_DOOR_MAIN_EXT",
+      "internal_anchor": "ANC_INN_DOOR_MAIN_INT",
+      "external_xyz": [
+        18.5,
+        2.700000286102295,
+        0
+      ],
+      "internal_xyz": [
+        18.5,
+        4.450000286102295,
+        0.25
+      ],
+      "door_state": "open",
+      "runtime_id": "CANDIDATE_UNMAPPED",
+      "approach_from_centerline_xyz": [
+        18.5,
+        0,
+        0
+      ],
+      "approach_aabb_hits": [],
+      "portal_aabb_hits": [
+        {
+          "id": "COL_INN_wing",
+          "t": [
+            0.3428570883614676,
+            1
+          ]
+        }
+      ],
+      "portal_length_BU": 1.7677669529663689,
+      "status": "HOLD_SOLID_PROXY_IF_CONTINUOUS_TRAVERSAL"
+    },
+    {
+      "state": "peaceful",
+      "building": "shop",
+      "external_anchor": "ANC_SHOP_DOOR_MAIN_EXT",
+      "internal_anchor": "ANC_SHOP_DOOR_MAIN_INT",
+      "external_xyz": [
+        24.400001525878906,
+        -4.999999523162842,
+        0
+      ],
+      "internal_xyz": [
+        24.400001525878906,
+        -6.749999523162842,
+        0.25
+      ],
+      "door_state": "open",
+      "runtime_id": "CANDIDATE_UNMAPPED",
+      "approach_from_centerline_xyz": [
+        24.400001525878906,
+        0,
+        0
+      ],
+      "approach_aabb_hits": [],
+      "portal_aabb_hits": [
+        {
+          "id": "COL_SHOP_shell",
+          "t": [
+            0.3428570883614676,
+            1
+          ]
+        }
+      ],
+      "portal_length_BU": 1.7677669529663689,
+      "status": "HOLD_SOLID_PROXY_IF_CONTINUOUS_TRAVERSAL"
+    },
+    {
+      "state": "burning",
+      "building": "house_a",
+      "external_anchor": "ANC_DWELL01_DOOR_MAIN_EXT",
+      "internal_anchor": "ANC_DWELL01_DOOR_MAIN_INT",
+      "external_xyz": [
+        -16.399999618530273,
+        4.599999904632568,
+        0
+      ],
+      "internal_xyz": [
+        -16.399999618530273,
+        6.349999904632568,
+        0.25
+      ],
+      "door_state": "blocked",
+      "runtime_id": "CANDIDATE_UNMAPPED",
+      "approach_from_centerline_xyz": [
+        -16.399999618530273,
+        0,
+        0
+      ],
+      "approach_aabb_hits": [],
+      "portal_aabb_hits": [
+        {
+          "id": "COL_DWELL01_shell",
+          "t": [
+            0.3428570883614676,
+            1
+          ]
+        }
+      ],
+      "portal_length_BU": 1.7677669529663689,
+      "status": "BLOCKED_STATE_METADATA_ONLY"
+    },
+    {
+      "state": "burning",
+      "building": "house_b",
+      "external_anchor": "ANC_DWELL02_DOOR_MAIN_EXT",
+      "internal_anchor": "ANC_DWELL02_DOOR_MAIN_INT",
+      "external_xyz": [
+        -23.999998092651367,
+        -4.90000057220459,
+        0
+      ],
+      "internal_xyz": [
+        -23.999998092651367,
+        -6.65000057220459,
+        0.25
+      ],
+      "door_state": "blocked",
+      "runtime_id": "CANDIDATE_UNMAPPED",
+      "approach_from_centerline_xyz": [
+        -23.999998092651367,
+        0,
+        0
+      ],
+      "approach_aabb_hits": [],
+      "portal_aabb_hits": [
+        {
+          "id": "COL_DWELL02_shell",
+          "t": [
+            0.3428565434047154,
+            1
+          ]
+        }
+      ],
+      "portal_length_BU": 1.7677669529663689,
+      "status": "BLOCKED_STATE_METADATA_ONLY"
+    },
+    {
+      "state": "burning",
+      "building": "inn",
+      "external_anchor": "ANC_INN_DOOR_MAIN_EXT",
+      "internal_anchor": "ANC_INN_DOOR_MAIN_INT",
+      "external_xyz": [
+        18.5,
+        2.700000286102295,
+        0
+      ],
+      "internal_xyz": [
+        18.5,
+        4.450000286102295,
+        0.25
+      ],
+      "door_state": "blocked",
+      "runtime_id": "CANDIDATE_UNMAPPED",
+      "approach_from_centerline_xyz": [
+        18.5,
+        0,
+        0
+      ],
+      "approach_aabb_hits": [],
+      "portal_aabb_hits": [
+        {
+          "id": "COL_INN_wing",
+          "t": [
+            0.3428570883614676,
+            1
+          ]
+        }
+      ],
+      "portal_length_BU": 1.7677669529663689,
+      "status": "BLOCKED_STATE_METADATA_ONLY"
+    },
+    {
+      "state": "burning",
+      "building": "shop",
+      "external_anchor": "ANC_SHOP_DOOR_MAIN_EXT",
+      "internal_anchor": "ANC_SHOP_DOOR_MAIN_INT",
+      "external_xyz": [
+        24.400001525878906,
+        -4.999999523162842,
+        0
+      ],
+      "internal_xyz": [
+        24.400001525878906,
+        -6.749999523162842,
+        0.25
+      ],
+      "door_state": "blocked",
+      "runtime_id": "CANDIDATE_UNMAPPED",
+      "approach_from_centerline_xyz": [
+        24.400001525878906,
+        0,
+        0
+      ],
+      "approach_aabb_hits": [],
+      "portal_aabb_hits": [
+        {
+          "id": "COL_SHOP_shell",
+          "t": [
+            0.3428570883614676,
+            1
+          ]
+        }
+      ],
+      "portal_length_BU": 1.7677669529663689,
+      "status": "BLOCKED_STATE_METADATA_ONLY"
+    },
+    {
+      "state": "ruin",
+      "building": "house_a",
+      "external_anchor": "ANC_DWELL01_DOOR_MAIN_EXT",
+      "internal_anchor": "ANC_DWELL01_DOOR_MAIN_INT",
+      "external_xyz": [
+        -16.399999618530273,
+        4.599999904632568,
+        0
+      ],
+      "internal_xyz": [
+        -16.399999618530273,
+        6.349999904632568,
+        0.25
+      ],
+      "door_state": "blocked",
+      "runtime_id": "CANDIDATE_UNMAPPED",
+      "approach_from_centerline_xyz": [
+        -16.399999618530273,
+        0,
+        0
+      ],
+      "approach_aabb_hits": [],
+      "portal_aabb_hits": [
+        {
+          "id": "COL_DWELL01_shell",
+          "t": [
+            0.3428570883614676,
+            1
+          ]
+        }
+      ],
+      "portal_length_BU": 1.7677669529663689,
+      "status": "BLOCKED_STATE_METADATA_ONLY"
+    },
+    {
+      "state": "ruin",
+      "building": "house_b",
+      "external_anchor": "ANC_DWELL02_DOOR_MAIN_EXT",
+      "internal_anchor": "ANC_DWELL02_DOOR_MAIN_INT",
+      "external_xyz": [
+        -23.999998092651367,
+        -4.90000057220459,
+        0
+      ],
+      "internal_xyz": [
+        -23.999998092651367,
+        -6.65000057220459,
+        0.25
+      ],
+      "door_state": "blocked",
+      "runtime_id": "CANDIDATE_UNMAPPED",
+      "approach_from_centerline_xyz": [
+        -23.999998092651367,
+        0,
+        0
+      ],
+      "approach_aabb_hits": [],
+      "portal_aabb_hits": [
+        {
+          "id": "COL_DWELL02_shell",
+          "t": [
+            0.3428565434047154,
+            1
+          ]
+        }
+      ],
+      "portal_length_BU": 1.7677669529663689,
+      "status": "BLOCKED_STATE_METADATA_ONLY"
+    },
+    {
+      "state": "ruin",
+      "building": "inn",
+      "external_anchor": "ANC_INN_DOOR_MAIN_EXT",
+      "internal_anchor": "ANC_INN_DOOR_MAIN_INT",
+      "external_xyz": [
+        18.5,
+        2.700000286102295,
+        0
+      ],
+      "internal_xyz": [
+        18.5,
+        4.450000286102295,
+        0.25
+      ],
+      "door_state": "blocked",
+      "runtime_id": "CANDIDATE_UNMAPPED",
+      "approach_from_centerline_xyz": [
+        18.5,
+        0,
+        0
+      ],
+      "approach_aabb_hits": [],
+      "portal_aabb_hits": [
+        {
+          "id": "COL_INN_wing",
+          "t": [
+            0.3428570883614676,
+            1
+          ]
+        }
+      ],
+      "portal_length_BU": 1.7677669529663689,
+      "status": "BLOCKED_STATE_METADATA_ONLY"
+    },
+    {
+      "state": "ruin",
+      "building": "shop",
+      "external_anchor": "ANC_SHOP_DOOR_MAIN_EXT",
+      "internal_anchor": "ANC_SHOP_DOOR_MAIN_INT",
+      "external_xyz": [
+        24.400001525878906,
+        -4.999999523162842,
+        0
+      ],
+      "internal_xyz": [
+        24.400001525878906,
+        -6.749999523162842,
+        0.25
+      ],
+      "door_state": "blocked",
+      "runtime_id": "CANDIDATE_UNMAPPED",
+      "approach_from_centerline_xyz": [
+        24.400001525878906,
+        0,
+        0
+      ],
+      "approach_aabb_hits": [],
+      "portal_aabb_hits": [
+        {
+          "id": "COL_SHOP_shell",
+          "t": [
+            0.3428570883614676,
+            1
+          ]
+        }
+      ],
+      "portal_length_BU": 1.7677669529663689,
+      "status": "BLOCKED_STATE_METADATA_ONLY"
+    }
+  ],
+  "limitations": [
+    "Derived from actual job log, not full ephemeral report or native recovery.",
+    "Door metadata open is not physical access. Whole shell proxies block a continuous entrance; independently loaded interior portal can use a different collision contract.",
+    "Runtime mapping CANDIDATE_UNMAPPED; do not change game or HQ placement based on this audit.",
+    "All route samples limited to central V11 straight segment, no HOME/ECO/terrain/debris."
+  ]
+}

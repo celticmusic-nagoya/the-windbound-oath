@@ -1,0 +1,53 @@
+name: BUILD state geometry qualification
+on:
+  push:
+    branches: [feature/lind-buildings-01]
+    paths:
+      - '.github/workflows/lind-build-state-qualification.yml'
+      - 'tools/map_blender/lind/buildings/state_compare.py'
+      - 'tools/map_blender/lind/buildings/state_fixed_candidate.py'
+      - 'tools/map_blender/lind/buildings/state_render_candidate.py'
+      - 'tools/map_blender/lind/buildings/ruin_roof_candidate.py'
+      - 'tools/map_blender/lind/buildings/ruin_debris_candidate.py'
+      - 'tools/map_blender/lind/buildings/village_layout_probe.py'
+permissions:
+  contents: read
+concurrency:
+  group: lind-build-state-qualification
+  cancel-in-progress: false
+jobs:
+  state-geometry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/map_blender/lind/buildings
+            docs/production/lind/buildings/vendor
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: a2ab41e51f9e37f689102f63842d6c4b2d2cdc73
+          path: qualified-installer
+          persist-credentials: false
+          sparse-checkout: |
+            tools/production_qa/install_blender_530.sh
+          sparse-checkout-cone-mode: false
+      - name: Reuse qualified official Blender installer
+        run: |
+          set -euo pipefail
+          test "$(git hash-object qualified-installer/tools/production_qa/install_blender_530.sh)" = 2c29cda71eae9d971a36a503149f302527fbb763
+          bash qualified-installer/tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender"
+      - name: Measure existing scenic layout interfaces and render three phases
+        run: |
+          set -euo pipefail
+          echo "BUILD_SOURCE_HEAD=$(git rev-parse HEAD)"
+          test "$(git hash-object tools/map_blender/lind/buildings/build_village_buildings.py)" = fd7044ae623059675dd41a39834f6da377865c88
+          test "$(git hash-object tools/map_blender/lind/buildings/state_compare.py)" = 611096b899ae498177f65cbf2b6a79b88e4aa8d1
+          test "$(git hash-object tools/map_blender/lind/buildings/state_fixed_candidate.py)" = 6ba276ffb4ff3ddab2dba76b9742de3dffd8cd35
+          test "$(git hash-object tools/map_blender/lind/buildings/kit_roof.py)" = 5ffd4e4467293c509275baddccd8fe18cc7a363f
+          test "$(git hash-object tools/map_blender/lind/buildings/state_render_candidate.py)" = 38e99da12b5380c3ed47af15a2f0b7db3cb3dc98
+          test "$(git hash-object tools/map_blender/lind/buildings/ruin_roof_candidate.py)" = 7fbc8b6ba7d17c22ddd312ce489aec4e8e98c37b
+          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/buildings/village_layout_probe.py -- "$RUNNER_TEMP/build-layout"
+      # Temporary models and PNGs are not uploaded; technical measurements only.
