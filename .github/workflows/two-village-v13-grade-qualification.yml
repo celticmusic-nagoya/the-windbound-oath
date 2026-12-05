@@ -1,0 +1,55 @@
+name: ECO historical V13 grade qualification
+on:
+  push:
+    branches: [feature/lind-ecology-01]
+    paths:
+      - 'tools/map_blender/lind/ecology/verify_v13_grade_native.py'
+      - '.github/workflows/two-village-v13-grade-qualification.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: eco-historical-v13-grade
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/map_blender/lind/ecology/verify_v13_grade_native.py
+            docs/production/lind/ecology/V13_GRADE_CANDIDATE_20261205.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: a2ab41e51f9e37f689102f63842d6c4b2d2cdc73
+          path: qualified-installer
+          persist-credentials: false
+          sparse-checkout: |
+            tools/production_qa/install_blender_530.sh
+          sparse-checkout-cone-mode: false
+      - name: Restore exact existing public historical artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15116460812/zip" > "$RUNNER_TEMP/v13.zip"
+          printf '%s  %s\n' f564317fb154c7ef6ed47f55d22b331d73ff9799e859a436ef212f5f77c98a6d "$RUNNER_TEMP/v13.zip" | sha256sum -c -
+          unzip -tq "$RUNNER_TEMP/v13.zip"
+          unzip -p "$RUNNER_TEMP/v13.zip" village_cg_plaza_v13_UNAPPROVED.blend > "$RUNNER_TEMP/v13.blend"
+          printf '%s  %s\n' c7abc4d59ea235be0aa785239a7b55563ad608afc9428fbd81207d282cd34691 "$RUNNER_TEMP/v13.blend" | sha256sum -c -
+      - name: Reuse qualified Blender installer
+        run: |
+          set -euo pipefail
+          test "$(git hash-object qualified-installer/tools/production_qa/install_blender_530.sh)" = 2c29cda71eae9d971a36a503149f302527fbb763
+          bash qualified-installer/tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender530"
+      - name: Verify isolated native grade candidate and reopen
+        run: |
+          set -euo pipefail
+          echo "V13_GRADE_SOURCE_HEAD=$(git rev-parse HEAD)"
+          test "$(git hash-object docs/production/lind/ecology/V13_GRADE_CANDIDATE_20261205.json)" = 1f2e57509ddb86737ef7d4a75668f49815b986ef
+          "$RUNNER_TEMP/blender530/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/ecology/verify_v13_grade_native.py -- "$RUNNER_TEMP/v13.blend" docs/production/lind/ecology/V13_GRADE_CANDIDATE_20261205.json "$RUNNER_TEMP/v13-grade-candidate.blend"
+      # No uploads, no protected input or native/PNG distribution.
