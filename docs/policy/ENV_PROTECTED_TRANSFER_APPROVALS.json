@@ -1,0 +1,19 @@
+{
+  "schema": "two-env-protected-transfer/1",
+  "decision": "TWO-ENV-PROTECTED-20261205",
+  "director_scope": {
+    "owner_prs": [
+      421,
+      364,
+      482
+    ],
+    "existing_transport_only": true,
+    "private_outputs_only": true,
+    "added_cost": false,
+    "new_permissions": false
+  },
+  "live_enabled": false,
+  "approvals": [],
+  "status": "DIRECTOR_SCOPE_APPROVED_EXECUTION_REVIEW_AND_WRITER_MIGRATION_PENDING",
+  "notes": "No private input or token in PR CI. Exact per-operation profile, reviewed main worker, existing CAS ownership and private binreg readback required before activation."
+}
