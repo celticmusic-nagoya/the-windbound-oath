@@ -218,7 +218,28 @@ jobs:
                   env=s.get('env',{})
                   if 'DEST_TOKEN' in env:
                       assert n!='offline-test' and s.get('run') in ('python3 tools/production_qa/q10_worker.py preflight','python3 tools/production_qa/q10_worker.py '+('produce' if n=='producer' else 'consume'))
-                      assert env['DEST_TOKEN']=='${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}'
+                      assert env['DEST_TOKEN']==('
+                      secret_count+=1
+                  assert all('secrets.' not in str(v) for k,v in env.items() if k!='DEST_TOKEN')
+                  if 'uses' in s:
+                      assert s['uses']=='actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683'
+                      assert s['with']['persist-credentials'] is False
+                  if 'run' in s:
+                      script=s['run']
+                      assert 'secrets.' not in script
+                      # Syntax only, no execution of the candidate's shell blocks.
+                      subprocess.run(['bash','-n'],input=script,text=True,check=True)
+                      count+=1
+                      for body in re.findall(r"<<'PY'\n(.*?)^PY$",script,re.M|re.S):
+                          compile(body,'inactive-q10-heredoc','exec');py_count+=1
+          assert secret_count==4
+          assert raw.count('secrets.')==4
+          assert 'pull_request_target' not in raw and 'upload-artifact' not in raw
+          assert set(d['jobs']['producer']['outputs'])=={'run','revision','archive_sha','native_sha','size'}
+          assert count>10 and py_count>=4
+          print('Q10_OFFLINE_REVIEW_PASS '+json.dumps(dict(shell_blocks=count,python_blocks=py_count,secret_steps=secret_count,protected_jobs_disabled=2),sort_keys=True))
+          PY
++'{{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}')
                       secret_count+=1
                   assert all('secrets.' not in str(v) for k,v in env.items() if k!='DEST_TOKEN')
                   if 'uses' in s:
