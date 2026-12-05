@@ -47,9 +47,11 @@ if(typeof document!=="undefined"){const input=document.getElementById("model-fil
  const expected=make("input","");expected.id="native-sha-expected";expected.type="text";expected.autocomplete="off";expected.spellcheck=false;expected.style.maxWidth="100%";
  const label=make("label","記録されたSHA-256");label.htmlFor=expected.id;
  const verify=make("button","原本を端末内で照合");verify.id="native-sha-verify";verify.type="button";
+ const cancel=make("button","照合を中止");cancel.type="button";cancel.id="native-sha-cancel";cancel.disabled=true;
  const out=make("p","未照合");out.id="native-sha-result";out.setAttribute("role","status");out.style.overflowWrap="anywhere";
- panel.append(fileLabel,file,label,expected,verify,out);host.before(panel);
- let busy=false;
+ panel.append(fileLabel,file,label,expected,verify,cancel,out);host.before(panel);
+ let busy=false,controller=null;
+ cancel.addEventListener("click",()=>{if(!busy||!controller)return;controller.abort();cancel.disabled=true;out.textContent="照合中止処理中";});
  const reset=()=>{out.textContent="未照合";};file.addEventListener("change",reset);expected.addEventListener("input",reset);
  verify.addEventListener("click",async()=>{
   if(busy)return;
@@ -57,10 +59,10 @@ if(typeof document!=="undefined"){const input=document.getElementById("model-fil
   if(!f||!(/\.(vroid|vrm|blend|glb)$/i.test(f.name))||!/^[0-9a-f]{64}$/.test(digest)){out.textContent="対象形式のファイルとSHA-256を指定してください";return;}
   if(f.size>1024**3||f.size===0){out.textContent="空ファイルまたは1 GiB上限超過";return;}
   if(!globalThis.crypto?.subtle){out.textContent="HTTPSまたはlocalhostが必要です";return;}
-  busy=true;file.disabled=expected.disabled=verify.disabled=true;out.textContent="照合中";
-  try{const hash=await twoHashFile(f,(done,total)=>{out.textContent="照合中 "+Math.floor(done/total*100)+"%（1 MiB分割）";});
+  busy=true;controller=new AbortController();cancel.disabled=false;file.disabled=expected.disabled=verify.disabled=true;out.textContent="照合中";
+  try{const hash=await twoHashFile(f,(done,total)=>{out.textContent="照合中 "+Math.floor(done/total*100)+"%（1 MiB分割）";},controller.signal);
    out.textContent=(hash===digest?"PASS: 指定SHA一致":"FAIL: 指定SHA不一致")+" / "+f.name+" / "+f.size+" bytes / "+hash+" / バイト照合のみ・再読込未検証";
-  }catch(e){out.textContent="照合失敗: "+e.message;}
-  finally{busy=false;file.disabled=expected.disabled=verify.disabled=false;}
+  }catch(e){out.textContent=e.name==="AbortError"?"照合中止・未検証":"照合失敗: "+e.message;}
+  finally{busy=false;controller=null;cancel.disabled=true;file.disabled=expected.disabled=verify.disabled=false;}
  });
 })();
