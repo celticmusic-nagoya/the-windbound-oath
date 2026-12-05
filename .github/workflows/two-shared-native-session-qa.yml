@@ -9,6 +9,7 @@ on:
       - 'tools/production_qa/test_shared_*.py'
       - 'tools/production_qa/test_checkpoint_resume.py'
       - 'tools/production_qa/test_real_git_resume.py'
+      - 'tools/production_qa/home_p0/git_actions_checkpoint.py'
   push:
     branches: [infra/shared-native-session-20261122]
     paths: ['.github/workflows/two-shared-native-session-qa.yml', 'tools/production_qa/shared_*.py', 'tools/production_qa/bounded*.py', 'tools/production_qa/session_plan.py']
