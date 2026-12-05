@@ -170,12 +170,14 @@ def render_village(contract,out,label):
     scene.render.image_settings.file_format="PNG"
     p=bpy.data.objects[contract["peaceful_object"]]; a=bpy.data.objects[contract["aftermath_object"]]
     parts=[o for o in bpy.data.objects if o.name.startswith(contract["new_object_prefix"])]
+    hidden=[bpy.data.objects.get(n) for n in contract["phase_hidden_objects"]]
+    require(all(o and o not in (a,p) and o not in parts for o in hidden),"phase visibility inventory")
     for phase in ("peaceful","aftermath"):
         af=phase=="aftermath";p.hide_render=af;a.hide_render=not af
         for c in a.users_collection:
             c.hide_render=False
-            for o in c.objects:
-                if o not in (a,p) and o not in parts:o.hide_render=True
+            require(all(o in (a,p) or o in parts or o in hidden for o in c.objects),"unreviewed phase collection member")
+        for o in hidden:o.hide_render=True
         for o in parts:o.hide_render=not af
         for i,v in enumerate(contract["views"]):
             camera=bpy.data.cameras.new("registered_QA");camera.lens=float(v["lens_mm"])
@@ -233,14 +235,46 @@ def selftest():
     assert compare_village(before,village_snapshot(c),c)["state"]=="HOLD"
     print("ENV_EVALUATED_GEOMETRY_SELFTEST_PASS 7")
 
+def render_fixture(out):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene=bpy.context.scene
+    # Explicit phase-only collection. The peaceful object lives separately.
+    col=bpy.data.collections.new("raid-fixture");scene.collection.children.link(col)
+    bpy.ops.mesh.primitive_cube_add(size=2)
+    a=bpy.context.object;a.name="burnt";a.scale.z=.4
+    for c in list(a.users_collection):c.objects.unlink(a)
+    col.objects.link(a)
+    bpy.ops.mesh.primitive_cube_add(size=2)
+    p=bpy.context.object;p.name="peaceful";p.scale.z=1.0
+    scene.world=bpy.data.worlds.new("fixture world");scene.world.use_nodes=True
+    scene.world.node_tree.nodes["Background"].inputs["Color"].default_value=(.65,.65,.65,1)
+    scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value=1
+    c={"aftermath_object":"burnt","peaceful_object":"peaceful","new_object_prefix":"aftermath-",
+       "phase_hidden_objects":[],"views":[{"location":[4,-6,4],"target":[0,0,0],"lens_mm":35},
+                                         {"location":[-4,-6,3],"target":[0,0,0],"lens_mm":35}]}
+    out.mkdir(parents=True,exist_ok=False)
+    render_village(c,out,"before")
+    a.scale.z=.15
+    render_village(c,out,"after")
+    names={f.name for f in out.iterdir()}
+    assert names=={f"{l}_{p}_{i}.png" for l in ("before","after") for p in ("peaceful","aftermath") for i in range(2)}
+    for i in range(2):
+        def digest(name):
+            data=(out/name).read_bytes();assert data.startswith(b"\x89PNG\r\n\x1a\n")
+            return hashlib.sha256(data).hexdigest()
+        assert digest(f"before_aftermath_{i}.png")!=digest(f"after_aftermath_{i}.png")
+    print("ENV_REGISTERED_RENDER_FIXTURE_PASS 8")
+
 
 def main():
     args=sys.argv[sys.argv.index("--")+1:]
     if args==["selftest"]:selftest();return
+    if len(args)==2 and args[0]=="render-fixture":render_fixture(Path(args[1]));return
     mode,contract_file,outfile=args[:3]
     c=json.loads(Path(contract_file).read_text());out=Path(outfile)
     if mode=="forest":report=forest_report(bpy.context.scene,c)
     elif mode=="village-snapshot":report=village_snapshot(c)
+    elif mode=="village-compare":report=compare_village(json.loads(Path(args[3]).read_text()),json.loads(Path(args[4]).read_text()),c)
     elif mode=="village-render":
         render_village(c,out,args[3]);return
     else:raise ValueError("unknown QA mode")

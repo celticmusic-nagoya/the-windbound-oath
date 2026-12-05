@@ -34,6 +34,10 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/env_actions/protected_env_geometry_qa.py -- selftest
+      - name: Registered comparison renders (synthetic fixture only)
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/env_actions/protected_env_geometry_qa.py -- render-fixture "$RUNNER_TEMP/env-render-fixture"
       - name: Actual native edit, Git restore and binreg readback (synthetic fixture only)
         run: |
           set -euo pipefail

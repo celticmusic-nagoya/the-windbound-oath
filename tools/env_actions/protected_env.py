@@ -96,7 +96,7 @@ def validate_profile(p, reviewed):
          and p["outputs"]["prefix"] == reviewed["dest_prefix"]
          and safe_path(p["outputs"]["branch"]) and p["outputs"]["branch"] not in ("main", "master", "gh-pages")
          and safe_path(p["outputs"]["prefix"]) and p["outputs"]["prefix"].startswith("production/"), "DEST_SCOPE")
-    need(p["operation"] in ("restore-reopen", "village-hollow"), "UNKNOWN_OPERATION")
+    need(p["operation"] in ("restore-reopen", "village-hollow", "forest-contact"), "UNKNOWN_OPERATION")
     need(p["approval_ref"].startswith("https://github.com/"), "APPROVAL_REF")
     need(p["source"].get("member") is None or
          (safe_path(p["source"]["member"]) and HEX64.fullmatch(p["source"]["native_sha256"])), "MEMBER_SCOPE")

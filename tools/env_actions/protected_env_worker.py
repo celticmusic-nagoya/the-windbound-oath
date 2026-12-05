@@ -26,6 +26,7 @@ PROFILE_ID = re.compile(r"[a-z0-9][a-z0-9-]{2,63}")
 COMMAND = re.compile(r"/two-env-protected-run ([a-z0-9][a-z0-9-]{2,63}) main=([0-9a-f]{40}) reservation=([0-9a-f]{40})")
 SCRIPT_PATHS = {
     "village-hollow": "tools/map_blender/lind/rilde/c6h_f01_hollow.py",
+    "forest-contact": "tools/moss/leaf/leaf557_petiole.py",
 }
 ACTIVE = ("queued","in_progress","waiting","requested","pending")
 
@@ -68,6 +69,7 @@ def registry_entry(registry,q):
          "REVIEW_OR_PIN_MISSING")
     need(a.get("operation") in SCRIPT_PATHS and a.get("script_path")==SCRIPT_PATHS[a["operation"]],
          "OPERATION_NOT_REVIEWED")
+    need({"village-hollow":364,"forest-contact":482}[a["operation"]]==q["owner_pr"],"OPERATION_OWNER_SCOPE")
     need(a.get("workflow_path")==".github/workflows/two-env-protected-transport.yml","WORKFLOW_SCOPE")
     need(a.get("asset_id") in ("LIND-CLIFF","LIND-HOME","LIND-BUILD","LIND-WORLD"),"ASSET_SCOPE")
     need(isinstance(a.get("writer_paths"),list) and a["writer_paths"],"WRITER_INVENTORY")
@@ -211,6 +213,9 @@ def native(root,blender):
     profile=p.bind_profile((root/"profile.json").read_bytes(),a,a["script_blob"])
     need(not any(os.environ.get(k) for k in ("GH_TOKEN","GITHUB_TOKEN","TWO_CHECKPOINT_TOKEN","ENV_STAGE_GIT_TOKEN")),"NATIVE_CREDENTIAL_PRESENT")
     source=root/"work/source.blend";out=root/"out";before=p.digest(source)
+    qa_contract=profile.get("geometry_qa")
+    need(type(qa_contract) is dict,"GEOMETRY_QA_CONTRACT_MISSING")
+    contract_path=root/"work/geometry-qa.json";write_json(contract_path,qa_contract)
     # Root filesystem is not a sandbox against malicious code. Only independently reviewed scripts
     # are allowed; Blender auto-execution disabled, isolated HOME, clean environment and no network.
     clean={"HOME":str(root/"home"),"PATH":"/usr/bin:/bin","LANG":"C.UTF-8",
@@ -223,17 +228,37 @@ def native(root,blender):
             result=subprocess.run(cmd,stdout=log,stderr=log,env=clean,timeout=1800)
         need(result.returncode==0,"NATIVE_STAGE_FAILED")
     checker=p.ROOT/"tools/env_actions/protected_env_native.py"
+    geometry=p.ROOT/"tools/env_actions/protected_env_geometry_qa.py"
     run([source,"--python",checker,"--","preflight",out/"preflight.json",root/"work"],"preflight")
+    if a["operation"]=="forest-contact":
+        # The pinned owner script is provenance only: do NOT rerun its mesh edit.
+        run([source,"--python",geometry,"--","forest",contract_path,out/"contact.json"],"contact")
+        need(p.digest(source)==before,"SOURCE_CHANGED")
+        report=read_json(out/"contact.json")
+        need(report.get("state") in ("HOLD","SURFACE_CONTACT_OBSERVED"),"FOREST_REPORT_INVALID")
+        write_json(out/"milestone.json",{"state":"READ_ONLY_SURFACE_QA","source_sha256":before[1],
+            "contact":report["state"],"containment":"NOT_RUN","G2":"NOT_RUN","LOD":"NOT_RUN",
+            "run_id":os.environ["GITHUB_RUN_ID"]})
+        return
+    # Snapshot and render from independent fresh opens, never mutate the source.
+    run([source,"--python",geometry,"--","village-snapshot",contract_path,out/"before.json"],"before")
+    run([source,"--python",geometry,"--","village-render",contract_path,out,"before"],"before-render")
     run([source,"--python",root/"work/operation.py","--",out/"candidate.blend",out/"production.json"],"operation")
     run([out/"candidate.blend","--python",checker,"--","reopen",out/"reopen.json",root/"work"],"reopen")
     need(p.digest(source)==before and p.digest(out/"candidate.blend")[1]!=before[1],"NATIVE_DELTA")
     prod=read_json(out/"production.json")
     need(prod.get("peaceful_twin_unchanged") is True and prod.get("other_objects_changed")==[]
          and prod.get("lid_faces_remaining")==0 and prod.get("interior_probe_floor_hits",0)>0,"C6H_LOCAL_QA")
-    # Full 32-camera and collision regression remain independent downstream gates.
+    run([out/"candidate.blend","--python",geometry,"--","village-snapshot",contract_path,out/"after.json"],"after")
+    run([out/"candidate.blend","--python",geometry,"--","village-compare",contract_path,out/"comparison.json",
+         out/"before.json",out/"after.json"],"compare")
+    run([out/"candidate.blend","--python",geometry,"--","village-render",contract_path,out,"after"],"after-render")
+    comparison=read_json(out/"comparison.json")
+    need(p.digest(source)==before,"SOURCE_CHANGED")
     write_json(out/"milestone.json",{"state":"NATIVE_CANDIDATE_ONLY","source_sha256":before[1],
-        "native_reopen":"PASS","local_hollow_qa":"PASS","full_scene_g2_g4":"NOT_RUN",
+        "native_reopen":"PASS","local_hollow_qa":comparison["state"],"full_scene_g2_g4":"NOT_RUN",
         "run_id":os.environ["GITHUB_RUN_ID"],"reviewed_script_blob":a["script_blob"]})
+    need(comparison["state"]=="LOCAL_HOLLOW_QA_PASS","INDEPENDENT_METHOD_HOLLOW_HOLD")
 
 def fence(root,finish=False):
     s,a,q=state(root);gh=br.GH(p.PUBLIC)
@@ -244,6 +269,15 @@ def fence(root,finish=False):
             receipt=read_json(root/"preserved.json")
             need(receipt.get("readback") is True and receipt.get("run")==os.environ["GITHUB_RUN_ID"],"PRIVATE_PRESERVATION_UNCONFIRMED")
             release(PUBLIC_URL,a["asset_id"],s["claim"])
+
+def expected_outputs(operation):
+    if operation=="forest-contact":
+        return {"preflight.json","contact.json","milestone.json"}
+    need(operation=="village-hollow","OUTPUT_OPERATION")
+    return {"candidate.blend","preflight.json","production.json","reopen.json","milestone.json",
+            "before.json","after.json","comparison.json"} | {
+            f"{label}_{phase}_{i}.png" for label in ("before","after")
+            for phase in ("peaceful","aftermath") for i in range(2)}
 
 def preserve(root, failure=False):
     s,a,q=state(root)
@@ -261,7 +295,7 @@ def preserve(root, failure=False):
         for folder in (root/"logs",out):
             for f in folder.iterdir():
                 if (f.is_file() and not f.is_symlink() and p.safe_path(f.name)
-                    and f.suffix in (".txt",".json",".blend") and 0<f.stat().st_size<=p.MAX
+                    and f.suffix in (".txt",".json",".blend",".png") and 0<f.stat().st_size<=p.MAX
                     and not br.deep_check(f) and not br.secret_scan(f)):
                     target=dest/("log-"+f.name if folder.name=="logs" else f.name)
                     shutil.copyfile(f,target)
@@ -269,8 +303,9 @@ def preserve(root, failure=False):
         out=dest
     else:
         names={f.name for f in out.iterdir()}
-        need(names=={"candidate.blend","preflight.json","production.json","reopen.json","milestone.json"},"OUTPUT_ALLOWLIST")
-    req=p.private_request(profile,out,run,require_native=not failure,failure=failure)
+        expected=expected_outputs(a["operation"])
+        need(names==expected,"OUTPUT_ALLOWLIST")
+    req=p.private_request(profile,out,run,require_native=not failure and a["operation"]=="village-hollow",failure=failure)
     # Only new run-specific paths on the existing private work branch. Never replace prior bytes.
     tip=gh.ref_sha(req["branch"])
     need(bool(tip),"DEST_BRANCH_MISSING")
@@ -332,6 +367,10 @@ def selftest():
         x=copy.deepcopy(reg);x["approvals"][0][k]=False
         reject(lambda x=x:registry_entry(x,q))
     x=copy.deepcopy(reg);x["approvals"][0]["script_path"]="unreviewed.py"
+    reject(lambda:registry_entry(x,q))
+    assert len(expected_outputs("village-hollow"))==16;count+=1
+    assert expected_outputs("forest-contact")=={"preflight.json","contact.json","milestone.json"};count+=1
+    x=copy.deepcopy(reg);x["approvals"][0].update(operation="forest-contact",script_path=SCRIPT_PATHS["forest-contact"])
     reject(lambda:registry_entry(x,q))
     print("PROTECTED_WORKER_GATE_SELFTEST_PASS",count)
 
