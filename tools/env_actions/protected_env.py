@@ -112,7 +112,7 @@ def bind_profile(raw, reviewed, script_blob):
     return validate_profile(json.loads(raw), reviewed)
 
 
-def private_request(profile, out, run):
+def private_request(profile, out, run, *, require_native=True, failure=False):
     """Generate binreg request; private-only, unique run prefix, no overwrite or PR."""
     need(re.fullmatch(r"[1-9][0-9]*", str(run)), "RUN_ID")
     files = []
@@ -121,13 +121,13 @@ def private_request(profile, out, run):
              and f.suffix in (".blend", ".png", ".json", ".txt"), "UNEXPECTED_OUTPUT")
         size, sha, blob = digest(f)
         need(0 < size <= MAX and not br.deep_check(f), "OUTPUT_FORMAT_OR_SIZE")
-        dest = profile["outputs"]["prefix"] + "/run-" + str(run) + "/" + f.name
+        dest = profile["outputs"]["prefix"] + "/run-" + str(run) + ("/failure/" if failure else "/") + f.name
         entry = {"src": str(f), "dest": dest, "size": size, "sha256": sha, "git_blob": blob,
                  "approval": "candidate-private", "approval_ref": profile["approval_ref"],
                  "rights": "TWO scoped protected production; no public distribution"}
         need(not br.gate(entry, "private"), "BINREG_PRIVATE_GATE")
         files.append(entry)
-    need(files and any(f["dest"].endswith(".blend") for f in files), "MISSING_NATIVE_OUTPUT")
+    need(files and (not require_native or any(f["dest"].endswith(".blend") for f in files)), "MISSING_NATIVE_OUTPUT")
     return {"schema": br.SCHEMA, "repo": VAULT, "branch": profile["outputs"]["branch"],
             "visibility": "private", "agent": "github-actions", "task": "TWO-ENV-PROTECTED",
             "pr": {"open": False, "automerge": False}, "files": files}

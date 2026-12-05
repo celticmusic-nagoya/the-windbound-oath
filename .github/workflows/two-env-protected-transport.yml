@@ -72,16 +72,19 @@ jobs:
           bash tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender"
           sudo unshare --net -- true
       - name: Restore exact private profile and inputs
+        id: restore
         env:
           TWO_CHECKPOINT_TOKEN: ${{ secrets.TWO_CHECKPOINT_WRITE_TOKEN }}
         run: python3 -I tools/env_actions/protected_env_worker.py restore "$RUNNER_TEMP/two-env-private"
       - name: Native candidate edit offline without credentials
+        id: native
         run: python3 -I tools/env_actions/protected_env_worker.py native "$RUNNER_TEMP/two-env-private" "$RUNNER_TEMP/blender/blender"
       - name: Recheck existing writer fence
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I tools/env_actions/protected_env_worker.py fence "$RUNNER_TEMP/two-env-private"
       - name: Preserve candidate and receipt privately
+        id: preserve
         env:
           TWO_CHECKPOINT_TOKEN: ${{ secrets.TWO_CHECKPOINT_WRITE_TOKEN }}
         run: python3 -I tools/env_actions/protected_env_worker.py preserve "$RUNNER_TEMP/two-env-private"
@@ -89,9 +92,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I tools/env_actions/protected_env_worker.py finish "$RUNNER_TEMP/two-env-private"
-      - name: Remove ephemeral working directory
-        if: always()
-        run: |
-          set -euo pipefail
-          # No private file is uploaded to public artifacts or cache. A failed reservation remains held for reconciliation.
-          rm -rf -- "$RUNNER_TEMP/two-env-private"
+      - name: Verify ownership before failure evidence preservation
+        id: failure_fence
+        if: failure() && steps.restore.outcome == 'success' && steps.preserve.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/env_actions/protected_env_worker.py fence "$RUNNER_TEMP/two-env-private"
+      - name: Preserve recoverable failed candidate and diagnostics privately
+        if: failure() && steps.failure_fence.outcome == 'success'
+        env:
+          TWO_CHECKPOINT_TOKEN: ${{ secrets.TWO_CHECKPOINT_WRITE_TOKEN }}
+        run: python3 -I tools/env_actions/protected_env_worker.py preserve-failure "$RUNNER_TEMP/two-env-private"
+      # Ephemeral hosted runner is discarded by GitHub. No public artifact/cache or
+      # automatic release on failure. Failed private preservation needs reconciliation.

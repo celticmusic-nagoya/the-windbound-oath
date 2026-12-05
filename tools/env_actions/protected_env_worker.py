@@ -202,7 +202,8 @@ def restore_private(root):
             fetch_commit(repo,"origin",dep["commit"])
             p.restore(repo,dep["commit"],dep["path"],dep["blob"],dep["sha256"],dest)
         expected={d["target"]:d["sha256"] for d in profile.get("dependencies",[])}
-        need(expected==a["readiness_request"]["dependency_hashes"],"DEPENDENCY_SCOPE_DRIFT")
+        need(len(expected)==len(profile.get("dependencies",[])) and expected==a["readiness_request"]["dependency_hashes"],"DEPENDENCY_SCOPE_DRIFT")
+        write_json(root/"work/dependencies.json",expected)
     need(p.digest(root/"work/source.blend")[1]==a["readiness_request"]["source_sha256"],"NATIVE_SHA")
 
 def native(root,blender):
@@ -222,9 +223,9 @@ def native(root,blender):
             result=subprocess.run(cmd,stdout=log,stderr=log,env=clean,timeout=1800)
         need(result.returncode==0,"NATIVE_STAGE_FAILED")
     checker=p.ROOT/"tools/env_actions/protected_env_native.py"
-    run([source,"--python",checker,"--","preflight",out/"preflight.json"],"preflight")
+    run([source,"--python",checker,"--","preflight",out/"preflight.json",root/"work"],"preflight")
     run([source,"--python",root/"work/operation.py","--",out/"candidate.blend",out/"production.json"],"operation")
-    run([out/"candidate.blend","--python",checker,"--","reopen",out/"reopen.json"],"reopen")
+    run([out/"candidate.blend","--python",checker,"--","reopen",out/"reopen.json",root/"work"],"reopen")
     need(p.digest(source)==before and p.digest(out/"candidate.blend")[1]!=before[1],"NATIVE_DELTA")
     prod=read_json(out/"production.json")
     need(prod.get("peaceful_twin_unchanged") is True and prod.get("other_objects_changed")==[]
@@ -244,7 +245,7 @@ def fence(root,finish=False):
             need(receipt.get("readback") is True and receipt.get("run")==os.environ["GITHUB_RUN_ID"],"PRIVATE_PRESERVATION_UNCONFIRMED")
             release(PUBLIC_URL,a["asset_id"],s["claim"])
 
-def preserve(root):
+def preserve(root, failure=False):
     s,a,q=state(root)
     profile=p.bind_profile((root/"profile.json").read_bytes(),a,a["script_blob"])
     token=os.environ.get("TWO_CHECKPOINT_TOKEN")
@@ -252,9 +253,24 @@ def preserve(root):
     gh=br.GH(p.VAULT);gh.token=token
     need(gh.visibility()[0]=="private","VAULT_NOT_PRIVATE")
     out=root/"out";run=os.environ["GITHUB_RUN_ID"]
-    names={f.name for f in out.iterdir()}
-    need(names=={"candidate.blend","preflight.json","production.json","reopen.json","milestone.json"},"OUTPUT_ALLOWLIST")
-    req=p.private_request(profile,out,run)
+    if failure:
+        # Preserve bounded private diagnostics and recoverable, format-valid outputs.
+        # The claim remains held; this does not certify a production milestone.
+        dest=root/"failure";dest.mkdir(mode=0o700)
+        import shutil
+        for folder in (root/"logs",out):
+            for f in folder.iterdir():
+                if (f.is_file() and not f.is_symlink() and p.safe_path(f.name)
+                    and f.suffix in (".txt",".json",".blend") and 0<f.stat().st_size<=p.MAX
+                    and not br.deep_check(f) and not br.secret_scan(f)):
+                    target=dest/("log-"+f.name if folder.name=="logs" else f.name)
+                    shutil.copyfile(f,target)
+        write_json(dest/"failure.json",{"state":"FAILED_PRIVATE_EVIDENCE_ONLY","run_id":run,"lease_retained":True})
+        out=dest
+    else:
+        names={f.name for f in out.iterdir()}
+        need(names=={"candidate.blend","preflight.json","production.json","reopen.json","milestone.json"},"OUTPUT_ALLOWLIST")
+    req=p.private_request(profile,out,run,require_native=not failure,failure=failure)
     # Only new run-specific paths on the existing private work branch. Never replace prior bytes.
     tip=gh.ref_sha(req["branch"])
     need(bool(tip),"DEST_BRANCH_MISSING")
@@ -275,7 +291,7 @@ def preserve(root):
             data=p.git(repo,"show",commit+":"+f["dest"])
             need(br.bytes_digests(data)==(f["size"],f["sha256"],f["git_blob"]),"PRIVATE_READBACK")
         need(json.loads(p.git(repo,"show",commit+":"+rpath))==receipt,"PRIVATE_RECEIPT_READBACK")
-    write_json(root/"preserved.json",{"readback":True,"run":run,"commit":commit,"receipt":rpath})
+    write_json(root/("failure-preserved.json" if failure else "preserved.json"),{"readback":True,"run":run,"commit":commit,"receipt":rpath})
 
 def selftest():
     import copy
@@ -324,7 +340,7 @@ def main():
     stage=sys.argv[1];root=Path(sys.argv[2]).resolve()
     need(root.parent==Path(os.environ["RUNNER_TEMP"]).resolve() and root.name=="two-env-private","STAGING_SCOPE")
     actions={"prepare":prepare,"restore":restore_private,"native":lambda root:native(root,Path(sys.argv[3])),
-             "fence":fence,"preserve":preserve,"finish":lambda root:fence(root,True)}
+             "fence":fence,"preserve":preserve,"preserve-failure":lambda root:preserve(root,True),"finish":lambda root:fence(root,True)}
     try:
         actions[stage](root)
     except Exception:
