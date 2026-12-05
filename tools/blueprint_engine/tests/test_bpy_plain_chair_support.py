@@ -9,6 +9,10 @@ def support_schedule(wave):
     return wave**2, wave**6*(1-wave)**2/(.75**6*.25**2)
 '''
 
+def max_spine_angle(lean):
+    ns={};exec(SCHEDULE,ns);f=ns['support_schedule']
+    return max(abs(-12*w+lean*f(w)[1]) for w in (i/10000 for i in range(10001)))
+
 def worker_source(lean):
     assert f2.git_blob(f2.__file__)=='88b779f94b79901cbd5eb1e788ad137780151749'
     s=f2.worker_source(.23)
@@ -32,10 +36,16 @@ class ChairSupportTest(unittest.TestCase):
         for i in range(101):
             w=i/100;p,b=f(w)
             self.assertTrue(0<=p<=w and 0<=b<=1+1e-12)
-        for lean in (-30,30):worker_source(lean)
+        # Original -30 failed the native pose guard (spine X +/-30deg).
+        # Retain it as an explicit negative control, not another invalid bake.
+        self.assertGreater(max_spine_angle(-30),30)
+        for lean in (-18,30):
+            self.assertLessEqual(max_spine_angle(lean),30)
+            worker_source(lean)
 
     def test_native_support_trials(self):
-        for lean in (-30,30):
+        # +30 is exercised by the stricter native phase test below.
+        for lean in (-18,):
             with self.subTest(lean=lean),tempfile.TemporaryDirectory() as tmp:
                 root=Path(tmp);worker=root/'worker.py';worker.write_text(worker_source(lean));out=root/'out'
                 p=subprocess.run([sys.executable,'-I',str(worker),str(out)],capture_output=True,text=True,timeout=480)
@@ -66,7 +76,7 @@ def hull_metrics(points, center):
     area=abs(sum(a[0]*b[1]-a[1]*b[0] for a,b in edges))*.5
     valid=len(hull)>=3 and area>1e-8 and all(math.isfinite(float(x)) for x in center)
     margin=min(cross(a,b,center)/math.hypot(b[0]-a[0],b[1]-a[1]) for a,b in edges) if valid else None
-    return dict(valid=valid,area_m2=area,hull=hull,min_signed_line_m=margin)
+    return dict(valid=valid,area_m2=area,hull=hull,min_signed_line_m=None if margin is None else float(margin))
 '''
 
 PHASE_SOURCE = '''
@@ -92,7 +102,10 @@ PHASE_SOURCE = '''
     def phase_summary(rows):
         valid=[r for r in rows if r['phase_support']['active']['valid']]
         worst=min(valid,key=lambda r:r['phase_support']['active']['min_signed_line_m']) if valid else None
-        return dict(invalid=len(rows)-len(valid),outside=sum(r['phase_support']['active']['min_signed_line_m']<0 for r in valid),worst=None if worst is None else dict(frame=worst['frame'],**worst['phase_support']))
+        return dict(invalid=len(rows)-len(valid),outside=int(sum(r['phase_support']['active']['min_signed_line_m']<0 for r in valid)),worst=None if worst is None else dict(frame=worst['frame'],**worst['phase_support']))
+    def grouped_phase_summary(rows):
+        return {phase:phase_summary([r for r in rows if r['phase_support']['phase']==phase])
+                for phase in ('standing','descent','dwell','rise')}
 '''
 
 def phase_worker_source():
@@ -104,7 +117,8 @@ def phase_worker_source():
         s=repair.replace_once(s,"sum(r['"+k+"'] for r in rows)","sum(r['"+k+"'] for r in allrows)")
     s=repair.replace_once(s,"        (out/('motion_'+label+'.json')).write_text",'''        pre=phase_summary(rows);post=phase_summary(rows2)
         mismatch=sum(a['coordinate_sha256']!=b['coordinate_sha256'] for a,b in zip(rows,rows2))
-        q.update(phase_pre=pre,phase_post=post,all_frame_coordinate_hash_mismatches=mismatch,
+        q.update(phase_pre=pre,phase_post=post,phase_groups_pre=grouped_phase_summary(rows),
+                 phase_groups_post=grouped_phase_summary(rows2),all_frame_coordinate_hash_mismatches=mismatch,
                  support_mode_scope='geometric near-contact only; not force or dynamic balance')
         q['phase_proxy_verdict']='PASS' if not (pre['invalid'] or post['invalid'] or pre['outside'] or post['outside']) else 'HOLD'
         q['f4_verdict']='PASS' if q['verdict']=='PASS' and q['phase_proxy_verdict']=='PASS' and mismatch==0 else 'HOLD'
@@ -118,6 +132,14 @@ class ChairPhaseTest(unittest.TestCase):
         self.assertIsNone(h([], (0,0))['min_signed_line_m'])
         self.assertAlmostEqual(h([(0,0),(1,0),(1,1),(0,1)],(.5,.5))['min_signed_line_m'],.5)
         self.assertAlmostEqual(h([(0,0),(1,0),(1,1),(0,1)],(2,2))['min_signed_line_m'],-1)
+        # Exact regression: numpy comparisons used to leak int64 into JSON.
+        import numpy as np
+        m=h([(0,0),(1,0),(1,1),(0,1)],np.array([2.,2.]))
+        self.assertIs(type(m['min_signed_line_m']),float)
+        ns2={};exec(__import__('textwrap').dedent(PHASE_SOURCE),ns2)
+        summary=ns2['phase_summary']([{'frame':1.,'phase_support':{'active':{'valid':True,'min_signed_line_m':np.float64(-.3)}}}])
+        self.assertIs(type(summary['outside']),int)
+        json.dumps(summary,allow_nan=False)
         phase_worker_source()
 
     def test_native_phase_diagnostics(self):
