@@ -1,0 +1,1071 @@
+{
+  "schema": "two.env.legacy_portal_controller_probe.v1",
+  "status": "EXACT_CURRENT_MODULE_EXECUTION_NOT_LIVE_GAME",
+  "main": "a2ab41e51f9e37f689102f63842d6c4b2d2cdc73",
+  "owner_parent": "dee548c41ec8de750e953ae51a4c6d7e76ae74f2",
+  "source_blobs": {
+    "js/field/field-collision.js": "0c9b67e9082e626c5ed53560d98cbf7dab386cb1",
+    "js/field/forest-scatter.js": "3944cdde13e593b914381f947ac71befe5bedf8a",
+    "js/field/forest-loader.js": "152604a22d562876e0a2bfcbb6f22adf78dd32fc",
+    "js/field/moss-forest-runtime.js": "ad5ccc85cf1c44c1466c88e0ef2d8568e6893be0",
+    "js/field/field-navigation.js": "ad7d3c3b459ba279faaefb6b1963ee1b5c3d4747",
+    "js/field/field-movement.js": "2c214911b5e51d87b2dd30658c40a4e7141f79ac",
+    "data/maps/rilde_in_aidan.json": "4be0a421649bf29172514472251198c9471290f0",
+    "data/maps/rilde_in_elder.json": "2f2506a6814ae12c8f1a6b873e898753b69ee9c1",
+    "data/maps/rilde_in_house_01.json": "01e41aba4a36096425825b5e1ba02d0877bcdb99",
+    "data/maps/rilde_in_house_04.json": "d2506f40d203077ec50d8ff8b80cbc2a910e04ec",
+    "data/maps/rilde_village_01_peace.json": "0e7eb8fca2b77b8bdf0b68b0bc8d484774a9fdb4"
+  },
+  "prior_baseline_blob": "702d4293c94049c4c863b1c1cbc38242b6fded14",
+  "method": "Execute exact FieldMovement.advance, FieldNavigation.configure/destination/follow, FieldCollision, ForestScatter and extracted ForestLoader collision/transition-only runtime checkZones. Runtime configure grid32/maxNodes40000. Simulated constant frameScale 60/hz; no measured hardware FPS. Feet-point goal converted to actor origin. Stop on instrumented transition or destination end; no actual map entry. All flags false, no dynamic actors. Reuse MAP-QA continuous static BFS witnesses, choose closest collision-free point at least 4 legacy units inside trigger using 2-unit grid; no geometry change. Script runtime clock stub deterministic simulated time, not real CPU timing.",
+  "rows": [
+    {
+      "fixture": "aidan",
+      "mode": "CENTER",
+      "hz": 60,
+      "goal": [
+        480,
+        629
+      ],
+      "accepted": true,
+      "frames": 22,
+      "simulated_seconds": 0.36666666666666664,
+      "distance": 106.89412298131762,
+      "max_frame_step": 5.000000000000108,
+      "blocked_positions": 0,
+      "end_feet": [
+        462.20577693159754,
+        600.6049631887194
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "aidan",
+      "mode": "QA_BOUNDARY_WITNESS",
+      "hz": 60,
+      "goal": [
+        502,
+        598
+      ],
+      "accepted": true,
+      "frames": 21,
+      "simulated_seconds": 0.35,
+      "distance": 103.71219600798436,
+      "max_frame_step": 5.000000000000158,
+      "blocked_positions": 0,
+      "end_feet": [
+        502.8491890073699,
+        596.6161364324344
+      ],
+      "hits": [],
+      "nav_outcome": "arrived",
+      "pass": false
+    },
+    {
+      "fixture": "aidan",
+      "mode": "CLEAR_INSET_POINT",
+      "hz": 60,
+      "goal": [
+        502,
+        602
+      ],
+      "accepted": true,
+      "frames": 22,
+      "simulated_seconds": 0.36666666666666664,
+      "distance": 108.71219600798293,
+      "max_frame_step": 5.000000000000037,
+      "blocked_positions": 0,
+      "end_feet": [
+        502.03563182020935,
+        601.93665454185
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "arrived",
+      "pass": true
+    },
+    {
+      "fixture": "aidan",
+      "mode": "CENTER",
+      "hz": 120,
+      "goal": [
+        480,
+        629
+      ],
+      "accepted": true,
+      "frames": 42,
+      "simulated_seconds": 0.35,
+      "distance": 104.39412298131624,
+      "max_frame_step": 2.5000000000000737,
+      "blocked_positions": 0,
+      "end_feet": [
+        460.8782416165245,
+        598.4865557710491
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "aidan",
+      "mode": "QA_BOUNDARY_WITNESS",
+      "hz": 120,
+      "goal": [
+        502,
+        598
+      ],
+      "accepted": true,
+      "frames": 42,
+      "simulated_seconds": 0.35,
+      "distance": 103.71219600798443,
+      "max_frame_step": 2.500000000000079,
+      "blocked_positions": 0,
+      "end_feet": [
+        502.8491890073699,
+        596.6161364324344
+      ],
+      "hits": [],
+      "nav_outcome": "arrived",
+      "pass": false
+    },
+    {
+      "fixture": "aidan",
+      "mode": "CLEAR_INSET_POINT",
+      "hz": 120,
+      "goal": [
+        502,
+        602
+      ],
+      "accepted": true,
+      "frames": 43,
+      "simulated_seconds": 0.35833333333333334,
+      "distance": 106.21219600798504,
+      "max_frame_step": 2.500000000000118,
+      "blocked_positions": 0,
+      "end_feet": [
+        503.26128491928966,
+        599.7577156990405
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "arrived",
+      "pass": true
+    },
+    {
+      "fixture": "aidan",
+      "mode": "CENTER",
+      "hz": 144,
+      "goal": [
+        480,
+        629
+      ],
+      "accepted": true,
+      "frames": 50,
+      "simulated_seconds": 0.3472222222222222,
+      "distance": 103.97745631465118,
+      "max_frame_step": 2.083333333333433,
+      "blocked_positions": 0,
+      "end_feet": [
+        460.656985730679,
+        598.1334878681062
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "aidan",
+      "mode": "QA_BOUNDARY_WITNESS",
+      "hz": 144,
+      "goal": [
+        502,
+        598
+      ],
+      "accepted": true,
+      "frames": 50,
+      "simulated_seconds": 0.3472222222222222,
+      "distance": 103.71219600798436,
+      "max_frame_step": 2.083333333333399,
+      "blocked_positions": 0,
+      "end_feet": [
+        502.8491890073699,
+        596.6161364324344
+      ],
+      "hits": [],
+      "nav_outcome": "arrived",
+      "pass": false
+    },
+    {
+      "fixture": "aidan",
+      "mode": "CLEAR_INSET_POINT",
+      "hz": 144,
+      "goal": [
+        502,
+        602
+      ],
+      "accepted": true,
+      "frames": 51,
+      "simulated_seconds": 0.3541666666666667,
+      "distance": 105.7955293413146,
+      "max_frame_step": 2.083333333333323,
+      "blocked_positions": 0,
+      "end_feet": [
+        503.46556043580506,
+        599.3945592252353
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "arrived",
+      "pass": true
+    },
+    {
+      "fixture": "elder",
+      "mode": "CENTER",
+      "hz": 60,
+      "goal": [
+        480,
+        629
+      ],
+      "accepted": true,
+      "frames": 22,
+      "simulated_seconds": 0.36666666666666664,
+      "distance": 106.89412298131762,
+      "max_frame_step": 5.000000000000108,
+      "blocked_positions": 0,
+      "end_feet": [
+        462.20577693159754,
+        600.6049631887194
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "elder",
+      "mode": "QA_BOUNDARY_WITNESS",
+      "hz": 60,
+      "goal": [
+        502,
+        598
+      ],
+      "accepted": true,
+      "frames": 21,
+      "simulated_seconds": 0.35,
+      "distance": 103.71219600798436,
+      "max_frame_step": 5.000000000000158,
+      "blocked_positions": 0,
+      "end_feet": [
+        502.8491890073699,
+        596.6161364324344
+      ],
+      "hits": [],
+      "nav_outcome": "arrived",
+      "pass": false
+    },
+    {
+      "fixture": "elder",
+      "mode": "CLEAR_INSET_POINT",
+      "hz": 60,
+      "goal": [
+        502,
+        602
+      ],
+      "accepted": true,
+      "frames": 22,
+      "simulated_seconds": 0.36666666666666664,
+      "distance": 108.71219600798293,
+      "max_frame_step": 5.000000000000037,
+      "blocked_positions": 0,
+      "end_feet": [
+        502.03563182020935,
+        601.93665454185
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "arrived",
+      "pass": true
+    },
+    {
+      "fixture": "elder",
+      "mode": "CENTER",
+      "hz": 120,
+      "goal": [
+        480,
+        629
+      ],
+      "accepted": true,
+      "frames": 42,
+      "simulated_seconds": 0.35,
+      "distance": 104.39412298131624,
+      "max_frame_step": 2.5000000000000737,
+      "blocked_positions": 0,
+      "end_feet": [
+        460.8782416165245,
+        598.4865557710491
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "elder",
+      "mode": "QA_BOUNDARY_WITNESS",
+      "hz": 120,
+      "goal": [
+        502,
+        598
+      ],
+      "accepted": true,
+      "frames": 42,
+      "simulated_seconds": 0.35,
+      "distance": 103.71219600798443,
+      "max_frame_step": 2.500000000000079,
+      "blocked_positions": 0,
+      "end_feet": [
+        502.8491890073699,
+        596.6161364324344
+      ],
+      "hits": [],
+      "nav_outcome": "arrived",
+      "pass": false
+    },
+    {
+      "fixture": "elder",
+      "mode": "CLEAR_INSET_POINT",
+      "hz": 120,
+      "goal": [
+        502,
+        602
+      ],
+      "accepted": true,
+      "frames": 43,
+      "simulated_seconds": 0.35833333333333334,
+      "distance": 106.21219600798504,
+      "max_frame_step": 2.500000000000118,
+      "blocked_positions": 0,
+      "end_feet": [
+        503.26128491928966,
+        599.7577156990405
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "arrived",
+      "pass": true
+    },
+    {
+      "fixture": "elder",
+      "mode": "CENTER",
+      "hz": 144,
+      "goal": [
+        480,
+        629
+      ],
+      "accepted": true,
+      "frames": 50,
+      "simulated_seconds": 0.3472222222222222,
+      "distance": 103.97745631465118,
+      "max_frame_step": 2.083333333333433,
+      "blocked_positions": 0,
+      "end_feet": [
+        460.656985730679,
+        598.1334878681062
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "elder",
+      "mode": "QA_BOUNDARY_WITNESS",
+      "hz": 144,
+      "goal": [
+        502,
+        598
+      ],
+      "accepted": true,
+      "frames": 50,
+      "simulated_seconds": 0.3472222222222222,
+      "distance": 103.71219600798436,
+      "max_frame_step": 2.083333333333399,
+      "blocked_positions": 0,
+      "end_feet": [
+        502.8491890073699,
+        596.6161364324344
+      ],
+      "hits": [],
+      "nav_outcome": "arrived",
+      "pass": false
+    },
+    {
+      "fixture": "elder",
+      "mode": "CLEAR_INSET_POINT",
+      "hz": 144,
+      "goal": [
+        502,
+        602
+      ],
+      "accepted": true,
+      "frames": 51,
+      "simulated_seconds": 0.3541666666666667,
+      "distance": 105.7955293413146,
+      "max_frame_step": 2.083333333333323,
+      "blocked_positions": 0,
+      "end_feet": [
+        503.46556043580506,
+        599.3945592252353
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "arrived",
+      "pass": true
+    },
+    {
+      "fixture": "house01",
+      "mode": "CENTER",
+      "hz": 60,
+      "goal": [
+        430,
+        549
+      ],
+      "accepted": true,
+      "frames": 16,
+      "simulated_seconds": 0.26666666666666666,
+      "distance": 77.80167361086883,
+      "max_frame_step": 5.000000000000105,
+      "blocked_positions": 0,
+      "end_feet": [
+        401,
+        520.0000000000003
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "house01",
+      "mode": "QA_BOUNDARY_WITNESS",
+      "hz": 60,
+      "goal": [
+        452,
+        518
+      ],
+      "accepted": true,
+      "frames": 17,
+      "simulated_seconds": 0.2833333333333333,
+      "distance": 81.66236541235806,
+      "max_frame_step": 5.000000000000079,
+      "blocked_positions": 0,
+      "end_feet": [
+        452.36666080636115,
+        517.2102690324531
+      ],
+      "hits": [],
+      "nav_outcome": "arrived",
+      "pass": false
+    },
+    {
+      "fixture": "house01",
+      "mode": "CLEAR_INSET_POINT",
+      "hz": 60,
+      "goal": [
+        452,
+        522
+      ],
+      "accepted": true,
+      "frames": 18,
+      "simulated_seconds": 0.3,
+      "distance": 86.20219749069909,
+      "max_frame_step": 5.000000000000033,
+      "blocked_positions": 0,
+      "end_feet": [
+        452.00000000000006,
+        522
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "arrived",
+      "pass": true
+    },
+    {
+      "fixture": "house01",
+      "mode": "CENTER",
+      "hz": 120,
+      "goal": [
+        430,
+        549
+      ],
+      "accepted": true,
+      "frames": 31,
+      "simulated_seconds": 0.25833333333333336,
+      "distance": 77.49999999999987,
+      "max_frame_step": 2.500000000000035,
+      "blocked_positions": 0,
+      "end_feet": [
+        401.0127176153626,
+        519.7597008166953
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "house01",
+      "mode": "QA_BOUNDARY_WITNESS",
+      "hz": 120,
+      "goal": [
+        452,
+        518
+      ],
+      "accepted": true,
+      "frames": 33,
+      "simulated_seconds": 0.275,
+      "distance": 81.66236541235772,
+      "max_frame_step": 2.500000000000076,
+      "blocked_positions": 0,
+      "end_feet": [
+        452.3666608063612,
+        517.2102690324527
+      ],
+      "hits": [],
+      "nav_outcome": "arrived",
+      "pass": false
+    },
+    {
+      "fixture": "house01",
+      "mode": "CLEAR_INSET_POINT",
+      "hz": 120,
+      "goal": [
+        452,
+        522
+      ],
+      "accepted": true,
+      "frames": 34,
+      "simulated_seconds": 0.2833333333333333,
+      "distance": 84.16236541235773,
+      "max_frame_step": 2.500000000000076,
+      "blocked_positions": 0,
+      "end_feet": [
+        452.76774597393205,
+        520.1101637564748
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "arrived",
+      "pass": true
+    },
+    {
+      "fixture": "house01",
+      "mode": "CENTER",
+      "hz": 144,
+      "goal": [
+        430,
+        549
+      ],
+      "accepted": true,
+      "frames": 37,
+      "simulated_seconds": 0.2569444444444444,
+      "distance": 76.96834027753567,
+      "max_frame_step": 2.0833333333333854,
+      "blocked_positions": 0,
+      "end_feet": [
+        401,
+        519.1666666666672
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "house01",
+      "mode": "QA_BOUNDARY_WITNESS",
+      "hz": 144,
+      "goal": [
+        452,
+        518
+      ],
+      "accepted": true,
+      "frames": 39,
+      "simulated_seconds": 0.2708333333333333,
+      "distance": 80.82903207902494,
+      "max_frame_step": 2.083333333333398,
+      "blocked_positions": 0,
+      "end_feet": [
+        452.7175868950733,
+        516.4544282259963
+      ],
+      "hits": [],
+      "nav_outcome": "arrived",
+      "pass": false
+    },
+    {
+      "fixture": "house01",
+      "mode": "CLEAR_INSET_POINT",
+      "hz": 144,
+      "goal": [
+        452,
+        522
+      ],
+      "accepted": true,
+      "frames": 40,
+      "simulated_seconds": 0.2777777777777778,
+      "distance": 82.9123654123577,
+      "max_frame_step": 2.083333333333398,
+      "blocked_positions": 0,
+      "end_feet": [
+        453.23821728262715,
+        518.9520805350719
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "house04",
+      "mode": "CENTER",
+      "hz": 60,
+      "goal": [
+        430,
+        549
+      ],
+      "accepted": false,
+      "frames": 0,
+      "simulated_seconds": 0,
+      "distance": 0,
+      "max_frame_step": 0,
+      "blocked_positions": 0,
+      "end_feet": [
+        690,
+        452
+      ],
+      "hits": [],
+      "nav_outcome": "blocked-destination",
+      "pass": false
+    },
+    {
+      "fixture": "house04",
+      "mode": "QA_BOUNDARY_WITNESS",
+      "hz": 60,
+      "goal": [
+        500,
+        518
+      ],
+      "accepted": true,
+      "frames": 40,
+      "simulated_seconds": 0.6666666666666666,
+      "distance": 200.00000000000358,
+      "max_frame_step": 5.000000000000128,
+      "blocked_positions": 0,
+      "end_feet": [
+        501.0738274481138,
+        517.6269862548658
+      ],
+      "hits": [],
+      "nav_outcome": "arrived",
+      "pass": false
+    },
+    {
+      "fixture": "house04",
+      "mode": "CLEAR_INSET_POINT",
+      "hz": 60,
+      "goal": [
+        496,
+        522
+      ],
+      "accepted": true,
+      "frames": 41,
+      "simulated_seconds": 0.6833333333333333,
+      "distance": 205.0000000000011,
+      "max_frame_step": 5.000000000000165,
+      "blocked_positions": 0,
+      "end_feet": [
+        497.1688162364946,
+        521.5782621827082
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "arrived",
+      "pass": true
+    },
+    {
+      "fixture": "house04",
+      "mode": "CENTER",
+      "hz": 120,
+      "goal": [
+        430,
+        549
+      ],
+      "accepted": false,
+      "frames": 0,
+      "simulated_seconds": 0,
+      "distance": 0,
+      "max_frame_step": 0,
+      "blocked_positions": 0,
+      "end_feet": [
+        690,
+        452
+      ],
+      "hits": [],
+      "nav_outcome": "blocked-destination",
+      "pass": false
+    },
+    {
+      "fixture": "house04",
+      "mode": "QA_BOUNDARY_WITNESS",
+      "hz": 120,
+      "goal": [
+        500,
+        518
+      ],
+      "accepted": true,
+      "frames": 80,
+      "simulated_seconds": 0.6666666666666666,
+      "distance": 200.00000000000173,
+      "max_frame_step": 2.5000000000001084,
+      "blocked_positions": 0,
+      "end_feet": [
+        501.0738274481155,
+        517.6269862548652
+      ],
+      "hits": [],
+      "nav_outcome": "arrived",
+      "pass": false
+    },
+    {
+      "fixture": "house04",
+      "mode": "CLEAR_INSET_POINT",
+      "hz": 120,
+      "goal": [
+        496,
+        522
+      ],
+      "accepted": true,
+      "frames": 81,
+      "simulated_seconds": 0.675,
+      "distance": 202.49999999999437,
+      "max_frame_step": 2.500000000000049,
+      "blocked_positions": 0,
+      "end_feet": [
+        499.520416038495,
+        520.7297467902338
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "house04",
+      "mode": "CENTER",
+      "hz": 144,
+      "goal": [
+        430,
+        549
+      ],
+      "accepted": false,
+      "frames": 0,
+      "simulated_seconds": 0,
+      "distance": 0,
+      "max_frame_step": 0,
+      "blocked_positions": 0,
+      "end_feet": [
+        690,
+        452
+      ],
+      "hits": [],
+      "nav_outcome": "blocked-destination",
+      "pass": false
+    },
+    {
+      "fixture": "house04",
+      "mode": "QA_BOUNDARY_WITNESS",
+      "hz": 144,
+      "goal": [
+        500,
+        518
+      ],
+      "accepted": true,
+      "frames": 96,
+      "simulated_seconds": 0.6666666666666666,
+      "distance": 199.99999999999199,
+      "max_frame_step": 2.083333333333364,
+      "blocked_positions": 0,
+      "end_feet": [
+        501.07382744812475,
+        517.6269862548619
+      ],
+      "hits": [],
+      "nav_outcome": "arrived",
+      "pass": false
+    },
+    {
+      "fixture": "house04",
+      "mode": "CLEAR_INSET_POINT",
+      "hz": 144,
+      "goal": [
+        496,
+        522
+      ],
+      "accepted": true,
+      "frames": 97,
+      "simulated_seconds": 0.6736111111111112,
+      "distance": 202.08333333332766,
+      "max_frame_step": 2.0833333333334045,
+      "blocked_positions": 0,
+      "end_feet": [
+        499.9123493388272,
+        520.588327558155
+      ],
+      "hits": [
+        "tr_exit"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "storage",
+      "mode": "CENTER",
+      "hz": 60,
+      "goal": [
+        1415,
+        909
+      ],
+      "accepted": true,
+      "frames": 9,
+      "simulated_seconds": 0.15,
+      "distance": 43.01315561749651,
+      "max_frame_step": 5.000000000000154,
+      "blocked_positions": 0,
+      "end_feet": [
+        1396.0219324068714,
+        934.0165436454881
+      ],
+      "hits": [
+        "tr_v_lind_storage"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "storage",
+      "mode": "QA_BOUNDARY_WITNESS",
+      "hz": 60,
+      "goal": [
+        1413,
+        937
+      ],
+      "accepted": true,
+      "frames": 12,
+      "simulated_seconds": 0.2,
+      "distance": 58.01315561749524,
+      "max_frame_step": 5.000000000000154,
+      "blocked_positions": 0,
+      "end_feet": [
+        1412.9750467775557,
+        937.0012476611221
+      ],
+      "hits": [],
+      "nav_outcome": "arrived",
+      "pass": false
+    },
+    {
+      "fixture": "storage",
+      "mode": "CLEAR_INSET_POINT",
+      "hz": 60,
+      "goal": [
+        1413,
+        933
+      ],
+      "accepted": true,
+      "frames": 9,
+      "simulated_seconds": 0.15,
+      "distance": 43.013155617496366,
+      "max_frame_step": 5.000000000000154,
+      "blocked_positions": 0,
+      "end_feet": [
+        1397.8507125007266,
+        936.7873218748182
+      ],
+      "hits": [
+        "tr_v_lind_storage"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "storage",
+      "mode": "CENTER",
+      "hz": 120,
+      "goal": [
+        1415,
+        909
+      ],
+      "accepted": true,
+      "frames": 16,
+      "simulated_seconds": 0.13333333333333333,
+      "distance": 39.99999999999987,
+      "max_frame_step": 2.500000000000172,
+      "blocked_positions": 0,
+      "end_feet": [
+        1394.7811474594923,
+        936.406699640524
+      ],
+      "hits": [
+        "tr_v_lind_storage"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "storage",
+      "mode": "QA_BOUNDARY_WITNESS",
+      "hz": 120,
+      "goal": [
+        1413,
+        937
+      ],
+      "accepted": true,
+      "frames": 22,
+      "simulated_seconds": 0.18333333333333332,
+      "distance": 54.9999999999999,
+      "max_frame_step": 2.50000000000003,
+      "blocked_positions": 0,
+      "end_feet": [
+        1410.7518114346285,
+        937.1618541905386
+      ],
+      "hits": [],
+      "nav_outcome": "arrived",
+      "pass": false
+    },
+    {
+      "fixture": "storage",
+      "mode": "CLEAR_INSET_POINT",
+      "hz": 120,
+      "goal": [
+        1413,
+        933
+      ],
+      "accepted": true,
+      "frames": 18,
+      "simulated_seconds": 0.15,
+      "distance": 44.99999999999919,
+      "max_frame_step": 2.50000000000003,
+      "blocked_positions": 0,
+      "end_feet": [
+        1400.5285133123202,
+        936.4297560471837
+      ],
+      "hits": [
+        "tr_v_lind_storage"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "storage",
+      "mode": "CENTER",
+      "hz": 144,
+      "goal": [
+        1415,
+        909
+      ],
+      "accepted": true,
+      "frames": 19,
+      "simulated_seconds": 0.13194444444444445,
+      "distance": 39.58333333333273,
+      "max_frame_step": 2.0833333333334205,
+      "blocked_positions": 0,
+      "end_feet": [
+        1394.5337874291113,
+        936.7419967125086
+      ],
+      "hits": [
+        "tr_v_lind_storage"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    },
+    {
+      "fixture": "storage",
+      "mode": "QA_BOUNDARY_WITNESS",
+      "hz": 144,
+      "goal": [
+        1413,
+        937
+      ],
+      "accepted": true,
+      "frames": 27,
+      "simulated_seconds": 0.1875,
+      "distance": 56.24999999999839,
+      "max_frame_step": 2.0833333333334205,
+      "blocked_positions": 0,
+      "end_feet": [
+        1411.9985845887286,
+        937.0720950561181
+      ],
+      "hits": [],
+      "nav_outcome": "arrived",
+      "pass": false
+    },
+    {
+      "fixture": "storage",
+      "mode": "CLEAR_INSET_POINT",
+      "hz": 144,
+      "goal": [
+        1413,
+        933
+      ],
+      "accepted": true,
+      "frames": 21,
+      "simulated_seconds": 0.14583333333333334,
+      "distance": 43.749999999999844,
+      "max_frame_step": 2.0833333333334383,
+      "blocked_positions": 0,
+      "end_feet": [
+        1399.3232589731356,
+        936.7612103847246
+      ],
+      "hits": [
+        "tr_v_lind_storage"
+      ],
+      "nav_outcome": "moving",
+      "pass": true
+    }
+  ],
+  "limitations": [
+    "Sampled positions only; not continuous swept collision certification. No actual browser/DOM, movement input events, fade/load/save/party, 3D conversion or Android.",
+    "Only five previously blocked straight paths tested; other 15 not rerun. Boundary points may fail because arrivalRadius=3 permits stop outside zone. Center can be intentionally blocked; do not change maps without actual owner review."
+  ]
+}
