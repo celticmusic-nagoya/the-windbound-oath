@@ -1,11 +1,12 @@
 """Synthetic native data only: actual Blender and private-format binreg roundtrip in a runner-local bare repo.
 No real private repo, credentials, or external transport.
 """
-import hashlib, json, os, subprocess, sys, tempfile
+import hashlib, json, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import protected_env as p
+import protected_env_worker as worker
 import twoput as br
 
 def command(*a):
@@ -45,18 +46,40 @@ def run(blender, work):
     p.need(commit,"FIXTURE_SOURCE_COMMIT")
     reader=work/"reader";command("git","init","-q",reader)
     p.git(reader,"fetch","-q",remote_url,commit)
-    restore_dir = native / "restored"
-    restore_dir.mkdir()
+    route = native / "inventory-route"
+    restore_dir = route / "work"
+    restore_dir.mkdir(parents=True)
+    (route / "out").mkdir()
     restored = restore_dir / "source.blend"
     p.restore(reader,commit,"production/fixture/source.blend",blob,sha,restored)
-    checker = Path(__file__).with_name("protected_env_native.py")
-    inventory_path = native / "inventory.json"
+    checker = restore_dir / "operation.py"
+    shutil.copyfile(Path(__file__).with_name("protected_env_native.py"), checker)
+    inventory_path = route / "out/inventory.json"
     invocation = [str(blender), "-b", str(restored), "--factory-startup", "--disable-autoexec",
                   "--python-exit-code", "1", "--python", str(checker), "--", "inventory", str(inventory_path)]
     rejected = subprocess.run([*invocation, "0" * 64], capture_output=True, text=True, timeout=120)
     p.need(rejected.returncode != 0 and "SOURCE_SHA" in rejected.stderr
            and not inventory_path.exists(), "INVENTORY_WRONG_SHA_ACCEPTED")
-    command(*invocation, sha)
+    def native_callback(args, label):
+        p.need(label == "inventory" and args == [restored, "--python", checker, "--",
+               "inventory", inventory_path, sha], "INVENTORY_INVOCATION")
+        command(*invocation, sha)
+
+    profile_pin = {"source": {"sha256": sha}}
+    ready = {"readiness_request": {"source_sha256": sha}, "script_blob": p.digest(checker)[2]}
+    for bad, code in ((dict(ready, script_blob="0"*40), "INVENTORY_CHECKER_DRIFT"),
+                      (dict(ready, readiness_request={"source_sha256": "0"*64}), "INVENTORY_SOURCE_DRIFT")):
+        try:
+            worker.cliff_inventory(route, profile_pin, bad, native_callback, "1")
+        except ValueError as exc:
+            p.need(str(exc) == code and not inventory_path.exists(), "INVENTORY_NEGATIVE_RESULT")
+        else:
+            raise AssertionError("unsafe discovery accepted")
+    worker.cliff_inventory(route, profile_pin, ready, native_callback, "1")
+    milestone = json.loads((route / "out/milestone.json").read_text())
+    p.need(milestone == {"state": "INVENTORY_ONLY_NOT_PREFLIGHT", "source_sha256": sha, "run_id": "1"},
+           "INVENTORY_MILESTONE")
+    print("CLIFF_INVENTORY_WORKER_PASS source and checker pins, private-format output allowlist")
     inventory = json.loads(inventory_path.read_text())
     p.need(inventory["status"] == "INVENTORY_ONLY_NOT_PREFLIGHT" and inventory["source_sha256"] == sha
            and inventory["external_image_paths"] == ["//synthetic-missing-texture.png"]
@@ -75,7 +98,7 @@ def run(blender, work):
     p.need(p.digest(candidate)[1]!=sha,"NO_NATIVE_DELTA")
     b("verify",candidate,candidate)
     (out/"qa.json").write_text(json.dumps({"source_sha256":sha,
-        "candidate_sha256":p.digest(candidate)[1],"native_edit_reopen":"PASS","scope":"SYNTHETIC_ONLY","dependency_inventory":inventory}))
+        "candidate_sha256":p.digest(candidate)[1],"native_edit_reopen":"PASS","scope":"SYNTHETIC_ONLY","dependency_inventory":inventory,"dependency_milestone":milestone}))
     profile={"approval_ref":"https://github.com/example/synthetic-fixture",
         "outputs":{"branch":"fixture/results","prefix":"production/fixture/results"}}
     req=p.private_request(profile,out,"1")

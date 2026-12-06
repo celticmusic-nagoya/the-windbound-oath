@@ -96,10 +96,16 @@ def validate_profile(p, reviewed):
          and p["outputs"]["prefix"] == reviewed["dest_prefix"]
          and safe_path(p["outputs"]["branch"]) and p["outputs"]["branch"] not in ("main", "master", "gh-pages")
          and safe_path(p["outputs"]["prefix"]) and p["outputs"]["prefix"].startswith("production/"), "DEST_SCOPE")
-    need(p["operation"] in ("restore-reopen", "village-hollow", "forest-contact"), "UNKNOWN_OPERATION")
+    need(p["operation"] in ("restore-reopen", "village-hollow", "forest-contact", "cliff-inventory"), "UNKNOWN_OPERATION")
     need(p["approval_ref"].startswith("https://github.com/"), "APPROVAL_REF")
     need(p["source"].get("member") is None or
          (safe_path(p["source"]["member"]) and HEX64.fullmatch(p["source"]["native_sha256"])), "MEMBER_SCOPE")
+    if p["operation"] == "cliff-inventory":
+        need(p["owner_pr"] == 421 and p["asset_id"] == "LIND-CLIFF", "INVENTORY_OWNER_SCOPE")
+        source = p["source"]
+        need(source["path"].endswith(".blend") and "member" not in source
+             and "native_sha256" not in source, "INVENTORY_DIRECT_SOURCE")
+        need(p.get("dependencies", []) == [], "INVENTORY_DEPENDENCY_TRANSFER")
     return p
 
 def bind_profile(raw, reviewed, script_blob):

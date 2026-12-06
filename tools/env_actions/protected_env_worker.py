@@ -25,6 +25,7 @@ OWNER_ID = 315379131
 PROFILE_ID = re.compile(r"[a-z0-9][a-z0-9-]{2,63}")
 COMMAND = re.compile(r"/two-env-protected-run ([a-z0-9][a-z0-9-]{2,63}) main=([0-9a-f]{40}) reservation=([0-9a-f]{40})")
 SCRIPT_PATHS = {
+    "cliff-inventory": "tools/env_actions/protected_env_native.py",
     "village-hollow": "tools/map_blender/lind/rilde/c6h_f01_hollow.py",
     "forest-contact": "tools/moss/leaf/leaf557_petiole.py",
 }
@@ -69,10 +70,14 @@ def registry_entry(registry,q):
          "REVIEW_OR_PIN_MISSING")
     need(a.get("operation") in SCRIPT_PATHS and a.get("script_path")==SCRIPT_PATHS[a["operation"]],
          "OPERATION_NOT_REVIEWED")
-    need({"village-hollow":364,"forest-contact":482}[a["operation"]]==q["owner_pr"],"OPERATION_OWNER_SCOPE")
+    need({"village-hollow":364,"forest-contact":482,"cliff-inventory":421}[a["operation"]]==q["owner_pr"],"OPERATION_OWNER_SCOPE")
     need(a.get("workflow_path")==".github/workflows/two-env-protected-transport.yml","WORKFLOW_SCOPE")
     need(a.get("asset_id") in ("LIND-CLIFF","LIND-HOME","LIND-BUILD","LIND-WORLD"),"ASSET_SCOPE")
     need(isinstance(a.get("writer_paths"),list) and a["writer_paths"],"WRITER_INVENTORY")
+    if a["operation"] == "cliff-inventory":
+        need(a["asset_id"] == "LIND-CLIFF", "INVENTORY_OWNER_SCOPE")
+        need(a.get("readiness_request", {}).get("dependency_hashes") == {},
+             "INVENTORY_DEPENDENCY_TRANSFER")
     return a
 
 def check_main_and_owner(gh,a,q):
@@ -159,8 +164,10 @@ def prepare(root):
         (root/name).mkdir(mode=0o700)
     # Only explicitly reviewed blob from the pinned owner revision; never checkout its workflow.
     with git_auth(p.PUBLIC,os.environ.get("GH_TOKEN")):
-        fetch_commit(p.ROOT,"origin",a["owner_head"])
-        data=p.git(p.ROOT,"show",a["owner_head"]+":"+a["script_path"])
+        script_revision = q["revision"] if a["operation"] == "cliff-inventory" else a["owner_head"]
+        if a["operation"] != "cliff-inventory":
+            fetch_commit(p.ROOT,"origin",script_revision)
+        data=p.git(p.ROOT,"show",script_revision+":"+a["script_path"])
         need(len(data)<=1048576 and br.bytes_digests(data)[2]==a["script_blob"],"SCRIPT_PIN")
         (root/"work/operation.py").write_bytes(data)
         check_main_and_owner(gh,a,q)
@@ -208,14 +215,34 @@ def restore_private(root):
         write_json(root/"work/dependencies.json",expected)
     need(p.digest(root/"work/source.blend")[1]==a["readiness_request"]["source_sha256"],"NATIVE_SHA")
 
+def cliff_inventory(root, profile, reviewed, run, run_id):
+    source = root / "work/source.blend"
+    checker = root / "work/operation.py"
+    output = root / "out"
+    before = p.digest(source)
+    need(before[1] == profile["source"]["sha256"] == reviewed["readiness_request"]["source_sha256"],
+         "INVENTORY_SOURCE_DRIFT")
+    need(p.digest(checker)[2] == reviewed["script_blob"], "INVENTORY_CHECKER_DRIFT")
+    need(not any(output.iterdir()), "INVENTORY_OUTPUT_EXISTS")
+    report_path = output / "inventory.json"
+    run([source, "--python", checker, "--", "inventory", report_path, before[1]], "inventory")
+    need(p.digest(source) == before, "SOURCE_CHANGED")
+    report = read_json(report_path)
+    need(report.get("status") == "INVENTORY_ONLY_NOT_PREFLIGHT"
+         and report.get("source_sha256") == before[1] and report.get("blender") == "5.3.0"
+         and isinstance(report.get("holds"), list), "INVENTORY_REPORT_INVALID")
+    write_json(output / "milestone.json", {"state": "INVENTORY_ONLY_NOT_PREFLIGHT",
+               "source_sha256": before[1], "run_id": run_id})
+    need({item.name for item in output.iterdir()} == expected_outputs("cliff-inventory"),
+         "OUTPUT_ALLOWLIST")
+
+
 def native(root,blender):
     s,a,q=state(root)
     profile=p.bind_profile((root/"profile.json").read_bytes(),a,a["script_blob"])
     need(not any(os.environ.get(k) for k in ("GH_TOKEN","GITHUB_TOKEN","TWO_CHECKPOINT_TOKEN","ENV_STAGE_GIT_TOKEN")),"NATIVE_CREDENTIAL_PRESENT")
     source=root/"work/source.blend";out=root/"out";before=p.digest(source)
     qa_contract=profile.get("geometry_qa")
-    need(type(qa_contract) is dict,"GEOMETRY_QA_CONTRACT_MISSING")
-    contract_path=root/"work/geometry-qa.json";write_json(contract_path,qa_contract)
     # Root filesystem is not a sandbox against malicious code. Only independently reviewed scripts
     # are allowed; Blender auto-execution disabled, isolated HOME, clean environment and no network.
     clean={"HOME":str(root/"home"),"PATH":"/usr/bin:/bin","LANG":"C.UTF-8",
@@ -227,6 +254,11 @@ def native(root,blender):
             cmd += [str(blender),"-b","--factory-startup","--disable-autoexec","--python-exit-code","1"]+[str(x) for x in args]
             result=subprocess.run(cmd,stdout=log,stderr=log,env=clean,timeout=1800)
         need(result.returncode==0,"NATIVE_STAGE_FAILED")
+    if a["operation"] == "cliff-inventory":
+        cliff_inventory(root, profile, a, run, os.environ["GITHUB_RUN_ID"])
+        return
+    need(type(qa_contract) is dict,"GEOMETRY_QA_CONTRACT_MISSING")
+    contract_path=root/"work/geometry-qa.json";write_json(contract_path,qa_contract)
     checker=p.ROOT/"tools/env_actions/protected_env_native.py"
     geometry=p.ROOT/"tools/env_actions/protected_env_geometry_qa.py"
     run([source,"--python",checker,"--","preflight",out/"preflight.json",root/"work"],"preflight")
@@ -271,6 +303,8 @@ def fence(root,finish=False):
             release(PUBLIC_URL,a["asset_id"],s["claim"])
 
 def expected_outputs(operation):
+    if operation == "cliff-inventory":
+        return {"inventory.json", "milestone.json"}
     if operation=="forest-contact":
         return {"preflight.json","contact.json","milestone.json"}
     need(operation=="village-hollow","OUTPUT_OPERATION")
@@ -372,6 +406,25 @@ def selftest():
     assert expected_outputs("forest-contact")=={"preflight.json","contact.json","milestone.json"};count+=1
     x=copy.deepcopy(reg);x["approvals"][0].update(operation="forest-contact",script_path=SCRIPT_PATHS["forest-contact"])
     reject(lambda:registry_entry(x,q))
+    cliff_request = dict(q, owner_pr=421)
+    cliff = dict(a, operation="cliff-inventory", owner_pr=421, asset_id="LIND-CLIFF",
+                 script_path=SCRIPT_PATHS["cliff-inventory"], readiness_request={"dependency_hashes": {}})
+    assert registry_entry(dict(reg, approvals=[cliff]), cliff_request) == cliff;count+=1
+    for wrong in (dict(cliff, asset_id="LIND-BUILD"), dict(cliff, script_path=a["script_path"]),
+                  dict(cliff, readiness_request={"dependency_hashes": {"external": "x"}})):
+        reject(lambda wrong=wrong:registry_entry(dict(reg, approvals=[wrong]), cliff_request))
+    reject(lambda:registry_entry(dict(reg, approvals=[cliff]), q))
+    cliff.update(approval_ref="https://github.com/example/review",
+                 dest_branch="fixture/outputs", dest_prefix="production/fixture/outputs")
+    profile = {key: cliff[key] for key in ("owner_pr", "asset_id", "owner_head", "operation", "approval_ref")}
+    profile["source"] = {"repo": p.VAULT, "commit": "a"*40, "blob": "b"*40,
+                         "path": "production/fixture.blend", "sha256": "c"*64}
+    profile["outputs"] = {"repo": p.VAULT, "public_artifact": False,
+                          "branch": cliff["dest_branch"], "prefix": cliff["dest_prefix"]}
+    assert p.validate_profile(profile, cliff) == profile;count+=1
+    reject(lambda:p.validate_profile(dict(profile, dependencies=[{}]), cliff))
+    reject(lambda:p.validate_profile(dict(profile, source=dict(profile["source"], path="production/fixture.zip")), cliff))
+    assert expected_outputs("cliff-inventory") == {"inventory.json", "milestone.json"};count+=1
     print("PROTECTED_WORKER_GATE_SELFTEST_PASS",count)
 
 def main():
