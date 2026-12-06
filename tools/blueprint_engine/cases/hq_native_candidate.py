@@ -96,6 +96,8 @@ def main(path):
         q=native_bridge(v,f,bones,Path(tmp)/'candidate.blend')
         q.update(source_sha256=SHA,source_topology=t,markers=len(j),deform_bones=87)
         print('TWO_HQ_REAL_NATIVE '+json.dumps(q,allow_nan=False),flush=True)
+        from blueprint_engine.cases.hq_native_skin import qualify_skin
+        qualify_skin(Path(tmp)/'skin_candidate.blend')
 
 
 if __name__=='__main__': main(sys.argv[1])
