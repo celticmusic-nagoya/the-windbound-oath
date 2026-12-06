@@ -118,12 +118,14 @@ def weight_guard_selftest():
         require((not invalid)==valid and len(corrected)==count,'weight guard selftest')
     print('TWO_HQ_WEIGHT_GUARD_SELFTEST '+json.dumps({'passed':len(cases)}),flush=True)
 
-def read_weights(r,o,normalize=False):
+def read_weights(r,o,normalize=False,aux=()):
     names=set(r.data.bones.keys()); deform={b.name for b in r.data.bones if b.use_deform}; rows=[]; invalid=Counter()
     corrected=[]; outside=[]
     for v in o.data.vertices:
         raw=[(o.vertex_groups[g.group].name,float(g.weight)) for g in v.groups]
-        row,bad,fix,ranges=classify_weights(raw,names,deform,normalize)
+        auxiliary=[(n,w) for n,w in raw if n in aux]
+        require(all(n not in names and math.isfinite(w) and 0<=w<=1 for n,w in auxiliary),'invalid correction mask')
+        row,bad,fix,ranges=classify_weights([(n,w) for n,w in raw if n not in aux],names,deform,normalize)
         invalid.update(bad); corrected.extend(fix); outside.extend(ranges); rows.append(row)
     if invalid or outside:
         print('TWO_HQ_WEIGHT_DIAGNOSTIC '+json.dumps(dict(invalid=dict(invalid),outside_count=len(outside),below_zero=sum(w<0 for n,w in outside),above_one=sum(w>1 for n,w in outside),min_outside=min((w for n,w in outside),default=None),max_outside=max((w for n,w in outside),default=None),groups=dict(Counter(n for n,w in outside)),single_ulp_normalize_count=len(corrected)),allow_nan=False),flush=True)
@@ -199,11 +201,11 @@ def benchmark(mode,v,f,j,path,expected_bones,expected_used):
         bpy.context.view_layer.update(); ev=o.evaluated_get(bpy.context.evaluated_depsgraph_get()); m=ev.to_mesh()
         try: return np.asarray([tuple(ev.matrix_world@x.co) for x in m.vertices],dtype=np.float64)
         finally: ev.to_mesh_clear()
-    def capture():
+    def capture(aux=()):
         r,o=objects(); reset(r); rest=eval_coords(o)
         require(rest.shape==(13380,3) and np.isfinite(rest).all(),'rest inventory')
         require([tuple(p.vertices) for p in o.data.polygons]==f,'topology changed')
-        rows,err=read_weights(r,o); require(len(r.data.bones)==expected_bones and len({n for row in rows for n,w in row})==expected_used,'active inventory')
+        rows,err=read_weights(r,o,aux=aux); require(len(r.data.bones)==expected_bones and len({n for row in rows for n,w in row})==expected_used,'active inventory')
         mods=[m for m in o.modifiers if m.type=='ARMATURE' and m.object==r]
         require(len(mods)==1 and mods[0].use_deform_preserve_volume,'skin mode')
         neutral=float(np.max(np.linalg.norm(rest-np.asarray(v),axis=1))); require(neutral<1e-6,'neutral error')
@@ -258,6 +260,9 @@ def benchmark(mode,v,f,j,path,expected_bones,expected_used):
     require(all(tuple(x[k] for k in ('area_warnings','edge_warnings','collapsed'))==tuple(y[k] for k in ('area_warnings','edge_warnings','collapsed')) for x,y in zip(s,s2)),'warning replay')
     result=dict(mode=mode,bones=expected_bones,weighted_bones=expected_used,vertices=len(w2),unbound=0,max_influences=max(map(len,w2)),neutral_error_m=max(n,n2),normalized_weight_error=max(e,e2),replay_error_m=replay,native_sha256=digest,poses=s2,area_warnings=sum(x['area_warnings'] for x in s2),edge_warnings=sum(x['edge_warnings'] for x in s2),collapsed=sum(x['collapsed'] for x in s2),pass_poses=sum(not(x['area_warnings'] or x['edge_warnings'] or x['collapsed']) for x in s2))
     print('TWO_HQ_REFERENCE_RESULT '+json.dumps(result,allow_nan=False),flush=True)
+    if mode=='A-prime':
+        from .hq_joint_corrective import compare_corrective
+        compare_corrective(objects,capture,w2,s2,p2,path.with_name('corrected_candidate.blend'))
     return result
 
 def main(paths):
