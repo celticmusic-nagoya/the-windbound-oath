@@ -3,6 +3,7 @@ import hashlib,json,sys,math
 from pathlib import Path
 import bpy,bmesh
 from collections import Counter
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 import qa_aidan_house as old
 
 EXPECTED="d35432e415fd1ad96f95487d647f80dfdc6ba7028a001424c39259e67ec5e00a"
