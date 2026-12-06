@@ -8,7 +8,8 @@ from pathlib import Path
 def qualify_skin(output):
     import bpy
     import numpy as np
-    from mathutils import Vector
+    from mathutils import Vector, Quaternion
+    from blueprint_engine.cases.hq_strain_localize import analyze
     output=Path(output)
     if output.exists(): raise FileExistsError(output)
     rig=bpy.data.objects['HQ_Rig']; obj=bpy.data.objects['HQ_Body']
@@ -70,12 +71,26 @@ def qualify_skin(output):
             return np.linalg.norm(np.cross(b-a,c-a),axis=1)/2,np.linalg.norm(p[edges[:,1]]-p[edges[:,0]],axis=1)
         ar0,ed0=measures(rest); assert np.min(ar0)>1e-12 and np.min(ed0)>1e-8
         stats=[]; poses=[]
-        for upper,lower in pairs:
-            reset(); r.pose.bones[lower].rotation_euler.z=math.radians(30)
+        # Retain the four original +30 degree probes and extend to larger bends.
+        # Shoulder/hip axes are provisional world-space anatomical probes.
+        probes=[(lower,(0,0,1),angle,'local') for upper,lower in pairs for angle in (30,60,90)]
+        for side,sign in (('L',1),('R',-1)):
+            probes.extend(('upper_arm.'+side,(0,-sign,0),angle,'world') for angle in (30,60))
+            probes.extend(('thigh.'+side,(-1,0,0),angle,'world') for angle in (30,60))
+        assert len(probes)==20
+        for bone,axis,angle,space in probes:
+            reset(); pb=r.pose.bones[bone]; axis=Vector(axis)
+            if space=='world': axis=pb.bone.matrix_local.to_3x3().transposed()@axis
+            pb.rotation_mode='QUATERNION'; pb.rotation_quaternion=Quaternion(axis.normalized(),math.radians(angle))
             p=eval_coords(); assert np.isfinite(p).all()
             d=np.linalg.norm(p-rest,axis=1); ar,ed=measures(p); a=ar/ar0; e=ed/ed0
             maxmove=float(d.max()); assert maxmove>.005
-            stats.append(dict(bone=lower,max_move_m=maxmove,min_area_ratio=float(a.min()),max_area_ratio=float(a.max()),min_edge_ratio=float(e.min()),max_edge_ratio=float(e.max()),area_warnings=int(np.count_nonzero((a<.1)|(a>4))),edge_warnings=int(np.count_nonzero((e<.25)|(e>3))),collapsed=int(np.count_nonzero(ar<=1e-12))))
+            stats.append(dict(bone=bone,angle_deg=angle,axis_space=space,max_move_m=maxmove,min_area_ratio=float(a.min()),max_area_ratio=float(a.max()),min_edge_ratio=float(e.min()),max_edge_ratio=float(e.max()),area_warnings=int(np.count_nonzero((a<.1)|(a>4))),edge_warnings=int(np.count_nonzero((e<.25)|(e>3))),collapsed=int(np.count_nonzero(ar<=1e-12))))
+            if stats[-1]['area_warnings'] or stats[-1]['edge_warnings'] or stats[-1]['collapsed']:
+                diag=analyze(rest,p,ts,edges,rr)
+                assert all(diag[k]==stats[-1][k] for k in ('area_warnings','edge_warnings','collapsed'))
+                stats[-1]['affected_vertices']=diag['affected_vertices']; stats[-1]['regions']=diag['regions']
+                stats[-1]['largest_regions']=diag['components'][:3]
             poses.append(p)
         reset(); bpy.context.view_layer.update()
         return rr,err,neutral,stats,poses
@@ -90,6 +105,6 @@ def qualify_skin(output):
     assert w0==w1
     replay=max(float(np.max(np.linalg.norm(a-b,axis=1))) for a,b in zip(p0,p1)); assert replay<1e-6
     warnings=sum(s['area_warnings']+s['edge_warnings']+s['collapsed'] for s in stats0+stats1)
-    q=dict(vertices=len(w1),deform_bones=len(names),weighted_bones=len({n for row in w1 for n,w in row}),unbound_vertices=0,raw_weight_error=raw_error,normalized_weight_error=max(err0,err1),max_influences=max(map(len,w1)),roll_axes=len(refs),roll_error=roll_error,neutral_error_m=max(neutral0,neutral1),pose_reopen_error_m=replay,poses=stats1,native_sha256=digest,technical_binding='PASS',strain_probe='PASS' if warnings==0 else 'HOLD',scope='four 30deg FK bend probes; no IK/FK switching, global intersections, visual or motion acceptance')
+    q=dict(vertices=len(w1),deform_bones=len(names),weighted_bones=len({n for row in w1 for n,w in row}),unbound_vertices=0,raw_weight_error=raw_error,normalized_weight_error=max(err0,err1),max_influences=max(map(len,w1)),roll_axes=len(refs),roll_error=roll_error,neutral_error_m=max(neutral0,neutral1),pose_reopen_error_m=replay,poses=stats1,native_sha256=digest,technical_binding='PASS',strain_probe='PASS' if warnings==0 else 'HOLD',scope='20 isolated FK probes, provisional axes/angles; no IK/FK switching, global intersections, visual or motion acceptance')
     print('TWO_HQ_NATIVE_SKIN '+json.dumps(q,allow_nan=False),flush=True)
     return q
