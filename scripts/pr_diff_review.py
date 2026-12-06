@@ -39,6 +39,26 @@ def changed_files(base, head):
     return result
 
 
+def format_path(path):
+    """Keep printable names readable, visibly escape ambiguous filename bytes."""
+    result = []
+    for char in path[:MAX_PATH_CHARS]:
+        code = ord(char)
+        if char == "|":
+            result.append(r"\|")
+        elif 0xDC80 <= code <= 0xDCFF:
+            # os.fsdecode uses surrogateescape for non-UTF-8 Git paths.
+            result.append(f"\\x{code - 0xDC00:02x}")
+        elif char in "\\`" or not char.isprintable():
+            result.append(f"\\x{code:02x}" if code < 256 else
+                          f"\\u{code:04x}" if code <= 0xFFFF else f"\\U{code:08x}")
+        else:
+            result.append(char)
+    if len(path) > MAX_PATH_CHARS:
+        result.append(" [truncated]")
+    return "".join(result)
+
+
 def summarize(files):
     lines = ["# PR change review (read-only)", "",
              "Automated inventory only. This is not an AI code review or an approval.", ""]
@@ -54,7 +74,7 @@ def summarize(files):
         note = ("Check for credentials or private data" if any(x in lower for x in SENSITIVE_MARKERS)
                 else "Review behavior and regressions" if any(Path(p).suffix.lower() in SOURCE_SUFFIXES for p in names)
                 else "Verify asset provenance and compatibility")
-        safe_path = " → ".join(p[:MAX_PATH_CHARS] for p in names).replace("|", "\\|").replace("\n", " ").replace("\r", " ").replace("`", "'")
+        safe_path = " → ".join(format_path(p) for p in names)
         lines.append(f"| {status[:8]} | `{safe_path}` | {note} |")
     if not files:
         lines.append("| — | No changed files | Check selected base/head refs |")
