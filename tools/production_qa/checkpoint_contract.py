@@ -16,17 +16,24 @@ def unique_json(raw):
 def identity(run,revision):
     need(isinstance(run,str) and re.fullmatch(r'[1-9][0-9]{0,19}',run) is not None,'run identity')
     need(isinstance(revision,str) and re.fullmatch(r'[0-9a-f]{40}',revision) is not None and revision!='0'*40,'revision identity')
+def zip_inventory(z, expanded, maximum, *, exact=None, stored=False):
+    entries=z.infolist(); names=[v.filename for v in entries]
+    need(0<len(entries)<=maximum and len(names)==len(set(names)),'ZIP member inventory')
+    if exact is not None: need(set(names)==set(exact),'ZIP exact inventory')
+    for v in entries:
+        n=v.filename.rstrip('/')
+        need(bool(n) and not n.startswith('/') and '\\' not in n and ':' not in n and all(part not in ('','.','..') for part in n.split('/')),'ZIP member path')
+        mode=stat.S_IFMT(v.external_attr>>16)
+        need(not (v.flag_bits&1) and mode in (0,stat.S_IFDIR if v.is_dir() else stat.S_IFREG),'ZIP member type')
+        need(v.file_size>=0 and v.compress_size>=0,'ZIP member size')
+        if stored:
+            need(not v.is_dir() and v.compress_type==zipfile.ZIP_STORED and v.file_size==v.compress_size,'ZIP stored member')
+    need(sum(v.file_size for v in entries)<=expanded,'native expansion bound')
+    return names
 def native_check(raw):
     need(0<len(raw)<=LIMIT,'native size')
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
-        entries=z.infolist(); names=[v.filename for v in entries]
-        need(len(entries)<=2048 and len(names)==len(set(names)),'native member inventory')
-        for v in entries:
-            n=v.filename.rstrip('/')
-            need(bool(n) and not n.startswith('/') and '\\' not in n and ':' not in n and all(part not in ('','.','..') for part in n.split('/')),'native member path')
-            mode=stat.S_IFMT(v.external_attr>>16)
-            need(not (v.flag_bits&1) and mode in (0,stat.S_IFDIR if v.is_dir() else stat.S_IFREG),'native member type')
-        need(sum(v.file_size for v in entries)<=128*1024*1024,'native expansion bound')
+        names=zip_inventory(z,128*1024*1024,2048)
         need('v1model/data.bin' in names and z.getinfo('v1model/data.bin').file_size>0,'native data')
         need(z.testzip() is None,'native CRC')
 def edit_check(before,after,reopened):

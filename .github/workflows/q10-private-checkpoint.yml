@@ -30,12 +30,12 @@ jobs:
         run: |
           set -euo pipefail
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
-          test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = e8f09ca09c44417db523ca09f56ecf69191d4286
+          test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = c6dfd733e6541a518cc6115bc0b731cd3a71c495
           test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = 79149eb9cc449ed09a8fa1abe9860db24ce8cb7c
-          test "$(git hash-object tools/production_qa/q10_worker.py)" = 001015294649c0a2d2727ba67de41f45ed8bfc8a
+          test "$(git hash-object tools/production_qa/q10_worker.py)" = 69351025f799722f53119a44334378982fe5c28d
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
           test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 8207bbffc919e686f08f7a264fd22237aab4a1a7
-          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = f3ca1146141eb47eb5ebde64e4a8d55d5418caac
+          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 0ed875cfed0bece1dd728ffd75e241e8cd9fc1e0
           cd tools/production_qa
           python3 -m unittest -v test_checkpoint_contract test_private_checkpoint_transport test_q10_worker
   producer:
@@ -140,12 +140,12 @@ jobs:
         run: |
           set -euo pipefail
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
-          test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = e8f09ca09c44417db523ca09f56ecf69191d4286
+          test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = c6dfd733e6541a518cc6115bc0b731cd3a71c495
           test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = 79149eb9cc449ed09a8fa1abe9860db24ce8cb7c
-          test "$(git hash-object tools/production_qa/q10_worker.py)" = 001015294649c0a2d2727ba67de41f45ed8bfc8a
+          test "$(git hash-object tools/production_qa/q10_worker.py)" = 69351025f799722f53119a44334378982fe5c28d
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
           test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 8207bbffc919e686f08f7a264fd22237aab4a1a7
-          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = f3ca1146141eb47eb5ebde64e4a8d55d5418caac
+          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 0ed875cfed0bece1dd728ffd75e241e8cd9fc1e0
           test "$(git hash-object tools/private-preservation/release_transport.py)" = a9c2d1a28e649b76608129636b294f6e2b45c97a
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Q10 destination identity preflight
@@ -211,7 +211,11 @@ jobs:
           set -euo pipefail
           umask 077
           cd "$RUNNER_TEMP/morwen-clean-qualification"
-          if ! bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_public_recovery_clean_start.sh" > gui.log 2>&1; then
+          python3 "$GITHUB_WORKSPACE/tools/production_qa/q10_worker.py" prepare
+          bash -n q10-derived/morwen_public_recovery_clean_start.sh
+          bash -n q10-derived/morwen_public_recovery_clean_body.sh
+          export PYTHONPATH="$GITHUB_WORKSPACE/tools/production_qa"
+          if ! bash q10-derived/morwen_public_recovery_clean_start.sh > gui.log 2>&1; then
             for stage in clean-home-ready clean-base-choice clean-new-editor clean-save-menu clean-save-dialog clean-saved-editor clean-reopen-menu clean-reopen-home clean-open-dialog clean-open-selected clean-reopened-editor; do
               if test -s "evidence/$stage.png" && test -s "evidence/$stage.txt"; then
                 printf 'CAPTURED %s\n' "$stage"
@@ -244,18 +248,13 @@ jobs:
           umask 077
           cd "$RUNNER_TEMP/morwen-clean-qualification"
           python3 - <<'PY'
-          import io, os, zipfile
+          import os
           from pathlib import Path
-          import morwen_public_recovery_clean_package as pack
+          from q10_worker import fresh_package
           root = Path.cwd()
           doc = Path.home() / 'Documents/model.vroid'
           try:
-              raw = pack.pack(root, doc, os.environ['GITHUB_RUN_ID'], os.environ['QUALIFICATION_REVISION'])
-              if raw != pack.pack(root, doc, os.environ['GITHUB_RUN_ID'], os.environ['QUALIFICATION_REVISION']):
-                  raise ValueError('non-deterministic')
-              with zipfile.ZipFile(io.BytesIO(raw)) as z:
-                  if len(z.namelist()) != 25 or z.testzip() is not None:
-                      raise ValueError('archive')
+              fresh_package(root, doc, os.environ['GITHUB_RUN_ID'], os.environ['QUALIFICATION_REVISION'])
           except Exception:
               print('CLEAN_QUALIFICATION_LOCAL_PACKAGE_BLOCKED')
               raise SystemExit(1) from None
@@ -272,7 +271,8 @@ jobs:
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
           bash "$RUNNER_TEMP/two-ensure-vroid.sh" > "$RUNNER_TEMP/vroid-ensure-edit.log" 2>&1
           grep -E '^CHATGPT_RUNTIME_INSTALL state=HIT installer_calls=0 seconds=[0-9]+$' "$RUNNER_TEMP/vroid-ensure-edit.log"
-          if ! bash "$GITHUB_WORKSPACE/tools/production_qa/morwen_public_recovery_clean_body.sh" > body.log 2>&1; then
+          export PYTHONPATH="$GITHUB_WORKSPACE/tools/production_qa"
+          if ! bash q10-derived/morwen_public_recovery_clean_body.sh > body.log 2>&1; then
             python3 - <<'PY'
           from pathlib import Path
           import re
@@ -296,36 +296,23 @@ jobs:
       - name: Verify exact edited native and emit bounded receipt without upload
         shell: bash
         env:
+          PYTHONPATH: ${{ github.workspace }}/tools/production_qa
           QUALIFICATION_REVISION: ${{ github.sha }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/morwen-clean-qualification"
           python3 - <<'PY'
-          import hashlib, json, os, zipfile
+          import json, os
           from pathlib import Path
-          root = Path('evidence')
-          def digest(p):
-              return hashlib.sha256(p.read_bytes()).hexdigest()
-          before = root / 'standard-before-body.vroid'
-          after = root / 'body-candidate.vroid'
-          doc = Path.home() / 'Documents/model.vroid'
-          assert (root / 'body-stage.txt').read_text().strip() == 'BODY_FIRST_MORPH_SAVED_REOPENED'
-          assert before.read_bytes() == (root / 'model.vroid').read_bytes()
-          assert after.read_bytes() == doc.read_bytes() and before.read_bytes() != after.read_bytes()
-          with zipfile.ZipFile(before) as a, zipfile.ZipFile(after) as b:
-              assert a.testzip() is None and b.testzip() is None
-              assert len(a.namelist()) == len(set(a.namelist())) == len(b.namelist()) == len(set(b.namelist()))
-              assert set(a.namelist()) == set(b.namelist())
-              assert a.read('v1model/data.bin') != b.read('v1model/data.bin')
-          m = json.loads((root / 'body-morph.json').read_text())
-          assert m['control'] == 'Head Size'
-          assert m['status'] == 'FIRST_NATIVE_MORPH_SAVED_REOPENED_NOT_ADOPTED'
-          assert .049 <= m['after'] - m['before'] <= .051
-          assert abs(m['reopened'] - m['after']) <= .001
+          from q10_worker import source, read, sha, LIMIT, edit_check
+          root = Path.cwd()
+          raw, m = source(root, Path.home())
+          edit_check(m['before'],m['after'],m['reopened'])
+          standard_sha = sha(read(root/'evidence/standard-before-body.vroid',LIMIT))
           receipt = dict(revision=os.environ['QUALIFICATION_REVISION'], run=os.environ['GITHUB_RUN_ID'],
                          operation='disposable-head-size-edit-save-reopen', before=m['before'],
-                         after=m['after'], reopened=m['reopened'], standard_sha256=digest(before),
-                         edited_sha256=digest(after), native_crc='PASS', preservation='NOT_PERFORMED')
+                         after=m['after'], reopened=m['reopened'], standard_sha256=standard_sha,
+                         edited_sha256=sha(raw), native_crc='PASS', preservation='NOT_PERFORMED')
           print('CHATGPT_RUNTIME_EDIT_RECEIPT ' + json.dumps(receipt, sort_keys=True))
           PY
       - name: Q10 preserve actual edited disposable native in existing private vault
@@ -428,12 +415,12 @@ jobs:
         run: |
           set -euo pipefail
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
-          test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = e8f09ca09c44417db523ca09f56ecf69191d4286
+          test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = c6dfd733e6541a518cc6115bc0b731cd3a71c495
           test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = 79149eb9cc449ed09a8fa1abe9860db24ce8cb7c
-          test "$(git hash-object tools/production_qa/q10_worker.py)" = 001015294649c0a2d2727ba67de41f45ed8bfc8a
+          test "$(git hash-object tools/production_qa/q10_worker.py)" = 69351025f799722f53119a44334378982fe5c28d
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
           test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 8207bbffc919e686f08f7a264fd22237aab4a1a7
-          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = f3ca1146141eb47eb5ebde64e4a8d55d5418caac
+          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 0ed875cfed0bece1dd728ffd75e241e8cd9fc1e0
           test "$(git hash-object tools/private-preservation/release_transport.py)" = a9c2d1a28e649b76608129636b294f6e2b45c97a
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Q10 destination identity preflight
@@ -575,13 +562,13 @@ jobs:
           done
           test -n "$hit"
           read -r reopened _ _ <<< "$hit"
-          python3 - "$reopened" <<'PY'
-          import hashlib,json,os,pathlib,re,sys,zipfile
+          PYTHONPATH="$GITHUB_WORKSPACE/tools/production_qa" python3 - "$reopened" <<'PY'
+          import json,os,pathlib,re,sys
+          from q10_worker import reopened_native
           doc=pathlib.Path.home()/'Documents/model.vroid'
           r=json.loads(pathlib.Path('q10-receipt.json').read_text())
           assert r['producer_run']==os.environ['GITHUB_RUN_ID'] and r['revision']==os.environ['GITHUB_SHA']
           assert re.fullmatch(r'-?\d+\.\d{3}',sys.argv[1]) and abs(float(sys.argv[1])-r['after'])<=.001
-          assert doc.is_file() and not doc.is_symlink() and hashlib.sha256(doc.read_bytes()).hexdigest()==r['native_sha256']
-          with zipfile.ZipFile(doc) as z: assert z.testzip() is None
+          reopened_native(doc,r['native_sha256'])
           print('Q10_CROSS_RUNNER_RECEIPT '+json.dumps(dict(run=r['producer_run'],revision=r['revision'],native_sha256=r['native_sha256'],reopened=float(sys.argv[1]),crc='PASS',actual_gui_reopen='PASS',scope='disposable-not-adopted'),sort_keys=True))
           PY
