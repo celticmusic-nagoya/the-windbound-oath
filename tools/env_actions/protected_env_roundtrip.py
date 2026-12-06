@@ -4,6 +4,7 @@ No real private repo, credentials, or external transport.
 import hashlib, json, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import protected_env as p
 import protected_env_worker as worker
@@ -49,7 +50,8 @@ def run(blender, work):
     route = native / "inventory-route"
     restore_dir = route / "work"
     restore_dir.mkdir(parents=True)
-    (route / "out").mkdir()
+    for name in ("out", "home", "logs"):
+        (route / name).mkdir()
     restored = restore_dir / "source.blend"
     p.restore(reader,commit,"production/fixture/source.blend",blob,sha,restored)
     checker = restore_dir / "operation.py"
@@ -75,7 +77,24 @@ def run(blender, work):
             p.need(str(exc) == code and not inventory_path.exists(), "INVENTORY_NEGATIVE_RESULT")
         else:
             raise AssertionError("unsafe discovery accepted")
-    worker.cliff_inventory(route, profile_pin, ready, native_callback, "1")
+    reviewed = dict(ready, operation="cliff-inventory", owner_pr=421, asset_id="LIND-CLIFF",
+                    owner_head="a"*40, approval_ref="https://github.com/example/synthetic-fixture",
+                    enabled=True, writer_migrated=True, independent_review=True,
+                    dest_branch="fixture/results", dest_prefix="production/fixture/results")
+    profile = {key: reviewed[key] for key in ("operation", "owner_pr", "asset_id", "owner_head", "approval_ref")}
+    profile["source"] = {"repo": p.VAULT, "commit": commit, "blob": blob,
+                         "path": "production/fixture/source.blend", "sha256": sha}
+    profile["outputs"] = {"repo": p.VAULT, "public_artifact": False,
+                          "branch": reviewed["dest_branch"], "prefix": reviewed["dest_prefix"]}
+    profile_bytes = json.dumps(profile).encode()
+    reviewed["profile_sha256"] = hashlib.sha256(profile_bytes).hexdigest()
+    (route / "profile.json").write_bytes(profile_bytes)
+    # The fixture uses exact local Git bytes and the real isolated native stage.
+    # Only the trusted-main/event/CAS state is substituted.
+    with patch.object(worker, "state", return_value=({}, reviewed, {})), patch.dict(os.environ, {"GITHUB_RUN_ID": "1"}):
+        worker.native(route, blender)
+    p.need((route / "logs/inventory.txt").is_file(), "INVENTORY_OFFLINE_LOG_MISSING")
+    print("CLIFF_INVENTORY_OFFLINE_NATIVE_PASS")
     milestone = json.loads((route / "out/milestone.json").read_text())
     p.need(milestone == {"state": "INVENTORY_ONLY_NOT_PREFLIGHT", "source_sha256": sha, "run_id": "1"},
            "INVENTORY_MILESTONE")
