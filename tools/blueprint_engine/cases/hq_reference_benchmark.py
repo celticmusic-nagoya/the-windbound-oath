@@ -138,7 +138,7 @@ def read_weights(r,o,normalize=False):
     require(err<1e-6,'normalized weight sum')
     return rows,err
 
-def setup_a(v,f,j,path):
+def setup_a(v,f,j,path,reference_bones,reference_rows):
     import bpy
     native_bridge(v,f,bones_from(j),path)
     r=bpy.data.objects['HQ_Rig']; o=bpy.data.objects['HQ_Body']
@@ -155,10 +155,12 @@ def setup_a(v,f,j,path):
     bpy.ops.object.mode_set(mode='OBJECT')
     o.select_set(True)
     require('FINISHED' in bpy.ops.object.parent_set(type='ARMATURE_AUTO'),'auto bind')
-    err=read_weights(r,o,normalize=True)
+    from .hq_finger_apply import apply_candidate
+    report=apply_candidate(o,r,v,f,reference_rows,reference_bones)
+    _,err=read_weights(r,o)
     mod=[m for m in o.modifiers if m.type=='ARMATURE' and m.object==r]
     require(len(mod)==1,'modifier count'); mod[0].use_deform_preserve_volume=True
-    print('TWO_HQ_REFERENCE_A_RAW '+json.dumps(dict(raw_weight_error=err)),flush=True)
+    print('TWO_HQ_REFERENCE_A_PRIME_REPAIR '+json.dumps(dict(report,normalized_weight_error=err),allow_nan=False),flush=True)
 
 def setup_b(v,f,bones,rows):
     import bpy
@@ -189,7 +191,7 @@ def benchmark(mode,v,f,j,path,expected_bones,expected_used):
     import bpy
     import numpy as np
     from mathutils import Vector,Quaternion
-    rname,oname=('HQ_Rig','HQ_Body') if mode=='A' else ('ReferenceRig','ReferenceBody')
+    rname,oname=('HQ_Rig','HQ_Body') if mode=='A-prime' else ('ReferenceRig','ReferenceBody')
     def objects(): return bpy.data.objects[rname],bpy.data.objects[oname]
     def reset(r):
         for b in r.pose.bones: b.rotation_mode='QUATERNION'; b.rotation_quaternion=(1,0,0,0)
@@ -217,13 +219,13 @@ def benchmark(mode,v,f,j,path,expected_bones,expected_used):
                 ('knee',('upper-leg','knee','ankle'),('thigh','shin','shin'),('upperleg01','lowerleg01','lowerleg02'))):
                 a,b,c=(Vector(j['joint-'+s.lower()+'-'+k]) for k in marks)
                 axis=(b-a).cross(c-b).normalized()
-                names=tuple(n+'.'+s for n in (custom if mode=='A' else standard))
+                names=tuple(n+'.'+s for n in (custom if mode=='A-prime' else standard))
                 for angle in (30,60,90): probes.append((kind,s,angle,names,axis,True))
             sign=1 if s=='L' else -1
             for kind,axis,custom,standard in (
                 ('shoulder',(0,-sign,0),('upper_arm','forearm','forearm'),('upperarm01','lowerarm01','lowerarm02')),
                 ('hip',(-1,0,0),('thigh','shin','shin'),('upperleg01','lowerleg01','lowerleg02'))):
-                names=tuple(n+'.'+s for n in (custom if mode=='A' else standard))
+                names=tuple(n+'.'+s for n in (custom if mode=='A-prime' else standard))
                 for angle in (30,60): probes.append((kind,s,angle,names,Vector(axis),False))
         out=[]; coords=[]
         for kind,s,angle,names,axis,lower in probes:
@@ -271,10 +273,10 @@ def main(paths):
     with tempfile.TemporaryDirectory(prefix='hq-reference-') as tmp:
         tmp=Path(tmp)
         setup_b(v,f,bones,rows); b=benchmark('B',v,f,j,tmp/'reference.blend',163,124)
-        setup_a(v,f,j,tmp/'custom_rest.blend'); a=benchmark('A',v,f,j,tmp/'custom_skin.blend',90,87)
+        setup_a(v,f,j,tmp/'custom_rest.blend',bones,rows); a=benchmark('A-prime',v,f,j,tmp/'custom_skin.blend',90,87)
         require(len(a['poses'])==len(b['poses'])==20,'pose inventory')
         max_angle=max(abs(x['flexion_deg']-y['flexion_deg']) for x,y in zip(a['poses'],b['poses']))
         require(all((x['joint'],x['side'],x['relative_deg'])==(y['joint'],y['side'],y['relative_deg']) for x,y in zip(a['poses'],b['poses'])) and max_angle<.02,'comparison angle mismatch')
-        print('TWO_HQ_REFERENCE_COMPARISON '+json.dumps(dict(A={k:a[k] for k in ('area_warnings','edge_warnings','collapsed','pass_poses')},B={k:b[k] for k in ('area_warnings','edge_warnings','collapsed','pass_poses')},max_flexion_difference_deg=max_angle,scope='isolated FK comparison only; no collision, IK/FK control, visual or adoption verdict'),allow_nan=False),flush=True)
+        print('TWO_HQ_REFERENCE_COMPARISON '+json.dumps(dict(A_prime={k:a[k] for k in ('area_warnings','edge_warnings','collapsed','pass_poses')},B={k:b[k] for k in ('area_warnings','edge_warnings','collapsed','pass_poses')},max_flexion_difference_deg=max_angle,scope='isolated FK comparison only; no collision, IK/FK control, visual or adoption verdict'),allow_nan=False),flush=True)
 
 if __name__=='__main__': main(sys.argv[1:])
