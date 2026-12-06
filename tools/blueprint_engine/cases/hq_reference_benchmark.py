@@ -78,26 +78,62 @@ def reference_spec(raw,rig,weights):
     require(len({n for row in rows for n,w in row})==124,'active bones')
     return [points[i] for i in ids],bones,normalized,dict(source_weight_min=min(totals),source_weight_max=max(totals),source_entries=total_entries)
 
+def classify_weights(raw,names,deform,normalize=False):
+    # Only a single positive deform influence from native automatic heat binding
+    # may be exactly one binary32 ULP above 1.0. Reject all other range errors.
+    invalid=Counter(); row=[]; corrected=[]; outside=[]
+    single=sum(math.isfinite(w) and w>0 for n,w in raw)==1
+    if len({n for n,w in raw})!=len(raw): invalid['duplicate_group']+=1
+    for n,w in raw:
+        if not math.isfinite(w): invalid['nonfinite']+=1
+        elif n not in names: invalid['unknown_group']+=1
+        elif w<0 or w>1:
+            outside.append((n,w))
+            if normalize and single and n in deform and w==1+2**-23:
+                row.append((n,w)); corrected.append((n,w))
+            else: invalid['range']+=1
+        elif n not in deform and w>0: invalid['positive_nondeform']+=1
+        elif n in deform and w>0: row.append((n,w))
+    if not row: invalid['unbound']+=1
+    return sorted(row),invalid,corrected,outside
+
+def weight_guard_selftest():
+    names={'bone','other','helper'}; deform={'bone','other'}
+    eps=2**-23
+    cases=[
+        ([('bone',1+eps),('helper',0)],True,True,1),
+        ([('bone',1+eps)],False,False,0),
+        ([('bone',1+2*eps)],True,False,0),
+        ([('bone',1+eps),('other',.01)],True,False,0),
+        ([('bone',1),('other',-eps)],True,False,0),
+        ([('bone',1),('helper',.01)],True,False,0),
+        ([('bone',1),('unknown',0)],True,False,0),
+        ([('bone',float('nan'))],True,False,0),
+        ([('bone',0)],True,False,0),
+        ([('bone',1),('bone',0)],True,False,0),
+        ([('bone',.75),('other',.25)],False,True,0),
+    ]
+    for raw,normal,valid,count in cases:
+        row,invalid,corrected,outside=classify_weights(raw,names,deform,normal)
+        require((not invalid)==valid and len(corrected)==count,'weight guard selftest')
+    print('TWO_HQ_WEIGHT_GUARD_SELFTEST '+json.dumps({'passed':len(cases)}),flush=True)
+
 def read_weights(r,o,normalize=False):
     names=set(r.data.bones.keys()); deform={b.name for b in r.data.bones if b.use_deform}; rows=[]; invalid=Counter()
+    corrected=[]; outside=[]
     for v in o.data.vertices:
-        row=[]
-        for g in v.groups:
-            n=o.vertex_groups[g.group].name; w=float(g.weight)
-            if not math.isfinite(w): invalid['nonfinite']+=1
-            elif not 0<=w<=1: invalid['range']+=1
-            elif n not in names: invalid['unknown_group']+=1
-            elif n not in deform and w>0: invalid['positive_nondeform']+=1
-            elif n in deform and w>0: row.append((n,w))
-        if not row: invalid['unbound']+=1
-        rows.append(sorted(row))
-    if invalid: print('TWO_HQ_WEIGHT_DIAGNOSTIC '+json.dumps(dict(invalid)),flush=True)
+        raw=[(o.vertex_groups[g.group].name,float(g.weight)) for g in v.groups]
+        row,bad,fix,ranges=classify_weights(raw,names,deform,normalize)
+        invalid.update(bad); corrected.extend(fix); outside.extend(ranges); rows.append(row)
+    if invalid or outside:
+        print('TWO_HQ_WEIGHT_DIAGNOSTIC '+json.dumps(dict(invalid=dict(invalid),outside_count=len(outside),below_zero=sum(w<0 for n,w in outside),above_one=sum(w>1 for n,w in outside),min_outside=min((w for n,w in outside),default=None),max_outside=max((w for n,w in outside),default=None),groups=dict(Counter(n for n,w in outside)),single_ulp_normalize_count=len(corrected)),allow_nan=False),flush=True)
     require(not invalid,'invalid raw weights')
     err=max(abs(sum(w for n,w in row)-1) for row in rows)
     if normalize:
         for i,row in enumerate(rows):
             total=sum(w for n,w in row)
             for n,w in row: o.vertex_groups[n].add([i],w/total,'REPLACE')
+        read_weights(r,o,normalize=False)
         return err
     require(err<1e-6,'normalized weight sum')
     return rows,err
@@ -223,6 +259,7 @@ def benchmark(mode,v,f,j,path,expected_bones,expected_used):
     return result
 
 def main(paths):
+    weight_guard_selftest()
     import bpy
     require(bpy.app.version_string=='5.3.0' and bpy.app.build_hash.decode()=='02f0899d78e3','runtime pin')
     raw=[Path(p).read_bytes() for p in paths]
