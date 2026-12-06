@@ -1,4 +1,8 @@
 
+## Director-approved reuse-first proactive optimization (2026-12-06)
+
+Apply [TWO-REUSE-FIRST-PROACTIVE-20261206](../../AGENTS.md#director-approved-reuse-first-proactive-optimization-2026-12-06) at consequential task start, method selection and causal reassessment. Reuse verified internal/tool/reference evidence, compare feasible routes by quality and total cost, probe representative actual outputs when warranted, proactively apply superior authorized methods, and preserve decisions and failures in existing owner/prework receipts. No new global gate/controller; existing scope, gates and exceptions remain binding. Universal runtime enforcement remains unverified.
+
 ## Map team session continuity v1.1 (2026-12-05)
 
 Operational navigation only, not a new production policy, writer grant, or asset approval. Applies to the five-chat map/environment arrangement; each ID identifies a logical work scope, not a session, GitHub user, or lease. Current main, latest director instruction, existing owner PR and actual writer/fence remain authoritative. Initial planning receipt: [#364](https://github.com/celticmusic-nagoya/the-windbound-oath/pull/364#issuecomment-7434727088). This section is sufficient to route a fresh session without the old chat or downloaded instruction pack.
