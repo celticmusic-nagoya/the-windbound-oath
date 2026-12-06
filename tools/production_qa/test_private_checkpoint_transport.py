@@ -2,7 +2,7 @@ import copy,json,unittest
 from private_checkpoint_transport import *
 from test_checkpoint_contract import RAW,RUN,REV
 E=dict(GITHUB_RUN_ID=RUN,GITHUB_SHA=REV,GITHUB_REPOSITORY=REPO,GITHUB_EVENT_NAME='push',GITHUB_REF='refs/heads/main',GITHUB_ACTOR_ID='315379131',GITHUB_RUN_ATTEMPT='1',RUNNER_ENVIRONMENT='github-hosted',RUNNER_OS='macOS',MORWEN_PRIVATE_TRANSFER_APPROVED='true')
-EVENT=dict(repository=dict(id=1408120919,full_name=REPO,private=False),ref='refs/heads/main',created=False,deleted=False,forced=False,after=REV,before='b'*40,head_commit=dict(id=REV,message=ACTIVATION))
+EVENT=dict(repository=dict(id=1408120919,full_name=REPO,private=False),ref='refs/heads/main',created=False,deleted=False,forced=False,after=REV,before=ACTIVATION_BEFORE,head_commit=dict(id=REV,message=ACTIVATION))
 class Missing(Exception):
     def __init__(self,status=404):self.status=status
 class API:
@@ -97,4 +97,25 @@ class Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'asset ID mismatch'):self.publish(changed)
         self.assertEqual(a.writes(),['POST','POST','PATCH'])
         self.assertFalse(a.release['draft'])
+    def test_later_main_activation_marker_rejected(self):
+        a=API()
+        later='d'*40
+        event=dict(EVENT,before=REV,after=later,head_commit=dict(id=later,message=ACTIVATION))
+        with self.assertRaisesRegex(ValueError,'single authorized main transition'):
+            self.publish(a,e=dict(E,GITHUB_SHA=later,GITHUB_RUN_ID='47586188686'),event=event)
+        self.assertEqual(a.calls,[])
+    def test_consumer_later_main_rejected(self):
+        a=API();p=self.publish(a);n=len(a.calls)
+        with self.assertRaisesRegex(ValueError,'single authorized main transition'):
+            receive(a,'fake',E,dict(EVENT,before='d'*40),p)
+        self.assertEqual(len(a.calls),n)
+    def test_stale_base_and_rerun_rejected(self):
+        for change in ({'before':'d'*40},{'before':None},{'forced':True}):
+            with self.subTest(change=change):
+                a=API()
+                with self.assertRaises(ValueError):self.publish(a,event=dict(EVENT,**change))
+                self.assertEqual(a.calls,[])
+        a=API()
+        with self.assertRaises(ValueError):self.publish(a,e=dict(E,GITHUB_RUN_ATTEMPT='2'))
+        self.assertEqual(a.calls,[])
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -31,10 +31,10 @@ jobs:
           set -euo pipefail
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
           test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = c6dfd733e6541a518cc6115bc0b731cd3a71c495
-          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = 79149eb9cc449ed09a8fa1abe9860db24ce8cb7c
+          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = de0279c91769e94a77c4481e5652b8ce47b1fc5d
           test "$(git hash-object tools/production_qa/q10_worker.py)" = 69351025f799722f53119a44334378982fe5c28d
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
-          test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 8207bbffc919e686f08f7a264fd22237aab4a1a7
+          test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 156be3e30bfbcbf3da8e3628aaf76a47430b326e
           test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 45dd82368726f5f4f2e0c7ac654ca938b2a2a944
           # Read the exact workflow as data; never execute protected commands here.
           ruby -r yaml -r json - .github/workflows/q10-private-checkpoint.yml > "$RUNNER_TEMP/q10-workflow.json" <<'RUBY'
@@ -59,7 +59,7 @@ jobs:
           assert d['permissions']=={'contents':'read'}
           assert 'environment' not in jobs['offline-test']
           count=py_count=secret_steps=disabled=0
-          expected="github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.event.repository.id == 1408120919 && github.event.repository.private == false && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor_id == '315379131' && github.run_attempt == 1 && vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true' && github.event.head_commit.message == '[TWO-Q10-DISPOSABLE-PRESERVATION]'"
+          expected="github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.event.repository.id == 1408120919 && github.event.repository.private == false && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'a2ab41e51f9e37f689102f63842d6c4b2d2cdc73' && github.actor_id == '315379131' && github.run_attempt == 1 && vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true' && github.event.head_commit.message == '[TWO-Q10-DISPOSABLE-PRESERVATION]'"
           for name,j in jobs.items():
               if name!='offline-test':
                   gate=' '.join(j['if'].split())
@@ -97,6 +97,7 @@ jobs:
       github.event.repository.private == false &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
+      github.event.before == 'a2ab41e51f9e37f689102f63842d6c4b2d2cdc73' &&
       github.actor_id == '315379131' &&
       github.run_attempt == 1 &&
       vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true' &&
@@ -191,10 +192,10 @@ jobs:
           set -euo pipefail
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
           test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = c6dfd733e6541a518cc6115bc0b731cd3a71c495
-          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = 79149eb9cc449ed09a8fa1abe9860db24ce8cb7c
+          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = de0279c91769e94a77c4481e5652b8ce47b1fc5d
           test "$(git hash-object tools/production_qa/q10_worker.py)" = 69351025f799722f53119a44334378982fe5c28d
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
-          test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 8207bbffc919e686f08f7a264fd22237aab4a1a7
+          test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 156be3e30bfbcbf3da8e3628aaf76a47430b326e
           test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 45dd82368726f5f4f2e0c7ac654ca938b2a2a944
           test "$(git hash-object tools/private-preservation/release_transport.py)" = a9c2d1a28e649b76608129636b294f6e2b45c97a
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -380,6 +381,7 @@ jobs:
       github.event.repository.private == false &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
+      github.event.before == 'a2ab41e51f9e37f689102f63842d6c4b2d2cdc73' &&
       github.actor_id == '315379131' &&
       github.run_attempt == 1 &&
       vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true' &&
@@ -466,10 +468,10 @@ jobs:
           set -euo pipefail
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
           test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = c6dfd733e6541a518cc6115bc0b731cd3a71c495
-          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = 79149eb9cc449ed09a8fa1abe9860db24ce8cb7c
+          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = de0279c91769e94a77c4481e5652b8ce47b1fc5d
           test "$(git hash-object tools/production_qa/q10_worker.py)" = 69351025f799722f53119a44334378982fe5c28d
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
-          test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 8207bbffc919e686f08f7a264fd22237aab4a1a7
+          test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 156be3e30bfbcbf3da8e3628aaf76a47430b326e
           test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 45dd82368726f5f4f2e0c7ac654ca938b2a2a944
           test "$(git hash-object tools/private-preservation/release_transport.py)" = a9c2d1a28e649b76608129636b294f6e2b45c97a
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"

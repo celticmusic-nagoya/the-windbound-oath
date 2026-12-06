@@ -6,6 +6,8 @@ from checkpoint_contract import identity, need, package, verify, sha, LIMIT
 REPO='celticmusic-nagoya/the-windbound-oath'
 DEST=REPO+'-handoff'; BASE='https://api.github.com/repos/'+DEST
 ACTIVATION='[TWO-Q10-DISPOSABLE-PRESERVATION]'
+# One normal main transition only; stale or later main revisions fail closed.
+ACTIVATION_BEFORE='a2ab41e51f9e37f689102f63842d6c4b2d2cdc73'
 NAME='Q10-disposable-checkpoint.zip'
 
 def admit(e,event,token):
@@ -13,7 +15,7 @@ def admit(e,event,token):
     need(bool(token) and e.get('GITHUB_REPOSITORY')==REPO and e.get('GITHUB_EVENT_NAME')=='push' and e.get('GITHUB_REF')=='refs/heads/main' and e.get('GITHUB_ACTOR_ID')=='315379131' and e.get('GITHUB_RUN_ATTEMPT')=='1' and e.get('RUNNER_ENVIRONMENT')=='github-hosted' and e.get('RUNNER_OS')=='macOS' and e.get('MORWEN_PRIVATE_TRANSFER_APPROVED')=='true','trusted main admission')
     repo=event.get('repository',{}); h=event.get('head_commit') or {}
     need(repo.get('id')==1408120919 and repo.get('full_name')==REPO and repo.get('private') is False and event.get('ref')=='refs/heads/main' and all(event.get(k) is False for k in ('created','deleted','forced')) and event.get('after')==rev==h.get('id') and h.get('message')==ACTIVATION,'event binding')
-    before=event.get('before',''); identity(run,before);need(before!=rev,'new revision')
+    before=event.get('before',''); identity(run,before);need(before==ACTIVATION_BEFORE and before!=rev,'single authorized main transition')
     return run,rev
 
 def private(api,token):
