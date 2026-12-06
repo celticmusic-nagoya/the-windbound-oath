@@ -58,11 +58,13 @@ jobs:
           jobs=d['jobs']; assert set(jobs)=={'offline-test','producer','consumer'}
           assert d['permissions']=={'contents':'read'}
           assert 'environment' not in jobs['offline-test']
-          count=py_count=secret_steps=0
+          count=py_count=secret_steps=disabled=0
+          expected="github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.event.repository.id == 1408120919 && github.event.repository.private == false && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor_id == '315379131' && github.run_attempt == 1 && vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true' && github.event.head_commit.message == '[TWO-Q10-DISPOSABLE-PRESERVATION]'"
           for name,j in jobs.items():
               if name!='offline-test':
-                  assert j['if'].strip().startswith('false &&')
-                  assert "github.event_name == 'push'" in j['if'] and "github.ref == 'refs/heads/main'" in j['if']
+                  gate=' '.join(j['if'].split())
+                  assert gate in (expected,'false && '+expected),'protected gate changed'
+                  disabled+=int(gate.startswith('false && '))
                   assert j['environment']=='two-private-preservation'
                   assert j['permissions']=={'contents':'read'}
               for step in j['steps']:
@@ -76,13 +78,13 @@ jobs:
                       # Compile actual embedded Python, not the GUI or transport itself.
                       for b in re.findall(r"<<'PY'\n(.*?)^PY$",script,re.M|re.S):
                           compile(b,'q10-workflow-heredoc','exec');py_count+=1
-          assert secret_steps==4
+          assert secret_steps==4 and disabled in (0,2)
           assert set(jobs['producer']['outputs'])=={'run','revision','archive_sha','native_sha','size','release_id','asset_id'}
           protected='\n'.join(s.get('run','') for n in ('producer','consumer') for s in jobs[n]['steps'])
           assert not re.search(r'\bZipFile\s*\(|\btestzip\s*\(',protected)
           for x in ('q10_worker.py" prepare','bash q10-derived/morwen_public_recovery_clean_start.sh','bash q10-derived/morwen_public_recovery_clean_body.sh','fresh_package(root, doc','raw, m = source(root, Path.home())','reopened_native(doc,'):
               assert x in protected,x
-          print('Q10_ALL_ROUTES_STATIC_PASS '+json.dumps(dict(shell_blocks=count,python_blocks=py_count,secret_steps=secret_steps,protected_jobs_disabled=2),sort_keys=True))
+          print('Q10_ALL_ROUTES_STATIC_PASS '+json.dumps(dict(shell_blocks=count,python_blocks=py_count,secret_steps=secret_steps,protected_jobs_disabled=disabled),sort_keys=True))
           PY
           cd tools/production_qa
           python3 -m unittest -v test_checkpoint_contract test_private_checkpoint_transport test_q10_worker
