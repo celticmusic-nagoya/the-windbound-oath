@@ -1,0 +1,716 @@
+{
+  "schema": "two.env.current_runtime_portal_baseline.v1",
+  "status": "EXACT_SOURCE_HEADLESS_2D_SUBSYSTEM_BASELINE_NOT_3D_INTEGRATION",
+  "main": "a2ab41e51f9e37f689102f63842d6c4b2d2cdc73",
+  "source_blobs": {
+    "js/field/field-collision.js": "0c9b67e9082e626c5ed53560d98cbf7dab386cb1",
+    "js/field/forest-scatter.js": "3944cdde13e593b914381f947ac71befe5bedf8a",
+    "js/field/forest-loader.js": "152604a22d562876e0a2bfcbb6f22adf78dd32fc",
+    "js/field/moss-forest-runtime.js": "ad5ccc85cf1c44c1466c88e0ef2d8568e6893be0",
+    "js/field/rilde-village.js": "472685cd7cf16bbcb0f0c88956b7baccc3ef0a4a",
+    "data/maps/rilde_village_01_peace.json": "0e7eb8fca2b77b8bdf0b68b0bc8d484774a9fdb4",
+    "data/maps/rilde_village_01_ruin.json": "0e6cdeb038cee402d8df86cb3eea9addd83d4eff"
+  },
+  "interior_blobs": {
+    "data/maps/rilde_in_aidan.json": "4be0a421649bf29172514472251198c9471290f0",
+    "data/maps/rilde_in_elder.json": "2f2506a6814ae12c8f1a6b873e898753b69ee9c1",
+    "data/maps/rilde_in_inn_1f.json": "af550ef4ac92ca2914aa83f2cc16a99d2e61d858",
+    "data/maps/rilde_in_shop.json": "a520521c334c7fe33604b055c7ac536964d258bc",
+    "data/maps/rilde_in_house_01.json": "01e41aba4a36096425825b5e1ba02d0877bcdb99",
+    "data/maps/rilde_in_house_02.json": "f1b992c872f7b358deb97001e84e3b064c9b4c50",
+    "data/maps/rilde_in_house_03.json": "d818834298d31a3316e04f310397cffc7db16094",
+    "data/maps/rilde_in_house_04.json": "d2506f40d203077ec50d8ff8b80cbc2a910e04ec",
+    "data/maps/rilde_in_barn.json": "885995f58b386dea52eada0e7dd447d78c947728",
+    "data/maps/rilde_in_storage.json": "8ef1bb170294c040aa4484d304599349a04f86d9"
+  },
+  "prior_historical_receipt": {
+    "head": "429095e6c6d5645854c8a972be4d8dfe8d75dc2d",
+    "blob": "e04b14a55d4b2605709d178f39d38f176d7dd5b3"
+  },
+  "footprint": {
+    "x": 6,
+    "y": 32,
+    "width": 22,
+    "height": 10,
+    "anchorX": 17,
+    "anchorY": 42
+  },
+  "phaseCases": [
+    {
+      "stage": 0,
+      "flag": false,
+      "observed": "rilde_village_01_peace",
+      "expected": "rilde_village_01_peace",
+      "pass": true
+    },
+    {
+      "stage": 0,
+      "flag": true,
+      "observed": "rilde_village_01_ruin",
+      "expected": "rilde_village_01_ruin",
+      "pass": true
+    },
+    {
+      "stage": 1,
+      "flag": false,
+      "observed": "rilde_village_01_peace",
+      "expected": "rilde_village_01_peace",
+      "pass": true
+    },
+    {
+      "stage": 1,
+      "flag": true,
+      "observed": "rilde_village_01_ruin",
+      "expected": "rilde_village_01_ruin",
+      "pass": true
+    },
+    {
+      "stage": 3,
+      "flag": false,
+      "observed": "rilde_village_01_peace",
+      "expected": "rilde_village_01_peace",
+      "pass": true
+    },
+    {
+      "stage": 3,
+      "flag": true,
+      "observed": "rilde_village_01_ruin",
+      "expected": "rilde_village_01_ruin",
+      "pass": true
+    },
+    {
+      "stage": 4,
+      "flag": false,
+      "observed": "rilde_village_01_peace",
+      "expected": "rilde_village_01_peace",
+      "pass": true
+    },
+    {
+      "stage": 4,
+      "flag": true,
+      "observed": "rilde_village_01_ruin",
+      "expected": "rilde_village_01_ruin",
+      "pass": true
+    },
+    {
+      "stage": 5,
+      "flag": false,
+      "observed": "rilde_village_01_ruin",
+      "expected": "rilde_village_01_ruin",
+      "pass": true
+    },
+    {
+      "stage": 5,
+      "flag": true,
+      "observed": "rilde_village_01_ruin",
+      "expected": "rilde_village_01_ruin",
+      "pass": true
+    },
+    {
+      "stage": 8,
+      "flag": false,
+      "observed": "rilde_village_01_ruin",
+      "expected": "rilde_village_01_ruin",
+      "pass": true
+    },
+    {
+      "stage": 8,
+      "flag": true,
+      "observed": "rilde_village_01_ruin",
+      "expected": "rilde_village_01_ruin",
+      "pass": true
+    },
+    {
+      "stage": 15,
+      "flag": false,
+      "observed": "rilde_village_01_ruin",
+      "expected": "rilde_village_01_ruin",
+      "pass": true
+    },
+    {
+      "stage": 15,
+      "flag": true,
+      "observed": "rilde_village_01_ruin",
+      "expected": "rilde_village_01_ruin",
+      "pass": true
+    }
+  ],
+  "rows": [
+    {
+      "transition_id": "tr_v_lind_aidan_house",
+      "toMap": "rilde_in_aidan",
+      "toSpawn": "from_village",
+      "exit_id": "tr_exit",
+      "return_spawn_id": "from_aidan",
+      "interior_source": "4be0a421649bf29172514472251198c9471290f0",
+      "peace": {
+        "spawn": {
+          "x": 1345,
+          "y": 602,
+          "facing": "down"
+        },
+        "compiled_shapes": 116,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 61,
+        "blocked_samples": 0,
+        "first_clear_target_sample": {
+          "x": 1345,
+          "y": 570
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_v_lind_aidan_house"
+          ]
+        }
+      },
+      "interior": {
+        "spawn": {
+          "x": 480,
+          "y": 532,
+          "facing": "up"
+        },
+        "compiled_shapes": 18,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 98,
+        "blocked_samples": 23,
+        "first_clear_target_sample": {
+          "x": 480,
+          "y": 598
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_exit"
+          ]
+        }
+      },
+      "ruin_has_entry": false,
+      "ruin_return_same": true,
+      "ruin_return_blocked": false
+    },
+    {
+      "transition_id": "tr_v_lind_elder_house",
+      "toMap": "rilde_in_elder",
+      "toSpawn": "from_village",
+      "exit_id": "tr_exit",
+      "return_spawn_id": "from_elder",
+      "interior_source": "2f2506a6814ae12c8f1a6b873e898753b69ee9c1",
+      "peace": {
+        "spawn": {
+          "x": 610,
+          "y": 529,
+          "facing": "down"
+        },
+        "compiled_shapes": 116,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 61,
+        "blocked_samples": 0,
+        "first_clear_target_sample": {
+          "x": 610,
+          "y": 497
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_v_lind_elder_house"
+          ]
+        }
+      },
+      "interior": {
+        "spawn": {
+          "x": 480,
+          "y": 532,
+          "facing": "up"
+        },
+        "compiled_shapes": 17,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 98,
+        "blocked_samples": 23,
+        "first_clear_target_sample": {
+          "x": 480,
+          "y": 598
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_exit"
+          ]
+        }
+      },
+      "ruin_has_entry": false,
+      "ruin_return_same": true,
+      "ruin_return_blocked": false
+    },
+    {
+      "transition_id": "tr_v_lind_inn",
+      "toMap": "rilde_in_inn_1f",
+      "toSpawn": "from_village",
+      "exit_id": "tr_exit",
+      "return_spawn_id": "from_inn",
+      "interior_source": "af550ef4ac92ca2914aa83f2cc16a99d2e61d858",
+      "peace": {
+        "spawn": {
+          "x": 975,
+          "y": 531,
+          "facing": "down"
+        },
+        "compiled_shapes": 116,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 61,
+        "blocked_samples": 0,
+        "first_clear_target_sample": {
+          "x": 975,
+          "y": 499
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_v_lind_inn"
+          ]
+        }
+      },
+      "interior": {
+        "spawn": {
+          "x": 600,
+          "y": 612,
+          "facing": "up"
+        },
+        "compiled_shapes": 25,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 98,
+        "blocked_samples": 0,
+        "first_clear_target_sample": {
+          "x": 600,
+          "y": 678
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_exit"
+          ]
+        }
+      },
+      "ruin_has_entry": false,
+      "ruin_return_same": true,
+      "ruin_return_blocked": false
+    },
+    {
+      "transition_id": "tr_v_lind_item_shop",
+      "toMap": "rilde_in_shop",
+      "toSpawn": "from_village",
+      "exit_id": "tr_exit",
+      "return_spawn_id": "from_shop",
+      "interior_source": "a520521c334c7fe33604b055c7ac536964d258bc",
+      "peace": {
+        "spawn": {
+          "x": 395,
+          "y": 847,
+          "facing": "down"
+        },
+        "compiled_shapes": 116,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 61,
+        "blocked_samples": 0,
+        "first_clear_target_sample": {
+          "x": 395,
+          "y": 815
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_v_lind_item_shop"
+          ]
+        }
+      },
+      "interior": {
+        "spawn": {
+          "x": 480,
+          "y": 532,
+          "facing": "up"
+        },
+        "compiled_shapes": 15,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 98,
+        "blocked_samples": 0,
+        "first_clear_target_sample": {
+          "x": 480,
+          "y": 598
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_exit"
+          ]
+        }
+      },
+      "ruin_has_entry": false,
+      "ruin_return_same": true,
+      "ruin_return_blocked": false
+    },
+    {
+      "transition_id": "tr_v_lind_house_01",
+      "toMap": "rilde_in_house_01",
+      "toSpawn": "from_village",
+      "exit_id": "tr_exit",
+      "return_spawn_id": "from_house_01",
+      "interior_source": "01e41aba4a36096425825b5e1ba02d0877bcdb99",
+      "peace": {
+        "spawn": {
+          "x": 375,
+          "y": 1182,
+          "facing": "down"
+        },
+        "compiled_shapes": 116,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 61,
+        "blocked_samples": 0,
+        "first_clear_target_sample": {
+          "x": 375,
+          "y": 1150
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_v_lind_house_01"
+          ]
+        }
+      },
+      "interior": {
+        "spawn": {
+          "x": 430,
+          "y": 452,
+          "facing": "up"
+        },
+        "compiled_shapes": 14,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 98,
+        "blocked_samples": 23,
+        "first_clear_target_sample": {
+          "x": 430,
+          "y": 518
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_exit"
+          ]
+        }
+      },
+      "ruin_has_entry": false,
+      "ruin_return_same": true,
+      "ruin_return_blocked": false
+    },
+    {
+      "transition_id": "tr_v_lind_house_02",
+      "toMap": "rilde_in_house_02",
+      "toSpawn": "from_village",
+      "exit_id": "tr_exit",
+      "return_spawn_id": "from_house_02",
+      "interior_source": "f1b992c872f7b358deb97001e84e3b064c9b4c50",
+      "peace": {
+        "spawn": {
+          "x": 685,
+          "y": 1360,
+          "facing": "down"
+        },
+        "compiled_shapes": 116,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 61,
+        "blocked_samples": 0,
+        "first_clear_target_sample": {
+          "x": 685,
+          "y": 1328
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_v_lind_house_02"
+          ]
+        }
+      },
+      "interior": {
+        "spawn": {
+          "x": 430,
+          "y": 472,
+          "facing": "up"
+        },
+        "compiled_shapes": 17,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 78,
+        "blocked_samples": 0,
+        "first_clear_target_sample": {
+          "x": 430,
+          "y": 518
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_exit"
+          ]
+        }
+      },
+      "ruin_has_entry": false,
+      "ruin_return_same": true,
+      "ruin_return_blocked": false
+    },
+    {
+      "transition_id": "tr_v_lind_house_03",
+      "toMap": "rilde_in_house_03",
+      "toSpawn": "from_village",
+      "exit_id": "tr_exit",
+      "return_spawn_id": "from_house_03",
+      "interior_source": "d818834298d31a3316e04f310397cffc7db16094",
+      "peace": {
+        "spawn": {
+          "x": 345,
+          "y": 1527,
+          "facing": "down"
+        },
+        "compiled_shapes": 116,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 61,
+        "blocked_samples": 0,
+        "first_clear_target_sample": {
+          "x": 345,
+          "y": 1495
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_v_lind_house_03"
+          ]
+        }
+      },
+      "interior": {
+        "spawn": {
+          "x": 430,
+          "y": 452,
+          "facing": "up"
+        },
+        "compiled_shapes": 15,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 98,
+        "blocked_samples": 0,
+        "first_clear_target_sample": {
+          "x": 430,
+          "y": 518
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_exit"
+          ]
+        }
+      },
+      "ruin_has_entry": false,
+      "ruin_return_same": true,
+      "ruin_return_blocked": false
+    },
+    {
+      "transition_id": "tr_v_lind_house_04",
+      "toMap": "rilde_in_house_04",
+      "toSpawn": "from_village",
+      "exit_id": "tr_exit",
+      "return_spawn_id": "from_house_04",
+      "interior_source": "d2506f40d203077ec50d8ff8b80cbc2a910e04ec",
+      "peace": {
+        "spawn": {
+          "x": 665,
+          "y": 1116,
+          "facing": "down"
+        },
+        "compiled_shapes": 116,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 61,
+        "blocked_samples": 0,
+        "first_clear_target_sample": {
+          "x": 665,
+          "y": 1084
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_v_lind_house_04"
+          ]
+        }
+      },
+      "interior": {
+        "spawn": {
+          "x": 690,
+          "y": 452,
+          "facing": "up"
+        },
+        "compiled_shapes": 15,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 279,
+        "blocked_samples": 68,
+        "first_clear_target_sample": {
+          "x": 499.2086330935252,
+          "y": 523.1798561151079
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_exit"
+          ]
+        }
+      },
+      "ruin_has_entry": false,
+      "ruin_return_same": true,
+      "ruin_return_blocked": false
+    },
+    {
+      "transition_id": "tr_v_lind_barn",
+      "toMap": "rilde_in_barn",
+      "toSpawn": "from_village",
+      "exit_id": "tr_exit",
+      "return_spawn_id": "from_barn",
+      "interior_source": "885995f58b386dea52eada0e7dd447d78c947728",
+      "peace": {
+        "spawn": {
+          "x": 1195,
+          "y": 964,
+          "facing": "down"
+        },
+        "compiled_shapes": 116,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 61,
+        "blocked_samples": 0,
+        "first_clear_target_sample": {
+          "x": 1195,
+          "y": 932
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_v_lind_barn"
+          ]
+        }
+      },
+      "interior": {
+        "spawn": {
+          "x": 500,
+          "y": 512,
+          "facing": "up"
+        },
+        "compiled_shapes": 18,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 98,
+        "blocked_samples": 0,
+        "first_clear_target_sample": {
+          "x": 500,
+          "y": 578
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_exit"
+          ]
+        }
+      },
+      "ruin_has_entry": false,
+      "ruin_return_same": true,
+      "ruin_return_blocked": false
+    },
+    {
+      "transition_id": "tr_v_lind_storage",
+      "toMap": "rilde_in_storage",
+      "toSpawn": "from_village",
+      "exit_id": "tr_exit",
+      "return_spawn_id": "from_storage",
+      "interior_source": "8ef1bb170294c040aa4484d304599349a04f86d9",
+      "peace": {
+        "spawn": {
+          "x": 1415,
+          "y": 969,
+          "facing": "down"
+        },
+        "compiled_shapes": 116,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 61,
+        "blocked_samples": 16,
+        "first_clear_target_sample": {
+          "x": 1415,
+          "y": 937
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_v_lind_storage"
+          ]
+        }
+      },
+      "interior": {
+        "spawn": {
+          "x": 380,
+          "y": 412,
+          "facing": "up"
+        },
+        "compiled_shapes": 14,
+        "spawn_blocked": false,
+        "spawn_in_enabled_transitions": [],
+        "samples": 98,
+        "blocked_samples": 0,
+        "first_clear_target_sample": {
+          "x": 380,
+          "y": 478
+        },
+        "transition_sim": {
+          "spawnHits": 0,
+          "released": true,
+          "enterHits": [
+            "tr_exit"
+          ]
+        }
+      },
+      "ruin_has_entry": false,
+      "ruin_return_same": true,
+      "ruin_return_blocked": false
+    }
+  ],
+  "method": "Execute exact FieldCollision and ForestScatter JS with isolated window; exact extracted ForestLoader entities/collision, MossForest inShape/lvOk and transition-only prefix of checkZones with instrumented transitionTo; exact village stage/attacked/state/resolve closures with forced=null. All flag values false for static collision; no browser, actual map mount/enter/fade/save or movement engine; straight return-to-center segment samples spacing <=1 legacy coordinate unit; no continuous route proof. Spawn point is feet anchor, not actor top-left. Do not convert to BU.",
+  "limitations": [
+    "No 3D actor or transform established; no change to runtime or approved mappings. Inn/shop semantic candidates only; dwelling A/B unassigned.",
+    "First clear trigger sample is candidate diagnostic, not proof path clears before it. Blocked samples at trigger centre may be intentional blocker overlap.",
+    "Ruin phase returns retained in map data; interior exit during ruin scenario not actually executed; save/load/unstick/hook execution not tested."
+  ]
+}
