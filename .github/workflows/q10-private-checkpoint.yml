@@ -35,7 +35,55 @@ jobs:
           test "$(git hash-object tools/production_qa/q10_worker.py)" = 69351025f799722f53119a44334378982fe5c28d
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
           test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 8207bbffc919e686f08f7a264fd22237aab4a1a7
-          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 0ed875cfed0bece1dd728ffd75e241e8cd9fc1e0
+          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 45dd82368726f5f4f2e0c7ac654ca938b2a2a944
+          # Read the exact workflow as data; never execute protected commands here.
+          ruby -r yaml -r json - .github/workflows/q10-private-checkpoint.yml > "$RUNNER_TEMP/q10-workflow.json" <<'RUBY'
+          data=File.read(ARGV.fetch(0))
+          tree=Psych.parse_stream(data)
+          raise 'document count' unless tree.children.size==1
+          def check(n)
+            raise 'alias forbidden' if n.is_a?(Psych::Nodes::Alias)
+            if n.is_a?(Psych::Nodes::Mapping)
+              keys=n.children.each_slice(2).map{|k,v| raise 'non-scalar key' unless k.is_a?(Psych::Nodes::Scalar);k.value}
+              raise 'duplicate key' unless keys.uniq.size==keys.size
+            end
+            (n.children || []).each{|x|check(x)}
+          end
+          check(tree)
+          puts JSON.generate(YAML.safe_load(data,aliases:false))
+          RUBY
+          python3 - "$RUNNER_TEMP/q10-workflow.json" <<'PY'
+          import json,pathlib,re,subprocess,sys
+          d=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          jobs=d['jobs']; assert set(jobs)=={'offline-test','producer','consumer'}
+          assert d['permissions']=={'contents':'read'}
+          assert 'environment' not in jobs['offline-test']
+          count=py_count=secret_steps=0
+          for name,j in jobs.items():
+              if name!='offline-test':
+                  assert j['if'].strip().startswith('false &&')
+                  assert "github.event_name == 'push'" in j['if'] and "github.ref == 'refs/heads/main'" in j['if']
+                  assert j['environment']=='two-private-preservation'
+                  assert j['permissions']=={'contents':'read'}
+              for step in j['steps']:
+                  if 'DEST_TOKEN' in step.get('env',{}):
+                      assert name!='offline-test'
+                      secret_steps+=1
+                  if 'run' in step:
+                      script=step['run']
+                      subprocess.run(['bash','-n'],input=script,text=True,check=True)
+                      count+=1
+                      # Compile actual embedded Python, not the GUI or transport itself.
+                      for b in re.findall(r"<<'PY'\n(.*?)^PY$",script,re.M|re.S):
+                          compile(b,'q10-workflow-heredoc','exec');py_count+=1
+          assert secret_steps==4
+          assert set(jobs['producer']['outputs'])=={'run','revision','archive_sha','native_sha','size','release_id','asset_id'}
+          protected='\n'.join(s.get('run','') for n in ('producer','consumer') for s in jobs[n]['steps'])
+          assert not re.search(r'\bZipFile\s*\(|\btestzip\s*\(',protected)
+          for x in ('q10_worker.py" prepare','bash q10-derived/morwen_public_recovery_clean_start.sh','bash q10-derived/morwen_public_recovery_clean_body.sh','fresh_package(root, doc','raw, m = source(root, Path.home())','reopened_native(doc,'):
+              assert x in protected,x
+          print('Q10_ALL_ROUTES_STATIC_PASS '+json.dumps(dict(shell_blocks=count,python_blocks=py_count,secret_steps=secret_steps,protected_jobs_disabled=2),sort_keys=True))
+          PY
           cd tools/production_qa
           python3 -m unittest -v test_checkpoint_contract test_private_checkpoint_transport test_q10_worker
   producer:
@@ -145,7 +193,7 @@ jobs:
           test "$(git hash-object tools/production_qa/q10_worker.py)" = 69351025f799722f53119a44334378982fe5c28d
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
           test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 8207bbffc919e686f08f7a264fd22237aab4a1a7
-          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 0ed875cfed0bece1dd728ffd75e241e8cd9fc1e0
+          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 45dd82368726f5f4f2e0c7ac654ca938b2a2a944
           test "$(git hash-object tools/private-preservation/release_transport.py)" = a9c2d1a28e649b76608129636b294f6e2b45c97a
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Q10 destination identity preflight
@@ -420,7 +468,7 @@ jobs:
           test "$(git hash-object tools/production_qa/q10_worker.py)" = 69351025f799722f53119a44334378982fe5c28d
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
           test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 8207bbffc919e686f08f7a264fd22237aab4a1a7
-          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 0ed875cfed0bece1dd728ffd75e241e8cd9fc1e0
+          test "$(git hash-object tools/production_qa/test_q10_worker.py)" = 45dd82368726f5f4f2e0c7ac654ca938b2a2a944
           test "$(git hash-object tools/private-preservation/release_transport.py)" = a9c2d1a28e649b76608129636b294f6e2b45c97a
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Q10 destination identity preflight

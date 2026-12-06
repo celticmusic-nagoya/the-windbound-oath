@@ -180,3 +180,27 @@ class AllPredecodeRoutes(unittest.TestCase):
         (self.ev/'body-morph.json').write_text(json.dumps(dict(control='Head Size',status='FIRST_NATIVE_MORPH_SAVED_REOPENED_NOT_ADOPTED',before=0,after=.05,reopened=.05)))
         (home/'Documents/model.vroid').write_bytes(bad)
         with self.guard(128*1024*1024),self.assertRaisesRegex(ValueError,'native expansion bound'):source(self.root,home)
+
+    def test_original_unsafe_heredocs_negative_control(self):
+        # Reproduce the review finding without GUI input or actual oversized decompression.
+        import re,sys
+        from unittest.mock import patch
+        from q10_worker import START,BODY,pinned_source,PINS
+        src=Path(__file__).resolve().parent
+        for name in (START,BODY):
+            original=pinned_source(src/name,PINS[name])
+            chunks=[s for s in re.findall(r"<<'PY'\n(.*?)\nPY(?:\n|$)",original,re.S) if 'zipfile.ZipFile(' in s]
+            self.assertEqual(len(chunks),1)
+            for baseline in ((False,) if name==START else (True,False)):
+                with self.subTest(name=name,baseline=baseline):
+                    bad=self.oversize(RAW,128*1024*1024)
+                    (self.ev/'standard-before-body.vroid').write_bytes(bad if baseline else make_native(b'base'))
+                    self.doc.write_bytes(RAW if baseline else bad)
+                    prev=Path.cwd()
+                    try:
+                        os.chdir(self.root)
+                        with patch.object(sys,'argv',['-',str(self.doc)]),self.guard(128*1024*1024),self.assertRaisesRegex(AssertionError,'unsafe ZIP decode before bounds'):
+                            exec(compile(chunks[0],name,'exec'),{})
+                    finally:os.chdir(prev)
+        self.assertFalse((self.ev/'model.vroid').exists())
+        self.assertFalse((self.ev/'body-candidate.vroid').exists())
