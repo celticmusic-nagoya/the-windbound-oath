@@ -49,9 +49,14 @@ jobs:
         run: |
           set -euo pipefail
           cd tools/audio-production
+          git hash-object stage_public_vsco_solo_violin.py stage_public_vsco_cello.py | tee "$RUNNER_TEMP/ns03/acquisition-script-hashes.txt"
           test "$(git hash-object stage_public_vsco_solo_violin.py)" = 193d979905d4b4fba618cdd662335315c4caefce
           test "$(git hash-object stage_public_vsco_cello.py)" = ee8ba6901987315e83df44d49ce5d9d08da4545d
-          command -v ffmpeg
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y ffmpeg
+          fi
+          ffmpeg -version | head -n 1
           python3 stage_public_vsco_solo_violin.py "$RUNNER_TEMP/violin-bank" > "$RUNNER_TEMP/ns03/transport-log.json"
           cp "$RUNNER_TEMP/violin-bank/LICENSE" "$RUNNER_TEMP/ns03/source-LICENSE.txt"
           cp "$RUNNER_TEMP/violin-bank/ATTRIBUTION.txt" "$RUNNER_TEMP/ns03/source-ATTRIBUTION.txt"
