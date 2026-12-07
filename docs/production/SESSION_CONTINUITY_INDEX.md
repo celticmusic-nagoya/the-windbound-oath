@@ -1,4 +1,8 @@
 
+## Director-approved completion-driven autonomous production (2026-12-07)
+
+Apply [TWO-COMPLETION-DRIVEN-20261207](../../AGENTS.md#director-approved-completion-driven-autonomous-production-2026-12-07) with reuse-first optimization, current prework and qualified #485/#468 modes. Resume the existing owner receipt's integrated completion unit and next executable stage; continue eligible authoring, QA, correction and integration until a real milestone or stopping condition. Reuse existing multi-stage/session-budget contracts, preserve checkpoints and scope; do not mistake a launch, report, interim CI or provisional candidate for completion/adoption. No automatic long-run controller or cross-client runtime qualification is implied.
+
 ## Director-approved reuse-first proactive optimization (2026-12-06)
 
 Apply [TWO-REUSE-FIRST-PROACTIVE-20261206](../../AGENTS.md#director-approved-reuse-first-proactive-optimization-2026-12-06) at consequential task start, method selection and causal reassessment. Reuse verified internal/tool/reference evidence, compare feasible routes by quality and total cost, probe representative actual outputs when warranted, proactively apply superior authorized methods, and preserve decisions and failures in existing owner/prework receipts. No new global gate/controller; existing scope, gates and exceptions remain binding. Universal runtime enforcement remains unverified.
