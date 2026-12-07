@@ -7,7 +7,7 @@ REPO='celticmusic-nagoya/the-windbound-oath'
 DEST=REPO+'-handoff'; BASE='https://api.github.com/repos/'+DEST
 ACTIVATION='[TWO-Q10-DISPOSABLE-PRESERVATION]'
 # One normal main transition only; stale or later main revisions fail closed.
-ACTIVATION_BEFORE='a2ab41e51f9e37f689102f63842d6c4b2d2cdc73'
+ACTIVATION_BEFORE='057dd28d8ab4d9468fcc984cfffe943e74990d1b'
 NAME='Q10-disposable-checkpoint.zip'
 
 def admit(e,event,token):

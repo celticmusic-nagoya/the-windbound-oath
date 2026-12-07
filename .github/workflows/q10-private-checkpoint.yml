@@ -59,7 +59,7 @@ jobs:
           assert d['permissions']=={'contents':'read'}
           assert 'environment' not in jobs['offline-test']
           count=py_count=secret_steps=disabled=0
-          expected="github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.event.repository.id == 1408120919 && github.event.repository.private == false && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'a2ab41e51f9e37f689102f63842d6c4b2d2cdc73' && github.actor_id == '315379131' && github.run_attempt == 1 && vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true' && github.event.head_commit.message == '[TWO-Q10-DISPOSABLE-PRESERVATION]'"
+          expected="github.repository == 'celticmusic-nagoya/the-windbound-oath' && github.event.repository.id == 1408120919 && github.event.repository.private == false && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == '057dd28d8ab4d9468fcc984cfffe943e74990d1b' && github.actor_id == '315379131' && github.run_attempt == 1 && vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true' && github.event.head_commit.message == '[TWO-Q10-DISPOSABLE-PRESERVATION]'"
           for name,j in jobs.items():
               if name!='offline-test':
                   gate=' '.join(j['if'].split())
@@ -97,7 +97,7 @@ jobs:
       github.event.repository.private == false &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
-      github.event.before == 'a2ab41e51f9e37f689102f63842d6c4b2d2cdc73' &&
+      github.event.before == '057dd28d8ab4d9468fcc984cfffe943e74990d1b' &&
       github.actor_id == '315379131' &&
       github.run_attempt == 1 &&
       vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true' &&
@@ -381,7 +381,7 @@ jobs:
       github.event.repository.private == false &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
-      github.event.before == 'a2ab41e51f9e37f689102f63842d6c4b2d2cdc73' &&
+      github.event.before == '057dd28d8ab4d9468fcc984cfffe943e74990d1b' &&
       github.actor_id == '315379131' &&
       github.run_attempt == 1 &&
       vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true' &&
