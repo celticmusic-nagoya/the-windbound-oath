@@ -65,8 +65,13 @@ def run(source,ledger,root):
         print("HOME_TEXTURE_EXACT",json.dumps(rows[-1]),flush=True)
     for im in images:
         name=Path(im.filepath).name;cs=im.colorspace_settings.name
-        im.filepath=str(root/name);im.reload()
-        assert im.has_data and all(v>0 for v in im.size)
+        im.filepath_raw=str(root/name);im.reload()
+        # Access size and pixels before has_data: Blender image buffers are lazy.
+        size=tuple(im.size)
+        count=len(im.pixels)
+        pixel=float(im.pixels[0]) if count else None
+        print("HOME_IMAGE_DECODE",json.dumps(dict(name=name,size=size,pixels=count,has_data=im.has_data)),flush=True)
+        assert all(v>0 for v in size) and count>0 and np.isfinite(pixel) and im.has_data,("IMAGE_DECODE",name,size,count)
         im.pack()
         assert im.packed_file and hashlib.sha256(im.packed_file.data).hexdigest()==q["files"][name]["sha256"]
         assert im.colorspace_settings.name==cs
