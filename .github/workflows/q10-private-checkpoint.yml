@@ -91,7 +91,6 @@ jobs:
   producer:
     # HOLD: independent review + explicitly authorized trusted-main delivery required.
     if: >-
-      false &&
       github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
       github.event.repository.id == 1408120919 &&
       github.event.repository.private == false &&
@@ -375,7 +374,6 @@ jobs:
   consumer:
     # HOLD: independent review + explicitly authorized trusted-main delivery required.
     if: >-
-      false &&
       github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
       github.event.repository.id == 1408120919 &&
       github.event.repository.private == false &&
