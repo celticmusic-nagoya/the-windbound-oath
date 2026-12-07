@@ -861,5 +861,49 @@
     "retain_existing_gates_and_scoped_exceptions": true,
     "new_global_gate_or_controller": false,
     "runtime_enforcement": "POLICY_ONLY_NOT_UNIVERSALLY_VERIFIED"
+  },
+  "completion_driven_autonomous_production": {
+    "decision_id": "TWO-COMPLETION-DRIVEN-20261207",
+    "approved": "2026-12-07",
+    "authority": "AGENTS.md#director-approved-completion-driven-autonomous-production-2026-12-07",
+    "scope": "all_TWO_agents_sessions_automations_workstreams",
+    "extends": [
+      "reuse_first_proactive_optimization",
+      "production_flow_simplification",
+      "execution.multi_stage_batches",
+      "execution.deliverable_driven",
+      "execution.public_first_production",
+      "delivery_closure",
+      "task_start_reconciliation"
+    ],
+    "integrated_completion_unit_required": true,
+    "first_coherent_provisional_candidate": true,
+    "placeholders_only_within_existing_scope": true,
+    "continue_all_eligible_stages_within_execution_window": true,
+    "substep_or_report_is_not_stop": true,
+    "batch_qualified_operations": true,
+    "qualified_blueprint_engine_pr": 485,
+    "qualified_production_os_pr": 468,
+    "reuse_existing_factory_qa_studio_binreg": true,
+    "qualified_free_actions_default": true,
+    "reuse_existing_session_budget": true,
+    "reserve_checkpoint_readback_time": true,
+    "unqualified_long_run_controller_enabled": false,
+    "automatic_takeover_enabled": false,
+    "broad_unqualified_cache_enabled": false,
+    "checkpoint_existing_owner_receipts": true,
+    "resume_live_main_and_exact_evidence": true,
+    "no_duplicate_dispatch": true,
+    "stop_conditions": [
+      "coherent_unit_milestone",
+      "necessary_out_of_scope_director_decision",
+      "all_eligible_routes_and_work_exhausted",
+      "actual_execution_or_usage_limit"
+    ],
+    "report_incomplete_state_and_next_operation": true,
+    "retain_all_scoped_gates": true,
+    "formal_adoption_distinct": true,
+    "new_controller_or_global_gate": false,
+    "runtime_enforcement": "POLICY_ONLY_NOT_UNIVERSALLY_VERIFIED"
   }
 }
