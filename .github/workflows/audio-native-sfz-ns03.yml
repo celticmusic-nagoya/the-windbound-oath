@@ -79,6 +79,7 @@ jobs:
           create=bind('create_synth',[],P); free=bind('free',[P]); load=bind('load_file',[P,C.c_char_p],C.c_bool)
           rate=bind('set_sample_rate',[P,F]); size=bind('set_samples_per_block',[P,I]); on=bind('send_note_on',[P,I,I,I]); off=bind('send_note_off',[P,I,I,I]); cc=bind('send_cc',[P,I,I,I]); render=bind('render_block',[P,C.POINTER(C.POINTER(F)),I,I])
           regions=bind('get_num_regions',[P],I)
+          preload=bind('set_preload_size',[P,C.c_uint]); freewheel=bind('enable_freewheeling',[P])
           def curve(b):
               if b<100:return 0
               if b<200:return round((b-100)*127/100)
@@ -96,7 +97,7 @@ jobs:
           def play(mode):
               cfg=bank/(mode+'.sfz'); cfg.write_text(config(mode)); Path(mode+'.sfz').write_text(config(mode))
               s=create(); assert s
-              rate(s,SR); size(s,BS); assert load(s,os.fsencode(cfg)); assert regions(s)==(12 if mode=='mix' else 6)
+              rate(s,SR); size(s,BS); preload(s,2000000); freewheel(s); assert load(s,os.fsencode(cfg)); assert regions(s)==(12 if mode=='mix' else 6)
               l=(F*BS)(); r=(F*BS)(); ptrs=(C.POINTER(F)*2)(l,r); data=array('f')
               try:
                   for root,*_ in roots:
@@ -123,11 +124,14 @@ jobs:
               b=seg(mix,k,250);bf=seg(f,k,250)
               # Compare actual endpoints to isolated controls; intermediate risk measured separately.
               e0=rel(a,ap);e1=rel(b,bf)
-              dif=20*math.log10(rms(bf)/rms(seg(p,k,250)))
+              bodyp=rms(seg(p,k,250)); bodyf=rms(bf)
+              dif=20*math.log10(bodyf/bodyp) if min(bodyp,bodyf)>1e-10 else None
               mid=seg(mix,k,150,10);pm=seg(p,k,150,10);fm=seg(f,k,150,10)
-              mid_db=20*math.log10(rms(mid)/math.sqrt((rms(pm)**2+rms(fm)**2)/2))
-              rows.append(dict(root=root,name=name,p_endpoint_error=e0,f_endpoint_error=e1,endpoint_pass=e0<.05 and e1<.05,body_f_p_db=dif,midpoint_vs_uncorrelated_db=mid_db))
-          report=dict(engine='sfizz 1.2.3',sample_rate=SR,block_size=BS,frames=len(mix)//2,peaks=dict(p=pp,f=fp,mix=mp),rows=rows,pass_=all(r['endpoint_pass'] for r in rows),scope='public CC0 isolated root-note test, no game score')
+              expected=math.sqrt((rms(pm)**2+rms(fm)**2)/2)
+              mid_db=20*math.log10(rms(mid)/expected) if min(rms(mid),expected)>1e-10 else None
+              zero_windows={mode:sum(rms(seg(data,k,j,10))<1e-8 for j in range(20,470,10)) for mode,data in [('p',p),('f',f),('mix',mix)]}
+              rows.append(dict(root=root,name=name,p_endpoint_error=e0,f_endpoint_error=e1,endpoint_pass=e0<.05 and e1<.05 and min(rms(ap),rms(bf))>1e-8 and not any(zero_windows.values()),body_f_p_db=dif,midpoint_vs_uncorrelated_db=mid_db,zero_windows=zero_windows))
+          report=dict(engine='sfizz 1.2.3',sample_rate=SR,block_size=BS,frames=len(mix)//2,peaks=dict(p=pp,f=fp,mix=mp),rows=rows,pass_=all(r['endpoint_pass'] for r in rows),scope='public CC0 isolated root-note test, no game score',freewheeling=True,preload_floats=2000000)
           Path('qa-acoustic.json').write_text(json.dumps(report,indent=2))
           Path('schedule.json').write_text(json.dumps(dict(roots=[x[0] for x in roots],sample_rate=SR,block_size=BS,blocks_per_note=N,hold_blocks=HOLD,cc1=[curve(b) for b in range(HOLD)],velocity=90),indent=2))
           print(json.dumps(report,indent=2))
