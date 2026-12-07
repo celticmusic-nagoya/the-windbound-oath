@@ -867,11 +867,12 @@
     "approved": "2026-12-07",
     "authority": "AGENTS.md#director-approved-completion-driven-autonomous-production-2026-12-07",
     "scope": "all_TWO_agents_sessions_automations_workstreams",
+    "extends_resolution": "docs/policy/PRODUCTION_RULES.json",
     "extends": [
       "reuse_first_proactive_optimization",
       "production_flow_simplification",
       "execution.multi_stage_batches",
-      "execution.deliverable_driven",
+      "execution.multi_stage_batches.deliverable_driven",
       "execution.public_first_production",
       "delivery_closure",
       "task_start_reconciliation"
