@@ -261,8 +261,8 @@ def benchmark(mode,v,f,j,path,expected_bones,expected_used):
     result=dict(mode=mode,bones=expected_bones,weighted_bones=expected_used,vertices=len(w2),unbound=0,max_influences=max(map(len,w2)),neutral_error_m=max(n,n2),normalized_weight_error=max(e,e2),replay_error_m=replay,native_sha256=digest,poses=s2,area_warnings=sum(x['area_warnings'] for x in s2),edge_warnings=sum(x['edge_warnings'] for x in s2),collapsed=sum(x['collapsed'] for x in s2),pass_poses=sum(not(x['area_warnings'] or x['edge_warnings'] or x['collapsed']) for x in s2))
     print('TWO_HQ_REFERENCE_RESULT '+json.dumps(result,allow_nan=False),flush=True)
     if mode=='A-prime':
-        from .hq_joint_corrective import compare_corrective
-        compare_corrective(objects,capture,w2,s2,p2,path.with_name('corrected_candidate.blend'))
+        from .hq_angle_corrective import qualify
+        qualify(path,path.with_name('angle_candidate.blend'),w2)
     return result
 
 def main(paths):
