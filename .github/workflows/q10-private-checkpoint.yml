@@ -31,7 +31,7 @@ jobs:
           set -euo pipefail
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
           test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = c6dfd733e6541a518cc6115bc0b731cd3a71c495
-          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = de0279c91769e94a77c4481e5652b8ce47b1fc5d
+          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = 71400a78639979ee98db8028cd19b46ad04c5c55
           test "$(git hash-object tools/production_qa/q10_worker.py)" = 69351025f799722f53119a44334378982fe5c28d
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
           test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 156be3e30bfbcbf3da8e3628aaf76a47430b326e
@@ -192,7 +192,7 @@ jobs:
           set -euo pipefail
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
           test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = c6dfd733e6541a518cc6115bc0b731cd3a71c495
-          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = de0279c91769e94a77c4481e5652b8ce47b1fc5d
+          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = 71400a78639979ee98db8028cd19b46ad04c5c55
           test "$(git hash-object tools/production_qa/q10_worker.py)" = 69351025f799722f53119a44334378982fe5c28d
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
           test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 156be3e30bfbcbf3da8e3628aaf76a47430b326e
@@ -468,7 +468,7 @@ jobs:
           set -euo pipefail
           test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
           test "$(git hash-object tools/production_qa/checkpoint_contract.py)" = c6dfd733e6541a518cc6115bc0b731cd3a71c495
-          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = de0279c91769e94a77c4481e5652b8ce47b1fc5d
+          test "$(git hash-object tools/production_qa/private_checkpoint_transport.py)" = 71400a78639979ee98db8028cd19b46ad04c5c55
           test "$(git hash-object tools/production_qa/q10_worker.py)" = 69351025f799722f53119a44334378982fe5c28d
           test "$(git hash-object tools/production_qa/test_checkpoint_contract.py)" = 578c3cd928b97ef3416a46e414e02334140888b9
           test "$(git hash-object tools/production_qa/test_private_checkpoint_transport.py)" = 156be3e30bfbcbf3da8e3628aaf76a47430b326e
