@@ -73,11 +73,11 @@ def process(o,root):
         bs=next(n for n in t.nodes if n.type=="BSDF_PRINCIPLED")
         for key in ("Metallic","Transmission Weight","Emission Strength"):
             s=bs.inputs[key];assert not s.is_linked and abs(float(s.default_value))<1e-7,(m.name,key)
-    old_uv=o.data.uv_layers["UVMap"]
     atlas=o.data.uv_layers.new(name="QA_BAKE",do_init=False);o.data.uv_layers.active=atlas;atlas.active_render=True
     select(o);bpy.ops.object.mode_set(mode="EDIT");bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=1.1519173,island_margin=.004,area_weight=.15)
     bpy.ops.object.mode_set(mode="OBJECT")
+    atlas=o.data.uv_layers["QA_BAKE"] # reacquire RNA handle after edit-mode topology/UV operation
     uv=np.empty(len(o.data.loops)*2,dtype=np.float32);atlas.data.foreach_get("uv",uv)
     assert np.isfinite(uv).all() and uv.min()>=-1e-5 and uv.max()<=1+1e-5
     mask_im,mask_data=bake(o,"MASK",copies,root)
@@ -108,7 +108,10 @@ def process(o,root):
         else:t.links.new(n.outputs["Color"],bs.inputs[kind])
     o.data.materials.clear();o.data.materials.append(m)
     for f in o.data.polygons:f.material_index=0
-    o.data.uv_layers.remove(old_uv);o.data.uv_layers.active=o.data.uv_layers["QA_BAKE"];o.data.uv_layers["QA_BAKE"].active_render=True
+    # Layer collection mutations invalidate previously held RNA UV-layer references.
+    assert "UVMap" in o.data.uv_layers and "QA_BAKE" in o.data.uv_layers
+    o.data.uv_layers.remove(o.data.uv_layers["UVMap"])
+    o.data.uv_layers.active=o.data.uv_layers["QA_BAKE"];o.data.uv_layers["QA_BAKE"].active_render=True
     for mc in copies:bpy.data.materials.remove(mc)
     result=dict(object=o.name,triangles=lod.tris(o),original_materials=[x.name for x in originals],atlas_size=SIZE,covered_pixels=count,coverage=count/(SIZE*SIZE),maps=stats)
     print("HOME_PBR_BAKE_OBJECT",json.dumps(result),flush=True)
