@@ -1,0 +1,45 @@
+name: TWO accordion release source qualification
+on:
+  pull_request:
+    paths:
+      - 'tools/audio-source-qualification/stage_accordion_release.py'
+      - '.github/workflows/audio-accordion-release.yml'
+      - 'tools/audio-source-qualification/stage_bellows_air.py'
+permissions:
+  contents: read
+concurrency:
+  group: audio-accordion-release-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify or install distribution FFmpeg
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y ffmpeg
+          fi
+          ffmpeg -version
+      - name: Check exact CC0 bellows IDs (source-only)
+        run: |
+          python -m py_compile tools/audio-source-qualification/stage_bellows_air.py
+          python tools/audio-source-qualification/stage_bellows_air.py "$RUNNER_TEMP/accordion-air"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cc0-accordion-air-probe
+          path: ${{ runner.temp }}/accordion-air/
+          retention-days: 3
+          if-no-files-found: error
+      - name: Verify CC0 release source identity and decode
+        run: |
+          python -m py_compile tools/audio-source-qualification/stage_accordion_release.py
+          python tools/audio-source-qualification/stage_accordion_release.py "$RUNNER_TEMP/accordion-release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cc0-accordion-release-source
+          path: ${{ runner.temp }}/accordion-release/
+          retention-days: 3
+          if-no-files-found: error

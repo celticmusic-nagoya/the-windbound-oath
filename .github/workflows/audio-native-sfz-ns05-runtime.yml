@@ -1,0 +1,75 @@
+name: TWO native SFZ runtime transfer NS05
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/audio-native-sfz-ns05-runtime.yml'
+permissions:
+  contents: read
+concurrency:
+  group: audio-native-sfz-ns05-runtime
+  cancel-in-progress: true
+jobs:
+  qualify:
+    if: github.event.pull_request.number == 747 && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Obtain pinned BSD-2-Clause sfizz source
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ns05-runtime"
+          git init "$RUNNER_TEMP/sfizz"
+          git -C "$RUNNER_TEMP/sfizz" remote add origin https://github.com/sfztools/sfizz.git
+          git -C "$RUNNER_TEMP/sfizz" fetch --depth=1 origin 4e70dc0bef53b41f2853ed46e26f5911114c92d0
+          git -C "$RUNNER_TEMP/sfizz" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/sfizz" rev-parse HEAD)" = 4e70dc0bef53b41f2853ed46e26f5911114c92d0
+          test "$(git -C "$RUNNER_TEMP/sfizz" hash-object LICENSE)" = 28b1f2fea63a3d468b3cc0c5baef03fe1eef3304
+          git -C "$RUNNER_TEMP/sfizz" submodule update --init --recursive --depth=1
+          git -C "$RUNNER_TEMP/sfizz" submodule status --recursive > "$RUNNER_TEMP/ns05-runtime/submodules.txt"
+          cp "$RUNNER_TEMP/sfizz/LICENSE" "$RUNNER_TEMP/ns05-runtime/engine-license.txt"
+          git -C "$RUNNER_TEMP/sfizz" rev-parse HEAD > "$RUNNER_TEMP/ns05-runtime/engine-revision.txt"
+          cmake --version > "$RUNNER_TEMP/ns05-runtime/cmake-version.txt"
+          c++ --version > "$RUNNER_TEMP/ns05-runtime/compiler-version.txt"
+      - name: Build native shared engine
+        run: |
+          set -euo pipefail
+          cmake -S "$RUNNER_TEMP/sfizz" -B "$RUNNER_TEMP/sfizz-build" -DCMAKE_BUILD_TYPE=Release -DENABLE_LTO=OFF -DSFIZZ_JACK=OFF -DSFIZZ_RENDER=OFF -DSFIZZ_SHARED=ON -DSFIZZ_TESTS=OFF -DSFIZZ_USE_SNDFILE=OFF 2>&1 | tee "$RUNNER_TEMP/ns05-runtime/configure.log"
+          cmake --build "$RUNNER_TEMP/sfizz-build" --target sfizz_shared --parallel 3 2>&1 | tee "$RUNNER_TEMP/ns05-runtime/build.log"
+          lib="$(find "$RUNNER_TEMP/sfizz-build" -type f -name 'libsfizz.so*' | head -n 1)"
+          test -n "$lib"
+          sha256sum "$lib" > "$RUNNER_TEMP/ns05-runtime/engine-sha256.txt"
+          ldd "$lib" > "$RUNNER_TEMP/ns05-runtime/engine-dependencies.txt"
+          echo "NS05_LIB=$lib" >> "$GITHUB_ENV"
+      - name: Package only publicly licensed engine and complete upstream notices
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ns05-runtime"
+          src="$RUNNER_TEMP/sfizz"
+          lib="$(find "$RUNNER_TEMP/sfizz-build" -type f -name 'libsfizz.so*' | head -n 1)"
+          test -f "$lib"
+          cp "$lib" "$out/libsfizz.so"
+          file "$out/libsfizz.so" > "$out/engine-file.txt"
+          ldd "$out/libsfizz.so" > "$out/engine-dependencies.txt"
+          readelf --version-info "$out/libsfizz.so" > "$out/engine-abi.txt"
+          mkdir -p "$out/notices"
+          cd "$src"
+          find . -type f \( -iname 'license*' -o -iname 'copying*' -o -iname 'notice*' -o -iname 'copyright*' -o -iname 'authors*' -o -iname 'readme*' \) -not -path '*/.git/*' -print0 | while IFS= read -r -d '' f; do
+            cp --parents "$f" "$out/notices"
+          done
+          git log -1 --format='%H %s' > "$out/upstream-revision.txt"
+          git submodule status --recursive > "$out/submodules.txt"
+          printf '%s\n' 'Source: https://github.com/sfztools/sfizz/tree/4e70dc0bef53b41f2853ed46e26f5911114c92d0' 'Exact recursive submodule revisions in submodules.txt. BSD-2-Clause engine and dependency notices preserved; public upstream code only, no project files, recordings or score.' > "$out/SOURCE.txt"
+          cd "$out"
+          python3 - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          files=sorted(p for p in Path('.').rglob('*') if p.is_file() and p.name!='manifest.json')
+          Path('manifest.json').write_text(json.dumps([dict(name=str(p),bytes=p.stat().st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest()) for p in files],indent=2))
+          PY
+      - name: Transfer public software only
+        uses: actions/upload-artifact@v4
+        with:
+          name: two-ns05-native-runtime
+          path: ${{ runner.temp }}/ns05-runtime/
+          retention-days: 3
+          if-no-files-found: error
