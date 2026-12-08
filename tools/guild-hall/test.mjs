@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+
 // Pure transport state-machine tests. Fake API only; never network.
 import {BASE,HEAD,WORKER_SHA,register,trial,recover} from "./transport.mjs";
 export async function runTests(){
@@ -14,6 +16,22 @@ export async function runTests(){
  const rows=[]; const check=(v)=>{if(!v)throw Error("assert");};const reject=async fn=>{let failed=false;try{await fn();}catch{failed=true;}check(failed);};
  const run=async(name,fn)=>{try{await fn();rows.push({name,pass:true});}catch(e){rows.push({name,pass:false,error:e.message});}};
  await run("version only, fixture baseline unchanged",async()=>{let f=fake();let r=await register(f.api,"fixture",WORKER_SHA,"fake");check(r.candidate===cid&&f.stats().uploads===1&&!f.stats().deploys.length&&f.stats().active===BASE);});
+ await run("rejects unexpected traffic after version upload", async () => {
+  const fixture = fake();
+  const upload = fixture.api.upload;
+  fixture.api.upload = async (...args) => {
+   const result = await upload(...args);
+   fixture.setActive(other);
+   return result;
+  };
+  await assert.rejects(
+   () => register(fixture.api, "fixture", WORKER_SHA, "fake"),
+   { message: "unexpected deployment change; HOLD" },
+  );
+  assert.equal(fixture.stats().uploads, 1);
+  assert.equal(fixture.stats().active, other);
+  assert.deepEqual(fixture.stats().deploys, []);
+ });
  await run("bad digest",async()=>{let f=fake();await reject(()=>register(f.api,"fixture","bad","fake"));check(!f.stats().uploads);});
  await run("missing read token",async()=>{let f=fake();await reject(()=>register(f.api,"fixture",WORKER_SHA,""));check(!f.stats().uploads);});
  await run("unexpected traffic",async()=>{let f=fake();f.setActive(other);await reject(()=>register(f.api,"fixture",WORKER_SHA,"fake"));check(!f.stats().uploads);});

@@ -4,7 +4,7 @@ import { runTests } from "./test.mjs";
 import { validateStatus } from "./status.mjs";
 
 const rows = await runTests();
-assert.equal(rows.length, 14);
+assert.equal(rows.length, 15);
 for (const row of rows) {
   test(row.name, () => assert.equal(row.pass, true, row.error));
 }
