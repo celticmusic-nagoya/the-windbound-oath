@@ -38,6 +38,23 @@ def qualify(baseline_path,output,weights):
             pb.rotation_mode='QUATERNION'; pb.rotation_quaternion=(1,0,0,0)
             pb.location=(0,0,0); pb.scale=(1,1,1)
         update()
+        snap_neutral_controls()
+    def control_positions(re,key,u,l):
+        a,b=re.pose.bones[u],re.pose.bones[l]
+        start,mid,tip=a.head.copy(),b.head.copy(),b.tail.copy()
+        axis=(tip-start).normalized()
+        normal=mid-start-axis*(mid-start).dot(axis)
+        require(normal.length>1e-5,'degenerate control plane '+key)
+        return re.matrix_world@tip,re.matrix_world@(mid+normal.normalized()*.3)
+    def snap_neutral_controls():
+        r,_=objects()
+        update()
+        re=r.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        positions=[(key,*control_positions(re,key,u,l)) for key,u,l in chains]
+        for key,target,pole in positions:
+            bpy.data.objects['HQ_Target_'+key].location=target
+            bpy.data.objects['HQ_Pole_'+key].location=pole
+        update()
     def empty(n,position):
         require(bpy.data.objects.get(n) is None,'control name collision')
         obj=bpy.data.objects.new(n,None); bpy.context.scene.collection.objects.link(obj)
@@ -79,8 +96,8 @@ def qualify(baseline_path,output,weights):
         start,mid,tip=a.head.copy(),b.head.copy(),b.tail.copy()
         direction=(tip-start).normalized(); normal=mid-start-direction*(mid-start).dot(direction)
         require(normal.length>1e-5,'degenerate FK target')
-        bpy.data.objects['HQ_Target_'+key].location=tip
-        bpy.data.objects['HQ_Pole_'+key].location=mid+normal.normalized()*.3
+        bpy.data.objects['HQ_Target_'+key].location=re.matrix_world@tip
+        bpy.data.objects['HQ_Pole_'+key].location=re.matrix_world@(mid+normal.normalized()*.3)
         return re,p,(start,mid,tip),{n:re.pose.bones[n].matrix.copy() for n in (u,l)}
     def endpoint_error(re,u,l,anchors):
         a,b=re.pose.bones[u],re.pose.bones[l]
@@ -128,15 +145,86 @@ def qualify(baseline_path,output,weights):
                 result['pass']=bool(ep<.001 and snap<.001 and backerr<1e-5 and all(ik_s[k]<=fk_s[k] for k in fk_s))
                 report.append(result); frames.append(ik)
         reset(); return report,frames
+    def neutral_probe():
+        # Read existing controls before any regeneration. All four IK chains
+        # must be disabled and body at rest. Enable stored controls together.
+        r,o=objects(); re,before=evaluated()
+        neutral=float(np.max(np.linalg.norm(before-rest,axis=1)))
+        require(neutral<1e-6,'stored body not neutral')
+        expected=[]; anchor_error=0.; positions=[]
+        for key,u,l in chains:
+            c=constraint(r,key,l)
+            require(c.influence==0 and c.target is not None and c.pole_target is not None,'stored control state')
+            t,p=control_positions(re,key,u,l)
+            actual_t=c.target.matrix_world.translation.copy()
+            actual_p=c.pole_target.matrix_world.translation.copy()
+            anchor_error=max(anchor_error,(actual_t-t).length,(actual_p-p).length)
+            positions.append((actual_t,actual_p))
+            a,b=re.pose.bones[u],re.pose.bones[l]
+            expected.append((key,u,l,(a.head.copy(),b.head.copy(),b.tail.copy())))
+        require(anchor_error<1e-6,'stored target/pole mismatch')
+        for key,u,l in chains: constraint(r,key,l).influence=1
+        re,enabled=evaluated()
+        joint=max(endpoint_error(re,u,l,anchors) for key,u,l,anchors in expected)
+        delta=float(np.max(np.linalg.norm(enabled-before,axis=1)))
+        stats=strain(enabled)
+        for (key,u,l),(t,p) in zip(chains,positions):
+            c=constraint(r,key,l)
+            require((c.target.matrix_world.translation-t).length<1e-6 and (c.pole_target.matrix_world.translation-p).length<1e-6,'controls moved during enable')
+            c.influence=0
+        _,disabled=evaluated()
+        recovery=float(np.max(np.linalg.norm(disabled-before,axis=1)))
+        return dict(control_error_m=anchor_error,neutral_error_m=neutral,simultaneous_anchor_error_m=joint,enable_mesh_jump_m=delta,disable_mesh_error_m=recovery,strain=stats,passed=bool(joint<.001 and delta<.001 and recovery<1e-6 and not any(stats.values())))
+    def displaced_probe():
+        # Targets set geometrically from rest, not from an FK solution.
+        # Pull in toward the shoulder/hip and add lateral offset within reach.
+        out=[]; frames=[]
+        for inward,lateral,simultaneous in ((.015,.005,False),(.03,.01,True),(.06,-.015,True)):
+            sets=[chains] if simultaneous else [[ch] for ch in chains]
+            for selected in sets:
+                reset(); r,_=objects(); re,_=evaluated()
+                expected=[]
+                for key,u,l in selected:
+                    a,b=re.pose.bones[u],re.pose.bones[l]
+                    start=re.matrix_world@a.head; mid=re.matrix_world@b.head; tip=re.matrix_world@b.tail
+                    axis=(tip-start).normalized()
+                    bend=mid-start-axis*(mid-start).dot(axis); require(bend.length>1e-5,'target plane')
+                    side=axis.cross(bend).normalized()
+                    target=tip-inward*axis+lateral*side
+                    lengths=(a.length,b.length)
+                    distance=(target-start).length
+                    require(abs(lengths[0]-lengths[1])<distance<sum(lengths)-1e-5,'unreachable selected target')
+                    c=constraint(r,key,l)
+                    c.target.location=target
+                    c.pole_target.location=mid+bend.normalized()*.3
+                    expected.append((key,u,l,target,tuple(lengths)))
+                for key,u,l in selected: constraint(r,key,l).influence=1
+                re,p=evaluated()
+                target_error=max((re.matrix_world@re.pose.bones[l].tail-t).length for key,u,l,t,lengths in expected)
+                length_error=max(abs((re.pose.bones[n].tail-re.pose.bones[n].head).length-ll) for key,u,l,t,lengths in expected for n,ll in zip((u,l),lengths))
+                displacement=float(np.max(np.linalg.norm(p-rest,axis=1)))
+                s=strain(p)
+                out.append(dict(chains=[x[0] for x in selected],inward_m=inward,lateral_m=lateral,target_error_m=target_error,length_error_m=length_error,mesh_move_m=displacement,strain=s,technical_pass=bool(target_error<.001 and length_error<1e-5 and displacement>.001 and s['collapsed']==0)))
+                frames.append(p)
+        reset()
+        return out,frames
     rows,p=check()
-    # Store native controls at neutral and exercise after reload.
+    displaced,displaced_frames=displaced_probe()
+    neutral_before=neutral_probe()
+    # Store native controls at neutral and exercise immediately after reload.
     bpy.ops.wm.save_as_mainfile(filepath=str(output),compress=True)
     sha=hashlib.sha256(output.read_bytes()).hexdigest()
     bpy.ops.wm.open_mainfile(filepath=str(output),load_ui=False)
+    neutral_after=neutral_probe()
     rows2,p2=check()
+    displaced2,displaced_frames2=displaced_probe()
+    displaced_replay=max(float(np.max(np.linalg.norm(a-b,axis=1))) for a,b in zip(displaced_frames,displaced_frames2))
+    require(displaced_replay<1e-6,'displaced replay mismatch')
     replay=max(float(np.max(np.linalg.norm(a-b,axis=1))) for a,b in zip(p,p2))
     require(replay<1e-6,'IK replay mismatch')
     count=sum(x['pass'] for x in rows2)
-    q=dict(chains=4,controls=8,calibration_m=calibration,probes=len(rows2),passed=count,rows=rows2,replay_error_m=replay,native_sha256=sha,verdict='LIMITED_PASS' if count==len(rows2) else 'HOLD',scope='FK-derived isolated two-bone IK targets and matrix bake-back; not arbitrary target, planted foot, animation, collision or visual acceptance')
+    displaced_pass=sum(x['technical_pass'] for x in displaced2)
+    qualified=(count==len(rows2) and all(x['pass'] for x in rows) and neutral_before['passed'] and neutral_after['passed'] and displaced_pass==len(displaced2) and all(x['technical_pass'] for x in displaced))
+    q=dict(chains=4,controls=8,calibration_m=calibration,probes=len(rows2),passed=count,rows=rows2,replay_error_m=replay,neutral_before=neutral_before,neutral_after=neutral_after,displaced_probes=displaced2,displaced_passed=displaced_pass,displaced_replay_error_m=displaced_replay,native_sha256=sha,verdict='LIMITED_PASS' if qualified else 'HOLD',scope='neutral immediate simultaneous enable, FK-derived snap/bakeback, bounded displaced targets; not general reach, root/contact, animation, collision or visual acceptance')
     print('TWO_HQ_NATIVE_IK '+json.dumps(q,allow_nan=False),flush=True)
-    if count!=len(rows2): bpy.ops.wm.open_mainfile(filepath=str(baseline_path),load_ui=False)
+    if not qualified: bpy.ops.wm.open_mainfile(filepath=str(baseline_path),load_ui=False)
