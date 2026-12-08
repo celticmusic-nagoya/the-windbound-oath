@@ -48,5 +48,5 @@ jobs:
       - name: Measure bounded isolated LOD1 candidate
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/blender530/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/home/probe_home_lod1.py -- assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend tools/map_blender/lind/home/texture_sources.json docs/production/lind/home/arch-kit-contract.v1.json "$RUNNER_TEMP/home-lod1-probe"
+          "$RUNNER_TEMP/blender530/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/home/probe_home_lod1.py -- assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend tools/map_blender/lind/home/texture_sources.json docs/production/lind/home/arch-kit-contract.v1.json "$RUNNER_TEMP/home-texture-candidate"
       # Temporary candidate and renders only; no upload or protected access.
