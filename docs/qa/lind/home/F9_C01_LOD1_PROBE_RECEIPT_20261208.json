@@ -1,0 +1,348 @@
+{
+  "schema": "two.home.lod1_native_probe_receipt.v1",
+  "main": "6ae52ac473e0c0acb43f7a311b4ee36299a79072",
+  "execution_head": "e2a94a300596a5aee79bd3987edfd49d41d5184d",
+  "run": 47995362518,
+  "job": 147237285314,
+  "conclusion": "success",
+  "script_blob": "46881972fb486e89b658ff4b654bd4000c988a8a",
+  "helper_blob": "179d4c2f80c851cb8276b1b87abb4d6143badbd1",
+  "workflow_blob": "92f8f614b37631ec206eba79213449cf1dc25a71",
+  "contract_blob": "7dbc57d6d804b6d028fe8df0c290c19e931e5ce0",
+  "prior_failure": {
+    "run": 47995192180,
+    "job": 147236733103,
+    "reason": "absolute texture path changed serialized packed candidate hash; no geometry edits; corrected runner directory only",
+    "unexpected_sha256": "31beaaf6ff9136cabf72342672d5fdadc7daad23f3708733e7d05b71d29b1a2c"
+  },
+  "records": {
+    "HOME_TEXTURE_PACK_REOPEN_PASS": [
+      {
+        "source_sha256": "d35432e415fd1ad96f95487d647f80dfdc6ba7028a001424c39259e67ec5e00a",
+        "candidate_sha256": "73c10756d7c4df1c5d45aa97002f0e468ae0bdff838e491c80aa4db8650678c3",
+        "packed_images": 9,
+        "geometry_material_graph_unchanged": true,
+        "files": [
+          {
+            "name": "rock_boulder_dry_diff_1k.jpg",
+            "sha256": "20f653a42fb24f42aa40641663070d578678da49af18cc1049dbdd4ed8679f3c",
+            "bytes": 859211
+          },
+          {
+            "name": "rock_boulder_dry_nor_gl_1k.jpg",
+            "sha256": "5915fea28a97357c78a04fb31c2516f1f7ed1b3a9cef4ae25aa93e4655e6c595",
+            "bytes": 802497
+          },
+          {
+            "name": "rock_boulder_dry_rough_1k.jpg",
+            "sha256": "cc5229dd6bbdc4e817cb647e60242224b8e4f0237473ac018861ea243f2e8130",
+            "bytes": 668127
+          },
+          {
+            "name": "rough_wood_diff_1k.jpg",
+            "sha256": "abc46d8e3163d911220f4ec3a4043b68d2b0c6d750513f80871211acfefb2a98",
+            "bytes": 567074
+          },
+          {
+            "name": "rough_wood_nor_gl_1k.jpg",
+            "sha256": "3d1c6f098b66d93e52071b41834dd14a424d8cd2f7c4130c62dc062acfa65011",
+            "bytes": 790334
+          },
+          {
+            "name": "rough_wood_rough_1k.jpg",
+            "sha256": "4e9ea9962a7e8b69057937e6723c4b0134b949c1ee5cdb5f3687a54113027b09",
+            "bytes": 195056
+          },
+          {
+            "name": "weathered_brown_planks_diff_1k.jpg",
+            "sha256": "94833feda44e025a9139f7b5723ea84e4f0258d3b54939a79e1013c133085e29",
+            "bytes": 226049
+          },
+          {
+            "name": "weathered_brown_planks_nor_gl_1k.jpg",
+            "sha256": "8d38f02f121c0e58eaedc19cd668faea21381ae3ff4d5332cd90de75e6683393",
+            "bytes": 223250
+          },
+          {
+            "name": "weathered_brown_planks_rough_1k.jpg",
+            "sha256": "b80c45969d8299ca5f21de969f0269138a5e3e78e51fc911af809683d99c5bc9",
+            "bytes": 234672
+          }
+        ],
+        "bytes": 9242259
+      }
+    ],
+    "HOME_LOD1_PROBE_RESULT": [
+      {
+        "source_sha256": "d35432e415fd1ad96f95487d647f80dfdc6ba7028a001424c39259e67ec5e00a",
+        "packed_source_sha256": "73c10756d7c4df1c5d45aa97002f0e468ae0bdff838e491c80aa4db8650678c3",
+        "original_geo_tris": 229094,
+        "lod1_geo_tris": 59202,
+        "budget": 60000,
+        "protected_objects": 50,
+        "checks": {
+          "triangle_budget": true,
+          "all_six_meshes": true,
+          "protected_objects": true,
+          "material_graph": true
+        },
+        "rows": [
+          {
+            "name": "GEO_AIDANHOUSE_MASONRY_EAST",
+            "ratio": 0.17,
+            "before": {
+              "tris": 44322,
+              "faces": 22911,
+              "uv": true,
+              "materials": [
+                "MAT_STONE_QUOIN_DRESSED_A",
+                "MAT_STONE_RUBBLE_LIMESTONE_A"
+              ],
+              "material_slots_ok": true,
+              "degenerate_faces": 0,
+              "boundary_edges": 0,
+              "nonmanifold_edges_gt2": 0,
+              "wire_edges": 0,
+              "components": 375,
+              "closed_components": 375,
+              "inverted_closed_components": 0
+            },
+            "after": {
+              "tris": 7534,
+              "faces": 7534,
+              "uv": true,
+              "materials": [
+                "MAT_STONE_QUOIN_DRESSED_A",
+                "MAT_STONE_RUBBLE_LIMESTONE_A"
+              ],
+              "material_slots_ok": true,
+              "degenerate_faces": 0,
+              "boundary_edges": 0,
+              "nonmanifold_edges_gt2": 0,
+              "wire_edges": 0,
+              "components": 375,
+              "closed_components": 375,
+              "inverted_closed_components": 0
+            },
+            "aabb_max_delta_BU": 0.0043048858642578125,
+            "bounded_pass": true
+          },
+          {
+            "name": "GEO_AIDANHOUSE_MASONRY_FRONT",
+            "ratio": 0.17,
+            "before": {
+              "tris": 30426,
+              "faces": 15723,
+              "uv": true,
+              "materials": [
+                "MAT_STONE_QUOIN_DRESSED_A",
+                "MAT_STONE_RUBBLE_LIMESTONE_A"
+              ],
+              "material_slots_ok": true,
+              "degenerate_faces": 0,
+              "boundary_edges": 0,
+              "nonmanifold_edges_gt2": 0,
+              "wire_edges": 0,
+              "components": 255,
+              "closed_components": 255,
+              "inverted_closed_components": 0
+            },
+            "after": {
+              "tris": 5172,
+              "faces": 5172,
+              "uv": true,
+              "materials": [
+                "MAT_STONE_QUOIN_DRESSED_A",
+                "MAT_STONE_RUBBLE_LIMESTONE_A"
+              ],
+              "material_slots_ok": true,
+              "degenerate_faces": 0,
+              "boundary_edges": 0,
+              "nonmanifold_edges_gt2": 0,
+              "wire_edges": 0,
+              "components": 255,
+              "closed_components": 255,
+              "inverted_closed_components": 0
+            },
+            "aabb_max_delta_BU": 0.004445552825927734,
+            "bounded_pass": true
+          },
+          {
+            "name": "GEO_AIDANHOUSE_MASONRY_REAR",
+            "ratio": 0.17,
+            "before": {
+              "tris": 37472,
+              "faces": 19368,
+              "uv": true,
+              "materials": [
+                "MAT_STONE_QUOIN_DRESSED_A",
+                "MAT_STONE_RUBBLE_LIMESTONE_A"
+              ],
+              "material_slots_ok": true,
+              "degenerate_faces": 0,
+              "boundary_edges": 0,
+              "nonmanifold_edges_gt2": 0,
+              "wire_edges": 0,
+              "components": 316,
+              "closed_components": 316,
+              "inverted_closed_components": 0
+            },
+            "after": {
+              "tris": 6370,
+              "faces": 6370,
+              "uv": true,
+              "materials": [
+                "MAT_STONE_QUOIN_DRESSED_A",
+                "MAT_STONE_RUBBLE_LIMESTONE_A"
+              ],
+              "material_slots_ok": true,
+              "degenerate_faces": 0,
+              "boundary_edges": 0,
+              "nonmanifold_edges_gt2": 0,
+              "wire_edges": 0,
+              "components": 316,
+              "closed_components": 316,
+              "inverted_closed_components": 0
+            },
+            "aabb_max_delta_BU": 0.003772258758544922,
+            "bounded_pass": true
+          },
+          {
+            "name": "GEO_AIDANHOUSE_MASONRY_WEST",
+            "ratio": 0.17,
+            "before": {
+              "tris": 43896,
+              "faces": 22700,
+              "uv": true,
+              "materials": [
+                "MAT_STONE_QUOIN_DRESSED_A",
+                "MAT_STONE_RUBBLE_LIMESTONE_A"
+              ],
+              "material_slots_ok": true,
+              "degenerate_faces": 0,
+              "boundary_edges": 0,
+              "nonmanifold_edges_gt2": 0,
+              "wire_edges": 0,
+              "components": 376,
+              "closed_components": 376,
+              "inverted_closed_components": 0
+            },
+            "after": {
+              "tris": 7462,
+              "faces": 7462,
+              "uv": true,
+              "materials": [
+                "MAT_STONE_QUOIN_DRESSED_A",
+                "MAT_STONE_RUBBLE_LIMESTONE_A"
+              ],
+              "material_slots_ok": true,
+              "degenerate_faces": 0,
+              "boundary_edges": 0,
+              "nonmanifold_edges_gt2": 0,
+              "wire_edges": 0,
+              "components": 376,
+              "closed_components": 376,
+              "inverted_closed_components": 0
+            },
+            "aabb_max_delta_BU": 0.004980564117431641,
+            "bounded_pass": true
+          },
+          {
+            "name": "GEO_AIDANHOUSE_SLATES_FRONT",
+            "ratio": 0.21,
+            "before": {
+              "tris": 25748,
+              "faces": 9494,
+              "uv": true,
+              "materials": [
+                "MAT_SLATE_BLUEGRAY_A"
+              ],
+              "material_slots_ok": true,
+              "degenerate_faces": 0,
+              "boundary_edges": 0,
+              "nonmanifold_edges_gt2": 0,
+              "wire_edges": 0,
+              "components": 1019,
+              "closed_components": 1019,
+              "inverted_closed_components": 0
+            },
+            "after": {
+              "tris": 5406,
+              "faces": 5406,
+              "uv": true,
+              "materials": [
+                "MAT_SLATE_BLUEGRAY_A"
+              ],
+              "material_slots_ok": true,
+              "degenerate_faces": 0,
+              "boundary_edges": 0,
+              "nonmanifold_edges_gt2": 0,
+              "wire_edges": 0,
+              "components": 1019,
+              "closed_components": 1019,
+              "inverted_closed_components": 0
+            },
+            "aabb_max_delta_BU": 0.006180763244628906,
+            "bounded_pass": true
+          },
+          {
+            "name": "GEO_AIDANHOUSE_SLATES_REAR",
+            "ratio": 0.21,
+            "before": {
+              "tris": 25280,
+              "faces": 9332,
+              "uv": true,
+              "materials": [
+                "MAT_SLATE_BLUEGRAY_A"
+              ],
+              "material_slots_ok": true,
+              "degenerate_faces": 0,
+              "boundary_edges": 0,
+              "nonmanifold_edges_gt2": 0,
+              "wire_edges": 0,
+              "components": 1004,
+              "closed_components": 1004,
+              "inverted_closed_components": 0
+            },
+            "after": {
+              "tris": 5308,
+              "faces": 5308,
+              "uv": true,
+              "materials": [
+                "MAT_SLATE_BLUEGRAY_A"
+              ],
+              "material_slots_ok": true,
+              "degenerate_faces": 0,
+              "boundary_edges": 0,
+              "nonmanifold_edges_gt2": 0,
+              "wire_edges": 0,
+              "components": 1004,
+              "closed_components": 1004,
+              "inverted_closed_components": 0
+            },
+            "aabb_max_delta_BU": 0.004123810678720474,
+            "bounded_pass": true
+          }
+        ],
+        "scope": "BOUND_DIAGNOSTIC_COLLAPSE_NOT_ART_OR_RUNTIME",
+        "candidate_sha256": "208bcfe1bb3acb57252ed4dadeb7b6f2abe6260b2c913a4cd5d4620d1b8b2005",
+        "bytes": 6410679,
+        "reopen": true
+      }
+    ],
+    "HOME_LOD1_RENDER": [
+      {
+        "sha256": "238a7e7968b4a7f14c2c3983a081647fde8b5af477378aa291b08d9a942e0b57",
+        "width": 640,
+        "height": 400
+      }
+    ]
+  },
+  "scope": "BOUNDED_NATIVE_LOD1_TECHNICAL_PASS_NOT_ADOPTED",
+  "limits": [
+    "Native and rendered output bytes ephemeral; no public upload or qualified private preservation; independent G2 not performed.",
+    "Whole-object AABB drift does not certify every stone surface, UV distortion or silhouette fidelity. Budget is provisional contract, not measured GPU performance.",
+    "No GLB export, baked PBR, LOD2 or runtime test. No protected source edits. Temporary helper duplication to avoid unrelated workflow rerun."
+  ],
+  "next": "Preserve exact native/PNG through existing authorized private route and review matched image; qualify GLB material bake and runtime equivalence using existing exporter; LOD2 needs authored low-poly envelope + baked relief, not indiscriminate collapse."
+}
