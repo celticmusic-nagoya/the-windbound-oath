@@ -2,6 +2,7 @@
 import hashlib,json,sys,urllib.request
 from pathlib import Path
 from array import array
+from contextlib import contextmanager
 import bpy
 import numpy as np
 from mathutils import Vector
@@ -40,6 +41,29 @@ def graph():
             nodes.append((n.name,n.bl_idname,getattr(getattr(n,"image",None),"name",None),vals))
         out[m.name]=(nodes,sorted((l.from_node.name,l.from_socket.identifier,l.to_node.name,l.to_socket.identifier) for l in t.links))
     return out
+@contextmanager
+def render_only_camera(scene):
+    # The generator saves before set_camera(); never change the saved candidate.
+    previous=scene.camera
+    lights=[o for o in scene.objects if o.type=="LIGHT"]
+    print("HOME_RENDER_SCENE",json.dumps(dict(scene=scene.name,world=scene.world.name if scene.world else None,
+        active_camera=previous.name if previous else None,
+        lights=[dict(name=o.name,kind=o.data.type,energy=o.data.energy,hide_render=o.hide_render) for o in lights])),flush=True)
+    assert scene.world and any(o.data.energy>0 and not o.hide_render for o in lights),"HOME_RENDER_LIGHTING_MISSING"
+    data=bpy.data.cameras.new("HOME_QA_TEMP_CAMERA")
+    cam=None
+    try:
+        cam=bpy.data.objects.new("HOME_QA_TEMP_CAMERA",data)
+        scene.collection.objects.link(cam)
+        scene.camera=cam
+        assert scene.camera==cam and cam.type=="CAMERA" and scene.objects.get(cam.name)==cam
+        yield cam
+    finally:
+        scene.camera=previous
+        if cam is not None:bpy.data.objects.remove(cam,do_unlink=True)
+        bpy.data.cameras.remove(data)
+        bpy.context.view_layer.update()
+
 def run(source,ledger,root):
     assert tuple(bpy.app.version)==(5,3,0) and sha(source)==SOURCE
     root.mkdir(exist_ok=False,parents=True)
@@ -92,19 +116,19 @@ def run(source,ledger,root):
     scene.cycles.seed=0;scene.cycles.use_denoising=False
     scene.render.resolution_x=640;scene.render.resolution_y=400;scene.render.resolution_percentage=100
     scene.render.image_settings.file_format="PNG"
-    for name,loc,tgt,lens in (("front_three_quarter",(-11.5,-15.5,5.2),(.3,0,2.9),40),("closeup_masonry_roof",(7.6,-6.6,2.3),(4,-3.2,3.2),42)):
-        cam=scene.camera
-        assert cam and cam.type=="CAMERA"
-        cam.data.type="PERSP";cam.data.lens=lens;cam.data.clip_start=.05
-        cam.location=loc;cam.rotation_euler=(Vector(tgt)-Vector(loc)).to_track_quat("-Z","Y").to_euler()
-        dest=root/(name+".png");scene.render.filepath=str(dest);bpy.ops.render.render(write_still=True)
-        assert dest.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
-        im=bpy.data.images.load(str(dest),check_existing=False)
-        assert tuple(im.size)==(640,400)
-        px=np.empty(640*400*4,dtype=np.float32);im.pixels.foreach_get(px)
-        assert np.isfinite(px).all() and float(px.std())>.01
-        bpy.data.images.remove(im)
-        print("HOME_TEXTURE_RENDER",json.dumps(dict(view=name,sha256=sha(dest),width=640,height=400)),flush=True)
+    with render_only_camera(scene) as cam:
+        for name,loc,tgt,lens in (("front_three_quarter",(-11.5,-15.5,5.2),(.3,0,2.9),40),("closeup_masonry_roof",(7.6,-6.6,2.3),(4,-3.2,3.2),42)):
+            cam.data.type="PERSP";cam.data.lens=lens;cam.data.clip_start=.05
+            cam.location=loc;cam.rotation_euler=(Vector(tgt)-Vector(loc)).to_track_quat("-Z","Y").to_euler()
+            dest=root/(name+".png");scene.render.filepath=str(dest);bpy.ops.render.render(write_still=True)
+            assert dest.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+            im=bpy.data.images.load(str(dest),check_existing=False)
+            assert tuple(im.size)==(640,400)
+            px=np.empty(640*400*4,dtype=np.float32);im.pixels.foreach_get(px)
+            assert np.isfinite(px).all() and float(px.reshape(-1,4)[:,:3].std(axis=0).max())>.01
+            bpy.data.images.remove(im)
+            print("HOME_TEXTURE_RENDER",json.dumps(dict(view=name,sha256=sha(dest),width=640,height=400)),flush=True)
+    assert snapshot()==before and graph()==materials
     assert sha(candidate)==ch and sha(source)==SOURCE
     print("HOME_TEXTURE_TECHNICAL_COMPLETE",flush=True)
 if __name__=="__main__":run(*map(Path,sys.argv[sys.argv.index("--")+1:]))
