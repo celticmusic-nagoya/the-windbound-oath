@@ -54,7 +54,7 @@ jobs:
             sudo apt-get install --no-install-recommends -y ffmpeg
           fi
           python tools/audio-production/stage_public_cc0.py "$RUNNER_TEMP/accordion"
-          find "$RUNNER_TEMP/accordion" -type f -name '*.flac' -print0 | while IFS= read -r -d '' f; do ffmpeg -v error -xerror -i "$f" -f null - || exit 1; done
+          python -c 'import pathlib,subprocess,sys; files=sorted(pathlib.Path(sys.argv[1]).glob("*.flac")); assert len(files)==8; [subprocess.run(["ffmpeg","-nostdin","-v","error","-xerror","-i",str(f),"-f","null","-"],check=True) for f in files]' "$RUNNER_TEMP/accordion"
       - uses: actions/upload-artifact@v4
         with:
           name: cc0-hn-sustain-recovery
