@@ -15,7 +15,7 @@ def bounds(o):
     return p.min(axis=0),p.max(axis=0)
 def tris(o):
     return sum(len(f.vertices)-2 for f in o.data.polygons)
-def main(source,ledger,contract,root):
+def main(source,ledger,contract,root,render_view=True):
     candidate=pack.run(source,ledger,root,render_views=False)
     assert pack.sha(candidate)==EXPECTED
     q=json.loads(contract.read_text());limit=q["lod_budgets_tris"]["LOD1_game"]
@@ -63,6 +63,7 @@ def main(source,ledger,contract,root):
             assert __import__("hashlib").sha256(im.packed_file.data).hexdigest()==json.loads(ledger.read_text())["files"][Path(im.filepath).name]["sha256"]
     summary.update(candidate_sha256=ch,bytes=dest.stat().st_size,reopen=True)
     print("HOME_LOD1_PROBE_RESULT",json.dumps(summary),flush=True)
+    if not render_view:return dest
     # Same previously qualified camera; technical actual image only, not visual acceptance.
     scene=bpy.context.scene
     scene.render.engine="CYCLES";scene.cycles.device="CPU";scene.cycles.samples=8;scene.cycles.seed=0;scene.cycles.use_denoising=False

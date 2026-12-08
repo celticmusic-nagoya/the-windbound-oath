@@ -4,6 +4,7 @@ on:
     branches: [feature/lind-home-01]
     paths:
       - 'tools/map_blender/lind/home/probe_home_lod1.py'
+      - 'tools/map_blender/lind/home/probe_home_pbr_glb.py'
       - '.github/workflows/lind-home-lod1-probe.yml'
 permissions:
   contents: read
@@ -13,7 +14,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -23,6 +24,7 @@ jobs:
             assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend
             tools/map_blender/lind/home/restore_home_textures_lod_input.py
             tools/map_blender/lind/home/probe_home_lod1.py
+            tools/map_blender/lind/home/probe_home_pbr_glb.py
             tools/map_blender/lind/home/texture_sources.json
             tools/map_blender/lind/home/qa_aidan_house.py
             docs/production/lind/home/arch-kit-contract.v1.json
@@ -45,8 +47,8 @@ jobs:
           test "$(git hash-object tools/map_blender/lind/home/texture_sources.json)" = 78d0a4ccda192b2e9a4c615ab0ea17d91ea523ec
           sha256sum assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend
           bash qualified-installer/tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender530"
-      - name: Measure bounded isolated LOD1 candidate
+      - name: Bake representative LOD1 PBR and verify GLB roundtrip
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/blender530/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/home/probe_home_lod1.py -- assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend tools/map_blender/lind/home/texture_sources.json docs/production/lind/home/arch-kit-contract.v1.json "$RUNNER_TEMP/home-texture-candidate"
+          "$RUNNER_TEMP/blender530/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/home/probe_home_pbr_glb.py -- assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend tools/map_blender/lind/home/texture_sources.json docs/production/lind/home/arch-kit-contract.v1.json "$RUNNER_TEMP/home-texture-candidate"
       # Temporary candidate and renders only; no upload or protected access.
