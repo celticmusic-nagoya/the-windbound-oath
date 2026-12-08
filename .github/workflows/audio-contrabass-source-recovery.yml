@@ -1,0 +1,48 @@
+name: TWO pinned CC0 contrabass recovery
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/audio-contrabass-source-recovery.yml'
+permissions:
+  contents: read
+concurrency:
+  group: audio-contrabass-recovery-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Acquire only public pinned recordings and verify bytes
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,pathlib,subprocess,urllib.request,urllib.parse
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'contrabass'
+          out.mkdir()
+          rev='440300901dfe9275fd84e0b7763af1f8443ae62e'
+          base='https://raw.githubusercontent.com/sgossner/VSCO-2-CE/'+rev+'/'
+          rows=json.loads('[["BKCtbss_SusNV_A1_v1_rr1.wav","1bffe0476c289a25c3404d023a37e26d473dee48",1249496],["BKCtbss_SusNV_A1_v3_rr1.wav","1931bca16de18f5a7f4f3d36334b8d49bbfd935f",2383056],["BKCtbss_SusNV_B2_v1_rr1.wav","1fa75f0eabf6637e3b64eedc7bcbda664b7bd5c9",1596108],["BKCtbss_SusNV_B2_v3_rr1.wav","ffc3f8d81a8d551a7caa650d75b7ff45b27870c6",1375120],["BKCtbss_SusNV_C#2_v1_rr1.wav","6c81a4f26d83527e775f705a8888cde24224e75e",1162724],["BKCtbss_SusNV_C#2_v3_rr1.wav","2e6da6b6e76e5eb396bf7203f847413f344202cf",1752396],["BKCtbss_SusNV_C1_v1_rr1.wav","e8b4cd7952603319926b7ad8d1ac363c07f61a67",1458252],["BKCtbss_SusNV_C1_v3_rr1.wav","b682eeea5db633ff03765d15add584871a421092",1843084],["BKCtbss_SusNV_D1_v1_rr1.wav","efc144474b11569f4c40c48b3b112d068d038274",2548840],["BKCtbss_SusNV_D1_v3_rr1.wav","249f36163d2073c10a9085072324ac90c427641d",3209708],["BKCtbss_SusNV_E1_v1_rr1.wav","bfa40160c441f0b4ef4fb964a05434ba79513c10",2824612],["BKCtbss_SusNV_E1_v3_rr1.wav","bfb7197f57602935e10486ad753a4bc20220bb2e",2356332],["BKCtbss_SusNV_E2_v1_rr1.wav","b419330c6a748a8b4aa1cf2c3cffb04da87ec22a",1356572],["BKCtbss_SusNV_E2_v3_rr1.wav","458b973c82eb8d06aa8df74744c388e9571aa324",1277060],["BKCtbss_SusNV_F#1_v1_rr1.wav","7bcbf7236cdee6c05b998b43bfe3d845d8a07837",1322048],["BKCtbss_SusNV_F#1_v3_rr1.wav","a6681f7efe06d19894b0bdb03b7f15f04fe4c135",1619688],["BKCtbss_SusNV_G#1_v1_rr1.wav","a7fb50754e56af940300a7af2f834f3635d2228d",1342128],["BKCtbss_SusNV_G#1_v3_rr1.wav","6142b5a07c12982809119348f2633bc57ff8c400",1722468],["BKCtbss_SusNV_G#2_v1_rr1.wav","c9eb10a6d480739d47e232f70f99b7441cd2ca4f",1630016],["BKCtbss_SusNV_G#2_v3_rr1.wav","95169c0f1fb4287e2b9bafb006912ba524dddac1",1585864]]')
+          receipt=[]
+          for name,expected,size in [['LICENSE','670154e3538863b2d9891fd5483160fbdfc89164',6555]]+rows:
+              relative=name if name=='LICENSE' else 'Strings/Solo Contrabass/SusNV/'+name
+              url=base+urllib.parse.quote(relative,safe='/')
+              data=urllib.request.urlopen(url,timeout=45).read()
+              assert len(data)==size,(name,len(data),size)
+              blob=hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()
+              assert blob==expected,(name,blob)
+              p=out/name
+              p.write_bytes(data)
+              if name=='LICENSE':
+                  assert data.startswith(b'CC0 1.0 Universal')
+              else:
+                  subprocess.run(['ffmpeg','-nostdin','-v','error','-xerror','-i',str(p),'-f','null','-'],check=True)
+              receipt.append({'path':name,'upstream_path':relative,'url':url,'git_blob':blob,'bytes':size,'sha256':hashlib.sha256(data).hexdigest()})
+          (out/'transport.json').write_text(json.dumps({'revision':rev,'license':'CC0-1.0','entries':receipt},indent=2))
+          print('Verified public source recordings:',len(rows))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cc0-vsco-contrabass-recovery
+          path: ${{ runner.temp }}/contrabass/
+          retention-days: 3
+          if-no-files-found: error
