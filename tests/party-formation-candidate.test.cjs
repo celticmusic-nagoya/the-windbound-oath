@@ -9,6 +9,7 @@ function tests(P){
  let plan=e.prepare(manager,'field_menu');eq(plan.rows.fiona,'back');eq(plan.reserve,['dwarf']);eq(plan.squads.A,['aidan','fiona','liam','morwen']);eq(JSON.stringify(manager),initial);bad(()=>e.setRow('aidan','back'));
  e=P.edit(manager);const changed={...manager,active:['aidan','liam']};bad(()=>e.prepare(changed,'field_menu'));eq(e.cancel().active,['aidan','fiona']);bad(()=>e.prepare(manager,'field_menu'));
  e=P.edit(manager);bad(()=>e.prepare({...manager,members:{...manager.members,dancer:{joined:true}}},'field_menu'));e.cancel();
+ e=P.edit(manager,{aidan:'back'});bad(()=>e.prepare(manager,'field_menu',{}));eq(e.prepare(manager,'field_menu',{aidan:'back'}).rows.aidan,'back');
  const old={...manager,squads:undefined};eq(P.snapshot(old).squads,{A:[],B:[],C:[]});bad(()=>P.snapshot({...manager,active:['aidan','lou']}));bad(()=>P.snapshot({...manager,squads:{A:['aidan','aidan']}}));
  const party=[{id:'aidan',row:'front',hp:100},{id:'fiona',row:'back',hp:90}],enemies=[{id:'e1',row:'front',hp:70},{id:'e2',row:'back',hp:80}];const b=P.encounter({generation:'g1',party,enemies});
  const hit=(source,target,kind='melee',token='g1')=>b.resolve({token,source,target,kind,base:100});

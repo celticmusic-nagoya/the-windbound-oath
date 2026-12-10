@@ -13,7 +13,7 @@ function createPartyFormation(T){
   const formation=T.roster(active,m,rows);
   return Object.freeze({active:Object.freeze(active),reserve:Object.freeze(reserve),squads:Object.freeze(Object.fromEntries(keys.map(k=>[k,Object.freeze(squads[k])]))),formation:Object.freeze(formation),support:manager.support?.id==='lou'&&manager.support.joined===true});
  }
- const fingerprint=s=>JSON.stringify([s.active,s.reserve,s.squads,s.support]);
+ const fingerprint=s=>JSON.stringify([s.active,s.reserve,s.squads,s.support,s.formation]);
  function edit(manager,rows={}){
   const initial=snapshot(manager,rows),stamp=fingerprint(initial);
   let active=[...initial.active],squads=Object.fromEntries(keys.map(k=>[k,[...initial.squads[k]]])),rowBy=Object.fromEntries(initial.formation.map(x=>[x.id,x.row])),closed=false;
@@ -25,7 +25,7 @@ function createPartyFormation(T){
   function setRow(id,row){open();if(!active.includes(id)||!['front','back'].includes(row))fail('row');rowBy[id]=row;return view()}
   function saveSquad(key){open();if(!keys.includes(key))fail('squad');squads[key]=[...active];return view()}
   function loadSquad(key){open();if(!keys.includes(key))fail('squad');return setActive(squads[key])}
-  function prepare(current,phase){open();if(phase!=='field_menu')fail('locked');if(fingerprint(snapshot(current))!==stamp)fail('stale');const v=view();closed=true;return Object.freeze({active:v.active,reserve:v.reserve,squads:v.squads,rows:Object.freeze(Object.fromEntries(v.formation.map(x=>[x.id,x.row])))});}
+  function prepare(current,phase,currentRows={}){open();if(phase!=='field_menu')fail('locked');if(fingerprint(snapshot(current,currentRows))!==stamp)fail('stale');const v=view();closed=true;return Object.freeze({active:v.active,reserve:v.reserve,squads:v.squads,rows:Object.freeze(Object.fromEntries(v.formation.map(x=>[x.id,x.row])))});}
   function cancel(){open();closed=true;return initial}
   return Object.freeze({view,setActive,swap,setRow,saveSquad,loadSquad,prepare,cancel});
  }
