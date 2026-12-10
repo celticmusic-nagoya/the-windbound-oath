@@ -22,6 +22,7 @@ const suites=[
   "tests/continue_restore.test.cjs",
   "tests/equipment-catalog-r10-cross.test.cjs",
   "tests/equipment-catalog-r10.test.cjs",
+  "tests/gameplay-save-catalog-r20.test.cjs",
   "tests/gameplay-save-downgrade-r19.test.cjs",
   "tests/party-formation-candidate.test.cjs",
   "tests/prologue-return-save-guard.test.cjs",
