@@ -43,6 +43,13 @@ def run(remote,asset,commit,root,stages,completed,execute,persist,budget=19800,r
         raise ValueError("G2 gate must reference a stage dependency")
     started=time.monotonic()
     end=started+budget
+    if not isinstance(completed, dict):
+        raise ValueError("invalid completed checkpoint ledger")
+    # Optional, explicit store contract; ordinary callbacks remain compatible.
+    # Do not rely on instance getattr on mocks/dynamic callbacks.
+    validate_resume = getattr(type(persist), "validate_resume", None)
+    if validate_resume is not None:
+        validate_resume(persist, completed, end-reserve)
     def durable(records,token,changed):
         if time.monotonic()>=end:raise TimeoutError('handoff budget exhausted')
         confirmation = persist(records,token,end)
@@ -67,7 +74,8 @@ def run(remote,asset,commit,root,stages,completed,execute,persist,budget=19800,r
         reusable = dict(completed)
         blocked = set()
         for stage_id, dependency in review_dependencies.items():
-            native_sha = completed.get(dependency, {}).get("sha256")
+            dependency_record = completed.get(dependency)
+            native_sha = dependency_record.get("sha256") if isinstance(dependency_record, dict) else None
             if not native_sha or verify_g2 is None or verify_g2(dependency, native_sha) is not True:
                 blocked.add(stage_id)
                 reusable.pop(stage_id, None)
@@ -76,8 +84,9 @@ def run(remote,asset,commit,root,stages,completed,execute,persist,budget=19800,r
             if stage_id not in factories or stage_id not in reusable:
                 continue
             record = reusable[stage_id]
-            dependency_shas = {dep: completed.get(dep, {}).get("sha256") for dep in stage["deps"]}
-            if (record.get("target_contract_sha256") != digest_record(targets[stage_id][0])
+            dependency_shas = {dep: completed[dep].get("sha256") if isinstance(completed.get(dep), dict) else None
+                               for dep in stage["deps"]}
+            if (not isinstance(record, dict) or record.get("target_contract_sha256") != digest_record(targets[stage_id][0])
                     or record.get("dependency_checkpoints") != dependency_shas
                     or record.get("requires_actual_edit") is not stage.get("requires_actual_edit")):
                 reusable.pop(stage_id)
