@@ -54,6 +54,18 @@
   // how many of `id` the party owns: bag + every wearer (shops use it to avoid duplicate purchases)
   const owned = id => I().count(id) + Object.values(state).reduce((n, w) => n + Object.values(w).filter(x => x === id).length, 0);
   const get = c => ({...worn(c)});
+  // R10: derive action eligibility from equipped data, not a requested timing label.
+  function weaponProfile(c){
+    if(!validActor(c))return null;
+    const id=get(c).weapon,d=def(id);
+    if(!d||why(c,id,'weapon'))return null;
+    const oldSword=['father_sword','oath_sword','iron_sword','steel_sword'].includes(id);
+    return Object.freeze({id,weaponClass:d.weaponClass??(oldSword?'sword':'unknown'),basicTiming:d.basicTiming??(oldSword?'attack':null),defenceTiming:d.defenceTiming??null});
+  }
+  function attackProfiles(active){
+    if(!Array.isArray(active)||active.length<1||active.length>4||new Set(active).size!==active.length||active.some(c=>!validActor(c)))throw RangeError('party');
+    return Object.freeze(Object.fromEntries(active.map(c=>[c,weaponProfile(c)?.basicTiming??null])));
+  }
   function bonus(c) {
     const b = {};
     for (const id of Object.values(worn(c))) for (const [k, v] of Object.entries((def(id) || {}).mods || {})) b[k] = (b[k] || 0) + v;
@@ -120,5 +132,5 @@
   const isUnlocked = () => unlocked;
   function unlock() { if (unlocked) return false; unlocked = true; window.dispatchEvent(new CustomEvent('equipment-unlock')); return true; }
   const reset = () => load(null);
-  window.EquipmentManager = Object.freeze({migrateStarterSword, setStoryWeapon, isUnlocked, unlock, equip, unequip, get, owned, bonus, delta, apply, serialize, load, reset, canEquip: (c, id, slot) => why(c, id, slot), def});
+  window.EquipmentManager = Object.freeze({migrateStarterSword, setStoryWeapon, isUnlocked, unlock, equip, unequip, get, weaponProfile, attackProfiles, owned, bonus, delta, apply, serialize, load, reset, canEquip: (c, id, slot) => why(c, id, slot), def});
 })();
