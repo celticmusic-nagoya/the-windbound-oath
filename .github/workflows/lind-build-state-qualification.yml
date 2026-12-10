@@ -10,6 +10,7 @@ on:
       - 'tools/map_blender/lind/buildings/ruin_roof_candidate.py'
       - 'tools/map_blender/lind/buildings/ruin_debris_candidate.py'
       - 'tools/map_blender/lind/buildings/village_layout_probe.py'
+      - 'tools/map_blender/lind/buildings/village_cohesion_compare.py'
 permissions:
   contents: read
 concurrency:
@@ -18,7 +19,7 @@ concurrency:
 jobs:
   state-geometry:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -26,6 +27,17 @@ jobs:
           sparse-checkout: |
             tools/map_blender/lind/buildings
             docs/production/lind/buildings/vendor
+      # HOME exact candidate + qualified restore tools, pinned to #355 HEAD 16172bdd (read-only input).
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 16172bdd22b0cc97c71804d653617a025c2f633a
+          path: home-input
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend
+            tools/map_blender/lind/home/restore_home_textures_lod_input.py
+            tools/map_blender/lind/home/texture_sources.json
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: a2ab41e51f9e37f689102f63842d6c4b2d2cdc73
@@ -39,15 +51,26 @@ jobs:
           set -euo pipefail
           test "$(git hash-object qualified-installer/tools/production_qa/install_blender_530.sh)" = 2c29cda71eae9d971a36a503149f302527fbb763
           bash qualified-installer/tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender"
-      - name: Measure existing scenic layout interfaces and render three phases
+      # Layout/interface measurement: runs 47519232700 etc. at 931156e7 (unchanged, not rerun).
+      - name: HOME x BUILD kit material-cohesion comparison (A as generated / B limestone-slate family aligned)
         run: |
           set -euo pipefail
           echo "BUILD_SOURCE_HEAD=$(git rev-parse HEAD)"
           test "$(git hash-object tools/map_blender/lind/buildings/build_village_buildings.py)" = fd7044ae623059675dd41a39834f6da377865c88
-          test "$(git hash-object tools/map_blender/lind/buildings/state_compare.py)" = 611096b899ae498177f65cbf2b6a79b88e4aa8d1
-          test "$(git hash-object tools/map_blender/lind/buildings/state_fixed_candidate.py)" = 6ba276ffb4ff3ddab2dba76b9742de3dffd8cd35
           test "$(git hash-object tools/map_blender/lind/buildings/kit_roof.py)" = 5ffd4e4467293c509275baddccd8fe18cc7a363f
-          test "$(git hash-object tools/map_blender/lind/buildings/state_render_candidate.py)" = 38e99da12b5380c3ed47af15a2f0b7db3cb3dc98
-          test "$(git hash-object tools/map_blender/lind/buildings/ruin_roof_candidate.py)" = 7fbc8b6ba7d17c22ddd312ce489aec4e8e98c37b
-          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/buildings/village_layout_probe.py -- "$RUNNER_TEMP/build-layout"
+          test "$(git hash-object home-input/assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend)" = 0b10bcb3a317b9265631eca84e36b29d7faad6b2
+          test "$(git hash-object home-input/tools/map_blender/lind/home/texture_sources.json)" = 78d0a4ccda192b2e9a4c615ab0ea17d91ea523ec
+          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/buildings/village_cohesion_compare.py -- "$RUNNER_TEMP/cohesion" home-input/assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend home-input/tools/map_blender/lind/home/texture_sources.json home-input/tools/map_blender/lind/home | tee "$RUNNER_TEMP/cohesion.log"
+          grep -q COHESION_COMPLETE "$RUNNER_TEMP/cohesion.log"
+          out="$RUNNER_TEMP/cohesion-evidence"; mkdir -p "$out"
+          cp -r "$RUNNER_TEMP/cohesion/render" "$out/"; cp "$RUNNER_TEMP/cohesion/COHESION_SUMMARY.json" "$RUNNER_TEMP/cohesion.log" "$out/"
+          (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      # Renders/summary derive only from public kit code, public HOME candidate and Poly Haven CC0-1.0 textures.
+      # Native comparison .blend and textures are not uploaded.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-cohesion-${{ github.sha }}
+          path: ${{ runner.temp }}/cohesion-evidence
+          retention-days: 14
+          if-no-files-found: error
       # Temporary models and PNGs are not uploaded; technical measurements only.
