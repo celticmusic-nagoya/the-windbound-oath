@@ -1,0 +1,18 @@
+'use strict';
+const S=require('../js/battle-skill-contract-candidate.js');
+function tests(S){
+ let n=0;const eq=(a,b)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw Error(JSON.stringify({a,b}));n++};const bad=f=>{let x=false;try{f()}catch{x=true}eq(x,true)};
+ eq(Object.values(S.catalog).flat().length,23);eq(S.list('aidan',1).map(x=>x.name),['一閃']);eq(S.list('aidan',14).length,4);eq(S.list('fiona',1).length,3);eq(S.list('fiona',1,{windDance:true}).length,4);eq(S.list('fiona',9).length,5);eq(S.list('lou',50),[]);eq(S.list('dancer',51),[]);eq(S.find('dancer','dancer.inspire').timing,'rhythm_buff');eq(S.find('dancer','dancer.moonstep').timing,undefined);eq(S.find('morwen','morwen.abyss').resonanceRequired,3);
+ const unit=(id,side,spd,extra={})=>({id,side,spd,hp:100,mp:36,tp:30,level:14,joined:true,...extra});
+ const units=[unit('aidan','party',12),unit('fiona','party',11),unit('dancer','party',17),unit('e1','enemy',16),unit('e2','enemy',12)];
+ const round=(extra={})=>S.createRound({generation:'g1',round:1,units,enabledSkills:['aidan.issen','fiona.heal','fiona.windbloom','fiona.prayer','fiona.winddance','dancer.inspire'],...extra});
+ const a=(actorId,skillId,target,token='g1')=>({actorId,skillId,target,token});
+ let r=round();eq(r.submit(a('aidan','aidan.issen','e1','old')).reason,'phase_or_token');eq(r.submit(a('dancer','dancer.inspire')).reason,'not_wired');eq(r.submit(a('aidan','aidan.windcut','e1')).reason,'not_wired');eq(r.submit(a('aidan','fiona.heal','aidan')).reason,'actor_or_skill');eq(r.submit(a('fiona','fiona.winddance')).reason,'not_learned');eq(r.submit(a('fiona','fiona.heal','e1')).reason,'target');eq(r.submit(a('aidan','aidan.issen','e1')).accepted,true);eq(r.read('aidan').tp,30);eq(r.submit(a('aidan','guard','aidan')).reason,'duplicate');eq(r.submit(a('fiona','fiona.windbloom','e2')).accepted,true);eq(r.submit(a('e1','attack','aidan')).accepted,true);eq(r.submit(a('e2','attack','fiona')).accepted,true);eq(r.seal(),['e1','aidan','e2','fiona']);eq(r.next('old').reason,'phase_or_token');eq(r.next('g1').actorId,'e1');let q=r.next('g1');eq(q.skillId,'aidan.issen');eq(q.timing,'attack');eq(q.critical,false);eq(r.read('aidan').tp,0);r.update('e2',{hp:0});eq(r.next('g1').reason,'actor_or_skill');eq(r.next('g1').reason,'target');eq(r.read('fiona').mp,36);eq(r.next('g1').reason,'complete');eq(r.remaining,0);eq(units[0].tp,30);
+ r=round();r.submit(a('fiona','fiona.heal','aidan'));r.seal();r.update('fiona',{mp:7});eq(r.next('g1').reason,'resource');eq(r.read('fiona').mp,7);
+ r=round();r.submit(a('fiona','fiona.heal','aidan'));r.seal();q=r.next('g1');eq(q.targets,['aidan']);eq(r.read('fiona').mp,28);eq(q.critical,false);eq(r.next('g1').reason,'complete');eq(r.read('fiona').mp,28);
+ r=round({units:units.map(u=>u.id==='fiona'?{...u,flags:{windDance:true}}:u)});eq(r.submit(a('fiona','fiona.winddance','aidan')).reason,'target');eq(r.submit(a('fiona','fiona.winddance')).accepted,true);r.seal();r.update('aidan',{hp:0});q=r.next('g1');eq(q.targets,['fiona','dancer']);eq(q.effect,'eva_up');eq(r.read('fiona').mp,26);
+ r=round();eq(r.submit(a('aidan','attack','e1')).accepted,true);r.seal();eq(r.next('g1').critical,true);r.close();eq(r.next('g1').reason,'phase_or_token');bad(()=>r.update('aidan',{hp:1}));bad(()=>round({units:[...units,units[0]]}));bad(()=>round({units:units.map(u=>u.id==='aidan'?{...u,joined:false}:u)}));bad(()=>round({units:units.map(u=>u.id==='aidan'?{...u,tp:101}:u)}));
+ r=round({units:units.map(u=>u.id==='aidan'?{...u,level:1}:u),enabledSkills:['aidan.windcut']});eq(r.submit(a('aidan','aidan.windcut','e1')).reason,'not_learned');
+ return n;
+}
+console.log('GAMEPLAY-R07 assertions PASS: '+tests(S));
