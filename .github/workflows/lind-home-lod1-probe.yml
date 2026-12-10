@@ -9,6 +9,7 @@ on:
       - 'tools/map_blender/lind/home/build_home_lod2_shell.py'
       - 'tools/map_blender/lind/home/build_home_lod1_baked.py'
       - 'tools/map_blender/lind/home/probe_home_tiling_vc.py'
+      - 'tools/map_blender/lind/home/build_home_lod1_hybrid.py'
       - '.github/workflows/lind-home-lod1-probe.yml'
 permissions:
   contents: read
@@ -33,6 +34,7 @@ jobs:
             tools/map_blender/lind/home/build_home_lod2_shell.py
             tools/map_blender/lind/home/build_home_lod1_baked.py
             tools/map_blender/lind/home/probe_home_tiling_vc.py
+            tools/map_blender/lind/home/build_home_lod1_hybrid.py
             tools/map_blender/lind/home/texture_sources.json
             tools/map_blender/lind/home/qa_aidan_house.py
             docs/production/lind/home/arch-kit-contract.v1.json
@@ -55,16 +57,16 @@ jobs:
           test "$(git hash-object tools/map_blender/lind/home/texture_sources.json)" = 78d0a4ccda192b2e9a4c615ab0ea17d91ea523ec
           sha256sum assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend
           bash qualified-installer/tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender530"
-      # Atlas comparison: run 48472953316. LOD2_far: run 48475178991. Exterior LOD1 bake: run 48477141635 (artifact 16368652572). Not rerun unchanged.
-      - name: Memory-first representative trial (shared CC0 tile + vertex colour vs unique bake, four masonry walls)
+      # Atlas comparison 48472953316, LOD2 48475178991, baked LOD1 48477141635, wall TVC trial 48484672473: not rerun unchanged.
+      - name: Complete exterior LOD1 hybrid (all masonry-atlas consumers to shared tiles + COLOR_0), inventory, matched renders
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/blender530/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/home/probe_home_tiling_vc.py -- assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend tools/map_blender/lind/home/texture_sources.json docs/production/lind/home/arch-kit-contract.v1.json "$RUNNER_TEMP/home-texture-candidate" | tee "$RUNNER_TEMP/tvc.log"
-          grep -q HOME_TVC_COMPLETE "$RUNNER_TEMP/tvc.log"
+          "$RUNNER_TEMP/blender530/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/home/build_home_lod1_hybrid.py -- assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend tools/map_blender/lind/home/texture_sources.json docs/production/lind/home/arch-kit-contract.v1.json "$RUNNER_TEMP/home-texture-candidate" | tee "$RUNNER_TEMP/hybrid.log"
+          grep -q HOME_LOD1_HYBRID_COMPLETE "$RUNNER_TEMP/hybrid.log"
           out="$RUNNER_TEMP/home-atlas-evidence"; mkdir -p "$out"
           cd "$RUNNER_TEMP/home-texture-candidate"
-          cp -r tvc tvcglb lod1render "$out/"
-          cp HOME_TVC_SUMMARY.json "$RUNNER_TEMP/tvc.log" "$out/"
+          cp -r lod1glb lod1render tvc "$out/"
+          cp HOME_LOD1_HYBRID_SUMMARY.json "$RUNNER_TEMP/hybrid.log" "$out/"
           (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
           echo "EVIDENCE_FILES=$(wc -l < "$out/SHA256SUMS")"
       # Derived only from the already-public candidate .blend and Poly Haven CC0-1.0 textures (texture_sources.json).
