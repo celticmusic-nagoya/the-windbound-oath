@@ -20,7 +20,7 @@ const BLOBS={
  'js/party-formation-candidate.js':'bed770acb2c076c78ebaab717cd443804fcbfc34',
  'js/battle-effect-candidate.js':'c3aa31ebdfa54be7637321b79bde2741bd2f4464',
  'js/battle-skill-contract-candidate.js':'a32bf6e2cff0a566d89b0d4619ce7e69a1a3b35f',
- 'js/battle-tactics-candidate.js':'36a85c6bb3137e1b991e650fd2d649ad',
+ 'js/battle-tactics-candidate.js':'36a85c6bb3137e1b991e650fd2d89c33d2e649ad',
  'js/battle-rhythm-candidate.js':'abbc894426c0e863c88a768b8101c44c985118d5',
  'js/battle-action-input-candidate.js':'1c3dd955f252f9a303589999b1fae151bf54cdc1'
 };
