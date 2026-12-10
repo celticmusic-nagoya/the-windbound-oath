@@ -1,0 +1,266 @@
+"""Synthetic admission/contract tests. No GUI, network, private credentials."""
+import copy
+import unittest
+from blueprint_engine import morwen_clean_measurement_worker as m
+
+class MeasurementWorkerTests(unittest.TestCase):
+    def fixture(self):
+        h="a"*40
+        env=dict(GITHUB_REPOSITORY=m.REPO,GITHUB_EVENT_NAME="push",GITHUB_REF="refs/heads/main",
+                 GITHUB_ACTOR_ID="315379131",GITHUB_RUN_ATTEMPT="1",MORWEN_PRIVATE_TRANSFER_APPROVED="true",
+                 RUNNER_ENVIRONMENT="github-hosted",RUNNER_OS="macOS",GITHUB_RUN_ID="1",GITHUB_SHA=h)
+        event=dict(repository=dict(private=False,full_name=m.REPO),ref="refs/heads/main",
+                   deleted=False,created=False,forced=False,before="b"*40,after=h,
+                   head_commit=dict(id=h,message=m.PREFIX+" "+"c"*64))
+        return env,event
+
+    def test_gate(self):
+        e,v=self.fixture()
+        self.assertEqual(m.admission(e,v),"c"*64)
+
+    def test_gate_fail_closed(self):
+        e,v=self.fixture()
+        for key,val in (("GITHUB_EVENT_NAME","pull_request"),("GITHUB_RUN_ATTEMPT","2"),
+                        ("GITHUB_ACTOR_ID","2"),("MORWEN_PRIVATE_TRANSFER_APPROVED","false"),
+                        ("GITHUB_REF","refs/heads/candidate")):
+            with self.assertRaises(ValueError): m.admission(dict(e,**{key:val}),v)
+        for key in ("forced","created","deleted"):
+            with self.assertRaises(ValueError): m.admission(e,dict(v,**{key:True}))
+        v["head_commit"]["message"]=m.PREFIX
+        with self.assertRaises(ValueError): m.admission(e,v)
+
+    def test_contract(self):
+        def pin(k):
+            return dict(sha256=str(k)*64,size=10,run_id=str(k),revision=str(k)*40,release_id=k,asset_id=k+10)
+        profiles={r:{"role":r} for r in m.ROLES}
+        c=dict(schema="two.morwen.measurement.contract.v1",review_state="INDEPENDENTLY_REVIEWED_PRIVATE_MEASUREMENT_INPUTS",
+               archives=dict(standard=pin(1),morph=pin(2)),pair_receipt_sha256="a"*64,
+               profiles=profiles,profile_sha256={r:m.digest(m.encoded(v)) for r,v in profiles.items()})
+        self.assertEqual(m.contract_schema(c),c)
+        for mutation in (lambda x:x["archives"].update(morph=x["archives"]["standard"]),
+                         lambda x:x["profiles"]["standard"].update(role="candidate"),
+                         lambda x:x.update(review_state="PENDING")):
+            d=copy.deepcopy(c);mutation(d)
+            with self.assertRaises(ValueError):m.contract_schema(d)
+
+    def test_private_repo(self):
+        def api(*args): return dict(id=1420925740,private=True,full_name=m.DEST)
+        m.private_repo(api,"synthetic")
+        for info in (dict(id=1420925740,private=False,full_name=m.DEST),
+                     dict(id=1,private=True,full_name=m.DEST)):
+            with self.assertRaises(ValueError):m.private_repo(lambda *a:info,"synthetic")
+
+    def test_review_packet_is_not_executable(self):
+        from pathlib import Path
+        import tempfile
+        from blueprint_engine.tests.test_morwen_body_source_pair import PairTests
+        fixture=PairTests()
+        fixture.setUp()
+        _, receipt=fixture.verify()
+        archives={r:dict(a,release_id=i+10,asset_id=i+20) for i,(r,a) in enumerate(fixture.contract.items())}
+        seed=dict(schema="two.morwen.measurement.seed.v1",review_state="PENDING_CONTRACT_REVIEW_NOT_EXECUTABLE",
+                  formal_adoption=False,archives=archives,
+                  expected={r+"_native_sha256_prefix":v[:8] for r,v in receipt["source_sha256"].items()})
+        seed["expected"].update({r+"_head_size":v for r,v in receipt["head_size"].items()})
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); a=root/"standard.zip"; b=root/"morph.zip"; out=root/"review"
+            a.write_bytes(fixture.std); b.write_bytes(fixture.morph)
+            c=m.review_packet(seed,a,b,out)
+            self.assertEqual(c["pair_receipt_sha256"],m.digest((out/"pair-receipt.json").read_bytes()))
+            self.assertEqual(c["review_state"],"PENDING_CONTRACT_REVIEW_NOT_EXECUTABLE")
+            self.assertEqual(set(p.name for p in out.iterdir()),{"pair-receipt.json","pending-contract.json"})
+            with self.assertRaises(ValueError):m.contract_schema(c)
+            with self.assertRaises(FileExistsError):m.review_packet(seed,a,b,out)
+            seed["expected"]["candidate_native_sha256_prefix"]="f"*8
+            with self.assertRaises(ValueError):m.review_packet(seed,a,b,root/"wrong")
+            self.assertFalse((root/"wrong").exists())
+
+    def test_contract_fetch_immutable_review_branch(self):
+        import base64
+        def pin(k):
+            return dict(sha256=str(k)*64,size=10,run_id=str(k),revision=str(k)*40,release_id=k,asset_id=k+10)
+        profiles={r:{"role":r} for r in m.ROLES}
+        c=dict(schema="two.morwen.measurement.contract.v1",review_state="INDEPENDENTLY_REVIEWED_PRIVATE_MEASUREMENT_INPUTS",
+               archives=dict(standard=pin(1),morph=pin(2)),pair_receipt_sha256="a"*64,
+               profiles=profiles,profile_sha256={r:m.digest(m.encoded(v)) for r,v in profiles.items()})
+        raw=m.encoded(c)
+        calls=[]
+        def api(token,method,url):
+            calls.append(url)
+            if url==m.BASE:return dict(id=1420925740,private=True,full_name=m.DEST)
+            if url==m.BASE+"/git/ref/heads/"+m.CONTRACT_BRANCH:
+                return dict(ref="refs/heads/"+m.CONTRACT_BRANCH,object=dict(type="commit",sha="a"*40))
+            if url==m.BASE+"/contents/"+m.CONTRACT_PATH+"?ref="+"a"*40:
+                return dict(type="file",encoding="base64",content=base64.b64encode(raw).decode(),size=len(raw))
+            raise AssertionError(url)
+        self.assertEqual(m.fetch_contract(api,"synthetic",m.digest(raw)),c)
+        with self.assertRaises(ValueError):m.fetch_contract(api,"synthetic","0"*64)
+        self.assertFalse(any(url.endswith("/heads/main") for url in calls))
+
+    def test_failure_pack_allowlist_and_integrity(self):
+        from pathlib import Path
+        import json
+        import tempfile
+        import zipfile
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            session=root/"standard-session"
+            session.mkdir(mode=0o700)
+            (session/"export-started").write_bytes(b"STARTED")
+            (session/"startup.log").write_text("never include")
+            (session/"reopened-copy.vroid").write_bytes(b"never include")
+            role=root/"standard"
+            role.mkdir(mode=0o700)
+            for n in ("measurement-home","measurement-open-dialog","measurement-open-selected",
+                      "measurement-reopened-editor","export-editor"):
+                Image.new("RGB",(1024,768)).save(role/(n+".png"))
+            (role/"vrm-options.png").write_bytes(b"corrupt")
+            (role/"measurement.vrm").write_bytes(b"never include")
+            (role/"export-editor.txt").write_text("never include")
+            (role/"arbitrary.png").write_bytes(b"never include")
+            out=root/"failure.zip"
+            pin=m.failure_package(root,out,"a"*64,"1","b"*40)
+            self.assertEqual(pin,m.digest(out.read_bytes()))
+            with zipfile.ZipFile(out) as z:
+                self.assertIsNone(z.testzip())
+                names=set(z.namelist())
+                self.assertEqual(len(names),6)
+                self.assertNotIn("standard/measurement-home.png",names)
+                self.assertTrue(all(n.endswith(".png") or n.endswith(".json") for n in names))
+                receipt=json.loads(z.read("failure-receipt.json"))
+                self.assertEqual(receipt["roles"]["standard"]["markers"],["export-started"])
+                self.assertEqual(receipt["roles"]["standard"]["rejected"],["vrm-options"])
+                self.assertEqual(receipt["D4"],"NOT_ASSESSED")
+                hashes=json.loads(z.read("SHA256SUMS.json"))
+                self.assertEqual(set(hashes),names-{"SHA256SUMS.json"})
+                self.assertTrue(all(m.digest(z.read(n))==v for n,v in hashes.items()))
+            with self.assertRaises(FileExistsError):
+                m.failure_package(root,out,"a"*64,"1","b"*40)
+
+    def test_failure_pack_no_captures(self):
+        from pathlib import Path
+        import json
+        import tempfile
+        import zipfile
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            out=root/"failure.zip"
+            m.failure_package(root,out,"a"*64,"1","b"*40)
+            with zipfile.ZipFile(out) as z:
+                self.assertEqual(set(z.namelist()),{"failure-receipt.json","SHA256SUMS.json"})
+                receipt=json.loads(z.read("failure-receipt.json"))
+                self.assertEqual(receipt["roles"]["candidate"]["captures"],[])
+                self.assertFalse(receipt["formal_adoption"])
+
+    def test_readonly_fetch_review_packet(self):
+        import tempfile
+        from pathlib import Path
+        from blueprint_engine.tests.test_morwen_body_source_pair import PairTests
+        f=PairTests(); f.setUp()
+        _, receipt=f.verify()
+        archives={r:dict(a,release_id=i+10,asset_id=i+20) for i,(r,a) in enumerate(f.contract.items())}
+        seed=dict(schema="two.morwen.measurement.seed.v1",review_state="PENDING_CONTRACT_REVIEW_NOT_EXECUTABLE",
+                  formal_adoption=False,archives=archives,
+                  expected={r+"_native_sha256_prefix":v[:8] for r,v in receipt["source_sha256"].items()})
+        seed["expected"].update({r+"_head_size":v for r,v in receipt["head_size"].items()})
+        blobs={"standard":f.std,"morph":f.morph}
+        calls=[]
+        def api(token,method,url,**kwargs):
+            self.assertEqual(method,"GET")
+            calls.append(url)
+            if url==m.BASE:return dict(id=1420925740,private=True,full_name=m.DEST)
+            for role,a in archives.items():
+                kind,name=("standard","Morwen-clean-standard-native.zip") if role=="standard" else ("body","Morwen-clean-body-native.zip")
+                tag="morwen-clean-"+kind+"-native-run-"+a["run_id"]
+                if url==m.BASE+"/releases/tags/"+tag:
+                    return dict(id=a["release_id"],tag_name=tag,draft=False,prerelease=True,
+                                assets=[dict(id=a["asset_id"],name=name,state="uploaded",
+                                             size=a["size"],digest="sha256:"+a["sha256"])])
+                if url==m.BASE+"/releases/assets/"+str(a["asset_id"]):
+                    self.assertEqual(kwargs,dict(binary=True,limit=a["size"]))
+                    return blobs[role]
+            raise AssertionError(url)
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); p=root/"seed.json";p.write_bytes(m.encoded(seed))
+            pin=m.digest(p.read_bytes())
+            out=root/"review"
+            c=m.fetch_review_packet(p,pin,out,api,"synthetic")
+            self.assertEqual(c["review_state"],"PENDING_CONTRACT_REVIEW_NOT_EXECUTABLE")
+            self.assertEqual(set(x.name for x in root.iterdir()),{"seed.json","review"})
+            self.assertEqual(set(x.name for x in out.iterdir()),{"pair-receipt.json","pending-contract.json"})
+            self.assertEqual(len(calls),6)
+            with self.assertRaises(ValueError): m.fetch_review_packet(p,pin,out,api,"synthetic")
+            with self.assertRaises(ValueError): m.fetch_review_packet(p,"f"*64,root/"wrong",api,"synthetic")
+            self.assertEqual(len(calls),6)
+            blobs["morph"]=b"wrong"
+            with self.assertRaises(ValueError): m.fetch_review_packet(p,pin,root/"bad",api,"synthetic")
+            self.assertFalse((root/"bad").exists())
+            self.assertEqual(set(x.name for x in root.iterdir()),{"seed.json","review"})
+
+    def test_role_transfer_chunks_and_reconstruction(self):
+        from pathlib import Path
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            p=root/"role.zip"
+            p.write_bytes(b"x"*33*1024*1024)
+            pin=m.digest(p.read_bytes())
+            with patch.object(m.registry,"API_MAX",32*1024*1024):
+                rows=m.registration_files(root,p,pin,"api","1","standard")
+                self.assertEqual(len(rows),3)
+                self.assertEqual(rows,m.registration_files(root,p,pin,"api","1","standard"))
+                rows[0][0].write_bytes(b"wrong")
+                with self.assertRaises((ValueError,m.registry.BinregError)):
+                    m.registration_files(root,p,pin,"api","1","standard")
+
+    def test_registration_readback_exact_all_parts(self):
+        from pathlib import Path
+        files=[(Path("a"),"a","a"*64,10),(Path("b"),"b","b"*64,20)]
+        req={"branch":"asset/test"}
+        good=dict(visibility="private",branch=req["branch"],status="REGISTERED",
+                  readback=[dict(dest=d,sha256=h,size=n,ok=True) for _,d,h,n in files])
+        m.verify_registration(good,files,req)
+        for bad in (dict(good,visibility="public"),dict(good,readback=good["readback"][:1]),
+                    dict(good,readback=[dict(good["readback"][0],sha256="c"*64),good["readback"][1]])):
+            with self.assertRaises(ValueError):m.verify_registration(bad,files,req)
+
+    def test_recover_missing_receipt_only_after_exact_readback(self):
+        from pathlib import Path
+        import base64, json, tempfile, os
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); p=root/"role.zip"; p.write_bytes(b"verified synthetic package")
+            h=m.digest(p.read_bytes()); n=p.stat().st_size
+            files=[(p,"assets/candidates/test/role.zip",h,n)]
+            req=dict(schema="binreg/1",repo=m.DEST,base="main",branch="asset/test",
+                pr=dict(open=False,automerge=False),files=[dict(src=p.name,dest=files[0][1],
+                    sha256=h,approval="candidate-private",rights="synthetic")])
+            rp=root/"request.json"; rp.write_bytes(m.encoded(req))
+            writes=[]; store={}; valid=[True]
+            class FakeGH:
+                def __init__(self,repo): self.repo=repo
+                def visibility(self): return ("private","main",{})
+                def ref_sha(self,ref): return "a"*40
+                def call(self,method,path,**kwargs):
+                    if not store: return None
+                    return {"content":base64.b64encode(next(iter(store.values()))).decode()}
+            def readback(gh,branch,entries):
+                return [dict(dest=files[0][1],sha256=h if valid[0] else "0"*64,size=n,ok=valid[0])]
+            def commit(gh,route,base,branch,items,message,**kwargs):
+                writes.append((branch,items[0][0]))
+                store.update(items)
+                return ("b"*40,"a"*40)
+            before={k:os.environ.get(k) for k in ("GITHUB_TOKEN","GH_TOKEN")}
+            with patch.object(m.registry,"GH",FakeGH),patch.object(m.registry,"verify_api",readback),patch.object(m.registry,"commit_items",commit):
+                valid[0]=False
+                with self.assertRaises(ValueError): m.recover_receipt(root,"synthetic",rp,req,"api",files)
+                self.assertEqual(writes,[])
+                valid[0]=True
+                m.recover_receipt(root,"synthetic",rp,req,"api",files)
+                self.assertEqual(len(writes),1)
+                self.assertEqual(json.loads(next(iter(store.values())))["files"][0]["sha256"],h)
+                m.recover_receipt(root,"synthetic",rp,req,"api",files)
+                self.assertEqual(len(writes),1)
+            self.assertEqual({k:os.environ.get(k) for k in before},before)

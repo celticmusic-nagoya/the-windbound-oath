@@ -67,6 +67,7 @@ jobs:
           test "$(git hash-object tools/production_qa/morwen_w125_save_return.py)" = f927d3f5e510bb9c76607178a086cf26d4476a59
           python3 -m venv "$RUNNER_TEMP/w128-venv"
           "$RUNNER_TEMP/w128-venv/bin/pip" install --only-binary=:all: 'Pillow==12.3.0' 'numpy>=2.0,<3'
+          PYTHONPATH=tools "$RUNNER_TEMP/w128-venv/bin/python" -m unittest blueprint_engine.tests.test_morwen_clean_measurement_worker
           "$RUNNER_TEMP/w128-venv/bin/python" tools/production_qa/test_morwen_w128_guide.py
           "$RUNNER_TEMP/w128-venv/bin/python" tools/production_qa/test_morwen_public_recovery_guide_measure.py
           python3 -m py_compile tools/production_qa/morwen_w167_workcopy.py
@@ -340,3 +341,120 @@ jobs:
         run: python3 tools/production_qa/morwen_public_recovery_clean_body_preserve.py preserve-camera-failure
   # Historical RESET08 recovery is retained in Git history. Do not dispatch it
   # alongside the director-approved fresh source-free character candidate.
+
+  clean-body-measurement:
+    # Candidate only: distinct approved main-push prefix, same protected environment.
+    # The first commit-message line binds the independently reviewed private contract.
+    if: >-
+      github.repository == 'celticmusic-nagoya/the-windbound-oath' &&
+      github.event.repository.private == false &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == '315379131' &&
+      github.run_attempt == 1 &&
+      vars.MORWEN_PRIVATE_TRANSFER_APPROVED == 'true' &&
+      startsWith(github.event.head_commit.message, '[MORWEN-CLEAN-MEASUREMENT] ')
+    needs: [test, vision-fixture]
+    runs-on: macos-15
+    timeout-minutes: 45
+    environment: two-private-preservation
+    permissions:
+      contents: read
+    env:
+      PYTHONPATH: ${{ github.workspace }}/tools
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3757fdd6ee6b41e4bc0aba12705ef1d431fea6fb
+          path: qualified-vroid
+          persist-credentials: false
+      - name: Verify qualified controls and isolated runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = macOS
+          test "$(uname -m)" = arm64
+          test -z "${DEST_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}"
+          test "$(git -C qualified-vroid hash-object tools/production_qa/macos_gui.swift)" = 025f55ba45c67369f52d99f32be5b7b679b29f7c
+          test "$(git hash-object tools/private-preservation/release_transport.py)" = a9c2d1a28e649b76608129636b294f6e2b45c97a
+          test "$(git hash-object tools/production_qa/morwen_public_recovery_clean_body_preserve.py)" = 457ef8b55164e24f945dd8bbc99f58949a175dcb
+          swiftc qualified-vroid/tools/production_qa/macos_gui.swift -o "$RUNNER_TEMP/two-gui"
+          python3 -m venv "$RUNNER_TEMP/measurement-venv"
+          "$RUNNER_TEMP/measurement-venv/bin/pip" install --only-binary=:all: 'Pillow==12.3.0'
+          "$RUNNER_TEMP/measurement-venv/bin/python" -m unittest blueprint_engine.tests.test_morwen_clean_measurement_worker
+          mkdir -p "$HOME/Documents"
+      - name: Verify reviewed private contract and source bytes before app launch
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+        run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker prepare'
+      - name: Install exact previously qualified signed VRoid
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          (
+            curl --fail --location --proto '=https' --max-time 420 --output "$RUNNER_TEMP/vroid.dmg" 'https://download.vroid.com/dist/2cbXSb76Bf/VRoidStudio-v2.16.0-mac.dmg'
+            echo "d3d8900b6397e9ed7cea640c679b07dfff011eb9fc393533e26419f5fcf546f6  $RUNNER_TEMP/vroid.dmg" | shasum -a 256 -c
+            hdiutil verify "$RUNNER_TEMP/vroid.dmg"
+            mkdir "$RUNNER_TEMP/vroid-mount"
+            hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/vroid-mount" "$RUNNER_TEMP/vroid.dmg"
+            app="$(find "$RUNNER_TEMP/vroid-mount" -maxdepth 2 -name '*.app' -print -quit)"
+            test -n "$app"
+            codesign --verify --deep --strict "$app"
+            spctl --assess --type execute -vv "$app"
+            ditto "$app" "$RUNNER_TEMP/VRoidStudio.app"
+            hdiutil detach "$RUNNER_TEMP/vroid-mount"
+          ) > install.log 2>&1 || { echo CLEAN_QUALIFICATION_INSTALL_BLOCKED; exit 1; }
+          echo CLEAN_QUALIFICATION_SIGNED_INSTALL_PASS
+      - name: Restore reopen and export standard without credentials
+        id: gui_standard
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          "$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker gui standard
+      - name: Preserve standard privately before any further GUI work
+        id: preserve_standard
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+        run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker preserve-role standard'
+      - name: Recover standard registration once without launching VRoid
+        if: failure() && steps.preserve_standard.outcome == 'failure'
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+        run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker recover-role standard'
+      - name: Restore reopen and export candidate without credentials
+        id: gui_candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          "$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker gui candidate
+      - name: Preserve candidate privately before any further GUI work
+        id: preserve_candidate
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+        run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker preserve-role candidate'
+      - name: Recover candidate registration once without launching VRoid
+        if: failure() && steps.preserve_candidate.outcome == 'failure'
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+        run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker recover-role candidate'
+      - name: Preserve bounded observed GUI failure evidence privately
+        if: failure() && (steps.gui_standard.outcome == 'failure' || steps.gui_candidate.outcome == 'failure')
+        env:
+          DEST_TOKEN: ${{ secrets.TWO_HANDOFF_RELEASE_WRITE_TOKEN }}
+          MORWEN_PRIVATE_TRANSFER_APPROVED: ${{ vars.MORWEN_PRIVATE_TRANSFER_APPROVED }}
+        run: '"$RUNNER_TEMP/measurement-venv/bin/python" -m blueprint_engine.morwen_clean_measurement_worker preserve-failure'
