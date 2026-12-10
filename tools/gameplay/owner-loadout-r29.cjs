@@ -2,8 +2,8 @@
 const PINS={
   "js/battle-field-loadout-candidate.js": {
     "path": "js/battle-field-loadout-candidate.js",
-    "ref": "e1c338dd1327ee459e5df467adf2089ff5b1f0ad",
-    "sha": "fa805fd09c76e7d58c6717ee9e3ce053e5b15adb"
+    "ref": "ea2443aabe39e66f3efc74c0fa37ef094f4140f4",
+    "sha": "c94141911bec3db52c41734db5ffa6a967cb1674"
   },
   "js/party-formation-candidate.js": {
     "path": "js/party-formation-candidate.js",
@@ -72,8 +72,8 @@ function verify(files,log=console.log){
  eq(f.inventory.add('leather_armor',1),true);eq(f.equipment.equip('aidan','leather_armor').ok,true);
  eq(f.inventory.add('bronze_ring',1),true);eq(f.equipment.equip('fiona','bronze_ring').ok,true);
  let q=prep(f,rows,old,['fiona.windbloom']);eq(q.accepted,true);eq(q.current(),true);eq(q.snapshot.stats.aidan.atk,30);eq(q.snapshot.stats.aidan.def,24);eq(q.snapshot.stats.fiona.maxHp,126);eq(q.snapshot.profiles.aidan,'attack');eq(q.snapshot.profiles.fiona,null);eq(q.snapshot.stock,{potion:4,ether:2,antidote:0});eq(q.options.rows.fiona,'back');eq(q.options.charStats('aidan').def,24);eq(Object.isFrozen(q.snapshot.stats.aidan),true);
- f.inventory.take('potion');eq(q.current(),false);eq(q.snapshot.stock.potion,4);f.inventory.add('potion');eq(q.current(),true);rows.fiona='front';eq(q.current(),false);rows.fiona='back';eq(q.current(),true);
- f.partyManager.members.aidan.level++;eq(q.current(),false);f.partyManager.members.aidan.level--;eq(q.current(),true);
+ f.inventory.take('potion');eq(q.current(),false);eq(q.snapshot.stock.potion,4);f.inventory.add('potion');eq(q.current(),false);q=prep(f,rows);eq(q.current(),true);rows.fiona='front';eq(q.current(),false);rows.fiona='back';eq(q.current(),false);q=prep(f,rows);eq(q.current(),true);
+ f.partyManager.members.aidan.level++;eq(q.current(),false);f.partyManager.members.aidan.level--;eq(q.current(),false);q=prep(f,rows);eq(q.current(),true);
  eq(f.equipment.unequip('fiona','accessory1').ok,true);eq(q.current(),false);eq(q.snapshot.stats.fiona.maxHp,126);
  f=fixture();f.partyManager.join('liam');f.partyManager.setActive(['liam']);f.partyManager.members.liam.level=5;
  eq(f.inventory.add('scout_bow'),true);eq(prep(f).reason,'rollback_catalog');eq(f.equipment.equip('liam','scout_bow').ok,true);eq(prep(f).reason,'rollback_catalog');
