@@ -7,6 +7,7 @@ on:
       - 'tools/map_blender/lind/home/probe_home_pbr_glb.py'
       - 'tools/map_blender/lind/home/probe_home_atlas_compare.py'
       - 'tools/map_blender/lind/home/build_home_lod2_shell.py'
+      - 'tools/map_blender/lind/home/build_home_lod1_baked.py'
       - '.github/workflows/lind-home-lod1-probe.yml'
 permissions:
   contents: read
@@ -29,6 +30,7 @@ jobs:
             tools/map_blender/lind/home/probe_home_pbr_glb.py
             tools/map_blender/lind/home/probe_home_atlas_compare.py
             tools/map_blender/lind/home/build_home_lod2_shell.py
+            tools/map_blender/lind/home/build_home_lod1_baked.py
             tools/map_blender/lind/home/texture_sources.json
             tools/map_blender/lind/home/qa_aidan_house.py
             docs/production/lind/home/arch-kit-contract.v1.json
@@ -51,15 +53,16 @@ jobs:
           test "$(git hash-object tools/map_blender/lind/home/texture_sources.json)" = 78d0a4ccda192b2e9a4c615ab0ea17d91ea523ec
           sha256sum assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend
           bash qualified-installer/tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender530"
-      # Atlas comparison completed in run 48472953316 (artifact 16367251906); not rerun unchanged.
-      - name: LOD2_far exterior shell from exact LOD0 source, bake, GLB roundtrip, matched far renders
+      # Atlas comparison: run 48472953316 / artifact 16367251906. LOD2_far: run 48475178991 / artifact 16366803855. Not rerun unchanged.
+      - name: Exterior LOD1 full PBR bake (V2 method, LOD0-baked roof slab), GLB roundtrip, LOD0/LOD1 matched renders
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/blender530/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/home/build_home_lod2_shell.py -- assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend tools/map_blender/lind/home/texture_sources.json docs/production/lind/home/arch-kit-contract.v1.json "$RUNNER_TEMP/home-texture-candidate" | tee "$RUNNER_TEMP/lod2.log"
-          grep -q HOME_LOD2_FAR_COMPLETE "$RUNNER_TEMP/lod2.log"
+          "$RUNNER_TEMP/blender530/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/home/build_home_lod1_baked.py -- assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend tools/map_blender/lind/home/texture_sources.json docs/production/lind/home/arch-kit-contract.v1.json "$RUNNER_TEMP/home-texture-candidate" | tee "$RUNNER_TEMP/lod1.log"
+          grep -q HOME_LOD1_BAKED_COMPLETE "$RUNNER_TEMP/lod1.log"
           out="$RUNNER_TEMP/home-atlas-evidence"; mkdir -p "$out"
-          cp -r "$RUNNER_TEMP/home-texture-candidate/lod2" "$RUNNER_TEMP/home-texture-candidate/lod2glb" "$RUNNER_TEMP/home-texture-candidate/lod2render" "$out/"
-          cp "$RUNNER_TEMP/home-texture-candidate/HOME_LOD2_FAR_SUMMARY.json" "$RUNNER_TEMP/lod2.log" "$out/"
+          cd "$RUNNER_TEMP/home-texture-candidate"
+          cp -r lod1atlas lod1_roof_slab lod1glb lod1render "$out/"
+          cp HOME_LOD1_EXTERIOR_BAKED_SUMMARY.json "$RUNNER_TEMP/lod1.log" "$out/"
           (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
           echo "EVIDENCE_FILES=$(wc -l < "$out/SHA256SUMS")"
       # Derived only from the already-public candidate .blend and Poly Haven CC0-1.0 textures (texture_sources.json).

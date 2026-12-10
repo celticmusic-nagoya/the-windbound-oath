@@ -62,8 +62,9 @@ def build_proxy():
 GLASS_DARK=(.035,.038,.045,1)   # dark interior seen through crown glass at distance (LOD0 renders read near-black)
 AO_DISTANCE=.25                   # local cavity/overlap occlusion only (slate laps, joints), not ground or eaves
 AO_STRENGTH=.7                    # non-directional occlusion only; no directional light baked into Base Color
-def selected_bake(low,kind,sources,root):
-    im=bpy.data.images.new("LOD2_"+kind,width=SIZE,height=SIZE,alpha=False,float_buffer=False)
+def selected_bake(low,kind,sources,root,size=None,prefix="LOD2"):
+    SIZE=size or globals()["SIZE"]
+    im=bpy.data.images.new(prefix+"_"+kind,width=SIZE,height=SIZE,alpha=False,float_buffer=False)
     im.colorspace_settings.name="sRGB" if kind=="Base Color" else "Non-Color"
     # Unfilled texels must decode to a flat normal, not (0,0,0) -> back-facing normal (black specks seen in run 48472953316).
     fill=(.5,.5,1.,1.) if kind=="Normal" else (1.,1.,1.,1.) if kind=="AO" else (0.,0.,0.,1.)
@@ -97,7 +98,7 @@ def selected_bake(low,kind,sources,root):
         assert "FINISHED" in bpy.ops.object.bake(type={"Normal":"NORMAL","AO":"AO"}.get(kind,"EMIT"),use_selected_to_active=True,cage_extrusion=.35,
                                                  max_ray_distance=.8,margin=4,margin_type="EXTEND",use_clear=False,uv_layer="UVMap")
         p=np.empty(SIZE*SIZE*4,np.float32);im.pixels.foreach_get(p);assert np.isfinite(p).all()
-        dest=root/"lod2"/("LOD2_"+kind.replace(" ","_")+".png");dest.parent.mkdir(exist_ok=True)
+        dest=root/prefix.lower()/(prefix+"_"+kind.replace(" ","_")+".png");dest.parent.mkdir(exist_ok=True)
         im.filepath_raw=str(dest);im.file_format="PNG";im.save();im.pack()
         return im,p.reshape(SIZE,SIZE,4)
     finally:
