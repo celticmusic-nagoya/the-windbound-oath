@@ -1,0 +1,40 @@
+'use strict';
+const T = require('../js/battle-tactics-candidate.js');
+const I = require('../js/battle-action-input-candidate.js');
+function testInput(I,T){
+  let n=0;const eq=(a,b)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw Error(JSON.stringify({a,b}));n++};
+  const yes=x=>eq(Boolean(x),true),bad=fn=>{let failed=false;try{fn()}catch(e){failed=true}yes(failed)};
+  const m=(profile={})=>I.createMagic({token:'g1:a2',actorId:'fiona',opensAt:100,profile});
+  const e=(i,dir=1,extra={})=>({token:'g1:a2',actorId:'fiona',action:'amplify',pointerId:1,primary:true,at:100+i*40,x:.5+.32*Math.cos(i*Math.PI/16*dir),y:.5+.32*Math.sin(i*Math.PI/16*dir),...extra});
+  function draw(w,dir=1,transform=(p)=>p,steps=32){w.begin(transform(e(0,dir),0));for(let i=1;i<steps;i++)w.sample(transform(e(i,dir),i));return w.end(transform(e(steps,dir),steps))}
+  let w=m(),r=draw(w);eq(r.success,true);eq(r.factor,1.3);eq(T.resolveDamage({base:100,timing:r}),130);eq(w.end(e(32)).reason,'consumed');
+  eq(draw(m(),-1).success,true);
+  eq(draw(m(),1,(p,i)=>({...p,x:p.x+(i%2?.02:0)})).success,true);
+  eq(draw(m(),1,p=>({...p,x:.5+(p.x-.5)*.3,y:.5+(p.y-.5)*.3})).success,false);
+  eq(draw(m(),1,p=>({...p,x:p.x+.15})).success,false);
+  eq(draw(m(),1,p=>p,16).success,false);
+  eq(draw(m(),1,(p,i)=>({...p,at:100+i})).success,false);
+  w=m();w.begin(e(0));w.sample(e(16));eq(w.end(e(32)).success,false);
+  w=m();eq(w.begin(e(0,1,{token:'old'})).reason,'identity');eq(w.begin(e(0)).accepted,true);
+  eq(w.sample(e(1,1,{pointerId:2})).reason,'pointer');eq(w.sample(e(1,1,{primary:false})).reason,'pointer');
+  eq(w.sample(e(1,1,{actorId:'other'})).reason,'identity');eq(w.sample(e(1,1,{action:'weakshot'})).reason,'identity');
+  eq(w.sample(e(1,1,{at:99})).reason,'time');eq(w.sample(e(1,1,{x:NaN})).reason,'coordinates');
+  eq(w.begin(e(1)).reason,'already_started');eq(w.expire(2700).reason,'timeout');eq(w.result.factor,1);eq(w.end(e(32)).reason,'consumed');
+  w=m();w.begin(e(0));eq(w.cancel().reason,'cancelled');eq(w.sample(e(1)).reason,'consumed');
+  w=m();w.begin(e(0));w.sample(e(1,1,{at:2701}));eq(w.result.success,false);
+  w=m({factor:1.6,tolerance:.1});eq(draw(w).factor,1.6);
+  bad(()=>m({radius:0}));bad(()=>m({durationMs:NaN}));bad(()=>m({factor:4}));bad(()=>m({radius:.4,tolerance:.14}));
+  const aim=(profile={})=>I.createAim({token:'g1:a3',actorId:'liam',opensAt:100,profile});
+  const tap=(at,extra={})=>({token:'g1:a3',actorId:'liam',action:'weakshot',at,...extra});
+  let a=aim();eq(a.radiusAt(100),1);eq(a.radiusAt(1600),.1);eq(a.radiusAt(1950),1);yes(a.radiusAt(800)>a.radiusAt(1400));
+  eq(a.submit(tap(1600,{token:'old'})).accepted,false);eq(a.submit(tap(1600,{repeat:true})).accepted,false);
+  eq(a.submit(tap(1600)).success,true);eq(a.submit(tap(1600)).reason,'consumed');eq(T.resolveDamage({base:100,timing:a.result}),145);
+  a=aim();eq(a.submit(tap(1505)).success,true);a=aim();eq(a.submit(tap(1695)).success,true);
+  a=aim();eq(a.submit(tap(1504)).success,false);eq(T.resolveDamage({base:100,timing:a.result}),100);
+  a=aim();eq(a.submit(tap(1696)).success,false);
+  a=aim();eq(a.expire(1949),null);eq(a.expire(1950).factor,1);eq(a.submit(tap(1600)).reason,'consumed');
+  a=aim({windowMs:160,factor:1.6});eq(a.submit(tap(1750)).factor,1.6);
+  bad(()=>aim({windowMs:400}));bad(()=>aim({durationMs:0}));bad(()=>aim({minRadius:0}));
+  return n;
+}
+console.log('GAMEPLAY-R02 input assertions PASS: '+testInput(I,T));

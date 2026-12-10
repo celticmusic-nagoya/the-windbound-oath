@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TWO | Action Lab R02</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111b23;color:#eee6d6;font:16px/1.5 system-ui,sans-serif}main{max-width:560px;margin:auto;padding:18px}h1{font-size:22px;letter-spacing:.08em;color:#e2c993}p{margin:8px 0}button{font:inherit;min-height:48px;padding:8px 14px;border:1px solid #a48b61;border-radius:8px;color:inherit;background:#293744}button:focus-visible{outline:3px solid #fff}nav{display:flex;gap:8px;flex-wrap:wrap}#stage{display:block;width:min(100%,330px);aspect-ratio:1;margin:16px auto;touch-action:none;user-select:none;background:#0b141c;border:1px solid #57685e;border-radius:14px}#result{min-height:3em;text-align:center;color:#e2c993}#instruction{min-height:3em}small{color:#b4bdbe}.controls{display:flex;justify-content:center;gap:10px}progress{width:100%;accent-color:#dbc188}svg text{pointer-events:none}
+</style></head><body><main><h1>WINDBOUND OATH / ACTION LAB</h1><small>開発用・仮調整値。本編／セーブとは非接続。</small>
+<nav><button id="magic">魔力増幅</button><button id="aim">ウィークショット</button></nav>
+<p id="instruction">試したいアクションを選択してください。</p><progress id="meter" max="1" value="0" aria-label="残り時間"></progress>
+<svg id="stage" viewBox="0 0 100 100" role="img" aria-label="魔法陣または照準の操作面">
+<g id="glyph" visibility="hidden"><circle cx="50" cy="50" r="32" fill="none" stroke="#477c80" stroke-width="17" opacity=".24"/><circle cx="50" cy="50" r="32" stroke="#d8c18b" stroke-width=".8" fill="none" stroke-dasharray="2 1"/><path d="M50 23 L73 63 L27 63 Z" fill="none" stroke="#477c80" opacity=".5"/><circle cx="50" cy="18" r="2.5" fill="#e8d099"/><polyline id="trace" points="" fill="none" stroke="#b9f7e2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g id="sight" visibility="hidden"><circle cx="50" cy="50" r="38" stroke="#6e806e" fill="none" stroke-dasharray="2 2"/><circle cx="50" cy="50" r="4" fill="#e8ce86" opacity=".65"/><path d="M44 50 H56 M50 44 V56" stroke="#e8ce86" stroke-width=".6"/><circle id="ring" cx="50" cy="50" r="38" stroke="#e8ce86" stroke-width="1.5" fill="none"/></g></svg>
+<div id="result" role="status" aria-live="polite">未開始</div><div class="controls"><button id="retry">もう一度</button><button id="skip">通常行動</button></div><p><small>マウス・タッチ対応。照準は Enter / Space でも入力できます。失敗しても通常威力。</small></p></main>
+<script src="../js/battle-tactics-candidate.js"></script><script src="../js/battle-action-input-candidate.js"></script><script>
+'use strict';
+const $=id=>document.getElementById(id),stage=$('stage'),I=window.BattleActionInputCandidate,T=window.BattleTacticsCandidate;
+let mode=null,session=null,seq=0,token='',start=0,activePointer=null,points=[],raf=0;
+function stop(){cancelAnimationFrame(raf);if(session&&!session.result)session.cancel();if(activePointer!==null&&stage.hasPointerCapture(activePointer))stage.releasePointerCapture(activePointer);activePointer=null;}
+function begin(m){stop();mode=m;token='preview:'+ ++seq;start=performance.now();points=[];$('trace').setAttribute('points','');$('glyph').setAttribute('visibility',m==='magic'?'visible':'hidden');$('sight').setAttribute('visibility',m==='aim'?'visible':'hidden');session=m==='magic'?I.createMagic({token,actorId:'demo',opensAt:start}):I.createAim({token,actorId:'demo',opensAt:start});$('instruction').textContent=m==='magic'?'光の円を一筆でなぞって閉じる。三角形は装飾です。':'照準が中央に最も絞られた瞬間にクリック／タップ。';$('result').textContent='入力受付中';tick();}
+function tick(){if(!session||session.result)return;const now=performance.now();$('meter').value=Math.max(0,(session.closesAt-now)/(session.closesAt-start));if(mode==='aim')$('ring').setAttribute('r',38*session.radiusAt(now));const r=session.expire(now);if(r)show(r);else raf=requestAnimationFrame(tick);}
+function show(r){cancelAnimationFrame(raf);$('result').textContent=r.success?'成功！ 威力 '+T.resolveDamage({base:100,timing:r})+'%':'通常威力 100%';if(activePointer!==null&&stage.hasPointerCapture(activePointer))stage.releasePointerCapture(activePointer);activePointer=null;}
+function coords(ev){const r=stage.getBoundingClientRect();return {token,actorId:'demo',action:'amplify',pointerId:ev.pointerId,primary:ev.isPrimary,at:performance.now(),x:(ev.clientX-r.left)/r.width,y:(ev.clientY-r.top)/r.height};}
+function add(p){points.push((p.x*100)+','+(p.y*100));$('trace').setAttribute('points',points.join(' '));}
+function fire(repeat=false){if(mode!=='aim'||!session||session.result)return;const r=session.submit({token,actorId:'demo',action:'weakshot',at:performance.now(),repeat});if(r.accepted)show(r);}
+stage.addEventListener('pointerdown',ev=>{if(!session||session.result||!ev.isPrimary||ev.button!==0)return;ev.preventDefault();if(mode==='aim'){fire();return}const p=coords(ev);if(session.begin(p).accepted){activePointer=ev.pointerId;stage.setPointerCapture(ev.pointerId);add(p);}});
+stage.addEventListener('pointermove',ev=>{if(mode!=='magic'||activePointer!==ev.pointerId||session.result)return;const p=coords(ev);if(session.sample(p).accepted)add(p);});
+stage.addEventListener('pointerup',ev=>{if(mode!=='magic'||activePointer!==ev.pointerId||session.result)return;const p=coords(ev),r=session.end(p);if(r.accepted){add(p);show(r);}});
+stage.addEventListener('pointercancel',ev=>{if(activePointer===ev.pointerId&&session&&!session.result)show(session.cancel());});
+stage.addEventListener('lostpointercapture',ev=>{if(activePointer===ev.pointerId&&session&&!session.result)show(session.cancel());});
+document.addEventListener('keydown',ev=>{if(mode==='aim'&&session&&!session.result&&!ev.target.closest('button,input')&&['Enter',' '].includes(ev.key)){ev.preventDefault();fire(ev.repeat);}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&session&&!session.result)show(session.cancel());});
+$('magic').onclick=()=>begin('magic');$('aim').onclick=()=>begin('aim');$('retry').onclick=()=>begin(mode||'magic');$('skip').onclick=()=>{if(session&&!session.result)show(session.cancel());};
+</script></body></html>
