@@ -37,7 +37,7 @@ function createEffectEngine(S,R,T,I){
   const states=new Map(),effects=new Map(),allowed=enabledSkills.filter(id=>Object.hasOwn(defaults,id)),events=[];
   for(const u of units){
    if(!['front','back'].includes(u.row??'front')||!valid(u.maxHp,1,100000)||!valid(u.hp,0,u.maxHp)||!valid(u.maxMp,0,100000)||!valid(u.mp,0,u.maxMp)||!valid(u.atk,0,100000)||!valid(u.def,0,100000)||!valid(u.mag,0,100000)||!valid(u.maxBreak??0,0,100000)||!valid(u.break??u.maxBreak??0,0,u.maxBreak??0)||!Number.isInteger(u.resonance??0)||!valid(u.resonance??0,0,3))throw RangeError('stats');
-   if(!valid(u.cri??5,0,100)||!valid(u.drain??0,0,1))throw RangeError('combat stats');
+   if(!valid(u.cri??5,0,100)||!valid(u.drain??0,0,1)||u.flags?.enemySkills!==undefined&&(!Array.isArray(u.flags.enemySkills)||u.flags.enemySkills.some(id=>!['enemy.burst','enemy.frenzy'].includes(id))))throw RangeError('combat stats');
    states.set(u.id,{...u,flags:{...u.flags,enemySkills:Object.freeze([...(u.flags?.enemySkills??[])])},maxBreak:u.maxBreak??0,break:u.break??u.maxBreak??0,resonance:u.resonance??0,broken:advancedRules&&u.side==='enemy'&&(u.maxBreak??0)>0&&(u.break??u.maxBreak)===0});effects.set(u.id,new Map());
   }
   let round=0,queue=null,pending=null,phase='idle',closed=false;
@@ -128,7 +128,7 @@ function createEffectEngine(S,R,T,I){
      const critical=advancedRules&&a.critical&&(u.cri??5)>0&&random()<(u.cri??5)/100;
      for(let i=0;i<(d.hits??1)&&live(id);i++)out.push(strike(u.id,id,base,kind,skill.target==='enemy_single',input?.result,inputActor,critical));
      const loss=d.breakLoss??(advancedRules&&u.side==='party'&&a.skillId==='attack'?10:0);
-     if(loss&&live(id)){const b=get(id),before=b.break;if(!advancedRules||!b.broken){b.break=Math.max(0,b.break-loss);const broken=before>0&&b.break===0;if(advancedRules&&broken&&b.side==='enemy')b.broken=true;out.push({target:id,breakLoss:before-b.break,broken})}}
+     if(loss&&live(id)&&(!advancedRules||get(id).maxBreak>0&&out.some(x=>x.target===id&&x.damage>0))){const b=get(id),before=b.break;if(!advancedRules||!b.broken){b.break=Math.max(0,b.break-loss);const broken=before>0&&b.break===0;if(advancedRules&&broken&&b.side==='enemy')b.broken=true;out.push({target:id,breakLoss:before-b.break,broken})}}
     }
     if(d.status&&live(id)){
      const mag=rhythm?R.amplifyBuff(d.magnitude,rhythm.result,d.status==='eva_up'?.5:1):d.magnitude;
