@@ -56,7 +56,7 @@ function createEffectEngine(S,R,T,I){
    if(!valid(now,0,Number.MAX_SAFE_INTEGER/2-60000))return reject('clock');
    const a=queue.next(token);if(!a.accepted)return a;
    const d=defaults[a.skillId]??{},u=get(a.actorId);
-   if(advancedRules&&u.broken){u.broken=false;u.break=u.maxBreak;queue.update(u.id,{[a.cost.key]:u[a.cost.key]});events.push(Object.freeze({accepted:false,reason:'break_skip',actorId:u.id}));return reject('break_skip')}
+   if(advancedRules&&u.broken){u.broken=false;u.break=u.maxBreak;queue.update(u.id,{[a.cost.key]:u[a.cost.key]});events.push(Object.freeze({accepted:false,reason:'break_skip',actorId:u.id}));return Object.freeze({accepted:false,reason:'break_skip',actorId:u.id})}
    if(d.resonanceRequired&&u.resonance<d.resonanceRequired){queue.update(u.id,{[a.cost.key]:u[a.cost.key]});return reject('resonance')}
    let rhythm=null;if(a.timing==='rhythm_buff')rhythm=R.create({token:a.actionId,actorId:a.actorId,opensAt:now,profile:rhythmProfile});
    let input=null,inputActor=a.actorId,mode=timedActions?a.timing:null,impactAt=null,closesAt=null;
