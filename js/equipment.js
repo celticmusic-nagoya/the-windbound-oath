@@ -9,13 +9,15 @@
 (function () {
   'use strict';
   const E = window.EquipmentData, I = () => window.Inventory, state = {};
-  const def = id => E.items[id] || null;
+  const def = id => Object.prototype.hasOwnProperty.call(E.items,id) ? E.items[id] : null;
+  const validActor = c => ['aidan','fiona','liam','morwen','dwarf','dancer'].includes(c);
   const worn = c => (state[c] || (state[c] = {}));
   const fits = (slot, d) => slot === d.slot || (d.slot === 'accessory' && /^accessory[12]?$/.test(slot));
   const sockets = s => s === 'accessory' ? ['accessory1', 'accessory2'] : [s];
   let unlocked = false;
   const lockedAt = (c, s) => { const d = def(worn(c)[s]); return !!(d && d.locked); };
   function why(c, id, slot) {
+    if (!validActor(c)) return 'not_allowed';
     const d = def(id); if (!d) return 'unknown_item';
     if (slot && !fits(slot, d)) return 'wrong_slot';
     if (d.equipBy && !d.equipBy.includes(c)) return 'not_allowed';
@@ -33,13 +35,19 @@
     const s = d.slot === 'accessory' ? (slot && /^accessory[12]$/.test(slot) ? slot : (sockets('accessory').find(k => !w[k]) || 'accessory1')) : d.slot;
     if (lockedAt(c, s)) return {ok: false, reason: 'locked'};
     const prev = w[s] || null;
-    I().take(id, 1); if (prev) I().add(prev, 1);
+    if (d.locked) return {ok:false,reason:'locked'};
+    // A same-item swap frees one space; a different item must have space before any mutation.
+    if (prev && prev !== id && I().count(prev) >= 99) return {ok:false,reason:'max'};
+    if (!I().take(id, 1)) return {ok:false,reason:'not_in_bag'};
+    if (prev) I().add(prev, 1);
     w[s] = id; if (s === 'weapon') syncVariant(c);
     emit({id: c, slot: s, item: id, prev}); return {ok: true, slot: s, prev};
   }
   function unequip(c, slot) {
+    if (!validActor(c) || !E.slots.includes(slot)) return {ok:false,reason:'wrong_slot'};
     const w = worn(c), prev = w[slot]; if (!prev) return {ok: false, reason: 'empty'};
     if (lockedAt(c, slot)) return {ok: false, reason: 'locked'};
+    if (I().count(prev) >= 99) return {ok:false,reason:'max'};
     delete w[slot]; I().add(prev, 1); if (slot === 'weapon') syncVariant(c);
     emit({id: c, slot, item: null, prev}); return {ok: true, prev};
   }
