@@ -12,6 +12,8 @@ on:
       - 'tools/map_blender/lind/buildings/village_layout_probe.py'
       - 'tools/map_blender/lind/buildings/village_cohesion_compare.py'
       - 'tools/map_blender/lind/buildings/kit_wall_tvc_export.py'
+      - 'tools/map_blender/lind/buildings/kit_roof_tvc_export.py'
+      - 'tools/map_blender/lind/buildings/kit_tvc_common.py'
 permissions:
   contents: read
 concurrency:
@@ -52,17 +54,16 @@ jobs:
           set -euo pipefail
           test "$(git hash-object qualified-installer/tools/production_qa/install_blender_530.sh)" = 2c29cda71eae9d971a36a503149f302527fbb763
           bash qualified-installer/tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender"
-      # Layout/interface measurement: runs 47519232700 etc. Cohesion A/B: run 48488787133 (artifact 16373781952). Not rerun unchanged.
-      - name: Kit wall field -> GLB with shared texture identity + per-building COLOR_0 (peaceful)
+      # Layout: runs 47519232700 etc. Cohesion A/B: run 48488787133. Walls TVC: run 48492377803 (artifact 16375498484). Not rerun unchanged.
+      - name: Kit slate roof + ridge -> GLB with base colour (shared slate maps + per-slate COLOR_0; ridge atlas), peaceful
         run: |
           set -euo pipefail
           echo "BUILD_SOURCE_HEAD=$(git rev-parse HEAD)"
           test "$(git hash-object tools/map_blender/lind/buildings/build_village_buildings.py)" = fd7044ae623059675dd41a39834f6da377865c88
-          test "$(git hash-object tools/map_blender/lind/buildings/kit_materials.py)" = "$(git rev-parse HEAD:tools/map_blender/lind/buildings/kit_materials.py)"
-          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/buildings/kit_wall_tvc_export.py -- "$RUNNER_TEMP/kit-tvc" | tee "$RUNNER_TEMP/kit-tvc.log"
-          grep -q KIT_TVC_COMPLETE "$RUNNER_TEMP/kit-tvc.log"
+          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/buildings/kit_roof_tvc_export.py -- "$RUNNER_TEMP/kit-roof" | tee "$RUNNER_TEMP/kit-roof.log"
+          grep -q KIT_ROOF_TVC_COMPLETE "$RUNNER_TEMP/kit-roof.log"
           out="$RUNNER_TEMP/cohesion-evidence"; mkdir -p "$out"
-          cp -r "$RUNNER_TEMP/kit-tvc/render" "$RUNNER_TEMP/kit-tvc/glb" "$RUNNER_TEMP/kit-tvc/shared" "$out/"; cp "$RUNNER_TEMP/kit-tvc/KIT_TVC_SUMMARY.json" "$RUNNER_TEMP/kit-tvc.log" "$out/"
+          cp -r "$RUNNER_TEMP/kit-roof/render" "$RUNNER_TEMP/kit-roof/glb" "$RUNNER_TEMP/kit-roof/shared" "$RUNNER_TEMP/kit-roof/ridge" "$out/"; cp "$RUNNER_TEMP/kit-roof/KIT_ROOF_TVC_SUMMARY.json" "$RUNNER_TEMP/kit-roof.log" "$out/"
           (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       # Renders/summary derive only from public kit code, public HOME candidate and Poly Haven CC0-1.0 textures.
       # Native stage .blend files and raw CC0 textures are not uploaded; GLBs/shared map derive from public kit code + CC0.
