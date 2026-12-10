@@ -1,5 +1,5 @@
 // GAMEPLAY-R08: isolated effect execution ledger; trial-only values, no live activation.
-function createEffectEngine(S,R,T){
+function createEffectEngine(S,R,T,I){
  'use strict';
  const defaults=Object.freeze({
   'aidan.windcut':{damage:42,status:'spd_down',magnitude:.2,turns:2},
@@ -24,9 +24,10 @@ function createEffectEngine(S,R,T){
  const valid=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
  const types=new Set(['atk_up','atk_down','def_up','spd_up','spd_down','mag_up','mag_down','eva_up','regen','taunt','cover','physical_guard']);
  const reject=reason=>Object.freeze({accepted:false,reason});
- function create({generation,units,enabledSkills=[],costOverrides={},attackProfiles={},rhythmProfile={}}){
+ function create({generation,units,enabledSkills=[],costOverrides={},attackProfiles={},rhythmProfile={},timedActions=false,defenceProfiles={},statDamage=false}){
   if(typeof generation!=='string'||!generation||!Array.isArray(units)||units.filter(u=>u?.side==='party').length>4||units.filter(u=>u?.side==='enemy').length>8)throw RangeError('encounter');
   enabledSkills=[...enabledSkills];costOverrides=Object.fromEntries(Object.entries(costOverrides).map(([k,v])=>[k,{...v}]));attackProfiles={...attackProfiles};rhythmProfile={...rhythmProfile,...(Array.isArray(rhythmProfile.beats)?{beats:[...rhythmProfile.beats]}:{})};
+  defenceProfiles={...defenceProfiles};for(const [id,v] of Object.entries(defenceProfiles))if(!units.some(u=>u.id===id&&u.side==='party')||!['guard','evade',null].includes(v))throw RangeError('defence profile');
   R.create({token:'validate',actorId:'dancer',opensAt:0,profile:rhythmProfile});
   // validate scheduler's structural contract before any actions
   S.createRound({generation,round:1,units,enabledSkills,costOverrides,attackProfiles});
@@ -53,9 +54,25 @@ function createEffectEngine(S,R,T){
    const d=defaults[a.skillId]??{},u=get(a.actorId);
    if(d.resonanceRequired&&u.resonance<d.resonanceRequired){queue.update(u.id,{[a.cost.key]:u[a.cost.key]});return reject('resonance')}
    let rhythm=null;if(a.timing==='rhythm_buff')rhythm=R.create({token:a.actionId,actorId:a.actorId,opensAt:now,profile:rhythmProfile});
-   pending={a,d,rhythm};return Object.freeze({...a,beats:rhythm?.times??null});
+   let input=null,inputActor=a.actorId,mode=timedActions?a.timing:null,impactAt=null,closesAt=null;
+   if(timedActions&&a.kind==='attack'&&u.side==='enemy'){
+    inputActor=enemyTarget(u.id,a.targets[0],'melee',true);mode=defenceProfiles[inputActor]??null;
+   }
+   if(mode==='amplify')input=I.createMagic({token:a.actionId,actorId:inputActor,opensAt:now});
+   else if(mode==='weakshot')input=I.createAim({token:a.actionId,actorId:inputActor,opensAt:now});
+   else if(mode==='attack'||((mode==='guard'||mode==='evade')&&u.side==='enemy')){
+    impactAt=now+1000;closesAt=impactAt+400;
+    input=T.createWindow({token:a.actionId,actorId:inputActor,action:mode,opensAt:now,impactAt,closesAt});
+   }
+   if(input){impactAt=input.impactAt??impactAt;closesAt=input.closesAt??closesAt}
+   pending={a,d,rhythm,input,mode,inputActor,closesAt};
+   return Object.freeze({...a,beats:rhythm?.times??null,inputMode:input?mode:rhythm?'rhythm_buff':null,inputActor,impactAt,closesAt:rhythm?.closesAt??closesAt});
   }
   function rhythmInput(input){return pending?.rhythm?pending.rhythm.submit(input):reject('no_rhythm')}
+  function actionInput(input,step='submit'){
+   if(!pending?.input||!['submit','begin','sample','end'].includes(step)||typeof pending.input[step]!=='function')return reject('no_input');
+   return pending.input[step](input);
+  }
   function apply(id,type,magnitude,turns,source){
    if(!types.has(type)||!valid(magnitude,0,1)||!Number.isInteger(turns)||turns<1)throw Error('effect');
    fx(id).set(type,{type,magnitude,turns,source,born:round});
@@ -69,19 +86,24 @@ function createEffectEngine(S,R,T){
    if(kind==='magic')return actual;
    const cover=fx(actual).get('cover');return cover&&live(cover.source)?cover.source:actual;
   }
-  function strike(source,target,base,kind,single){
+  function strike(source,target,base,kind,single,timing=null,timingActor=null){
    const a=get(source),actual=enemyTarget(source,target,kind,single),b=get(actual);
    if(!live(actual))return {target:actual,damage:0};
    const form=T.formationFactor({kind,sourceRow:a.row??'front',targetRow:b.row??'front',frontAlive:[...states.values()].some(u=>u.side===b.side&&u.hp>0&&(u.row??'front')==='front')});
    const guard=fx(actual).get('physical_guard'),factor=kind==='magic'?1:guard?1-guard.magnitude:1;
    if(guard&&kind!=='magic')fx(actual).delete('physical_guard');
-   const stat=kind==='magic'?'mag':'atk',raw=base*multiplier(source,stat)/multiplier(actual,'def');
-   const n=Math.min(b.hp,raw===0||factor===0?0:Math.max(1,Math.round(raw*form*factor)));b.hp-=n;
+   const stat=kind==='magic'?'mag':'atk',raw=base*multiplier(source,stat)/multiplier(actual,'def')*(statDamage?Math.min(4,Math.max(.25,10/Math.max(1,b.def))):1);
+   const success=timing?.accepted===true&&timing.success===true;
+   const defence=success&&timingActor===actual&&['guard','evade'].includes(timing.action);
+   const offence=success&&timingActor===source&&['attack','amplify','weakshot'].includes(timing.action);
+   const f=defence?timing.factor:factor*(offence?timing.factor:1);
+   const n=Math.min(b.hp,raw===0||f===0?0:Math.max(1,Math.round(raw*form*f)));b.hp-=n;
    return {target:actual,damage:n};
   }
   function finish(actionId,{skip=false,at}={}){
    if(closed||phase!=='execute'||!pending||pending.a.actionId!==actionId)return reject('pending');
-   const {a,d,rhythm}=pending,u=get(a.actorId);
+   const {a,d,rhythm,input,inputActor,closesAt}=pending,u=get(a.actorId);
+   if(input&&!input.result){if(skip)input.cancel();else if(Number.isFinite(at)&&at>=closesAt){if(input.expire)input.expire(at);else input.cancel()}if(!input.result)return reject('input_pending')}
    if(rhythm&&!rhythm.result){if(skip)rhythm.cancel();else if(Number.isFinite(at))rhythm.expire(at);if(!rhythm.result)return reject('rhythm_pending')}
    const targets=a.targets.filter(live);
    if(!live(u.id)||!targets.length||u[a.cost.key]<a.cost.amount||(d.resonanceRequired&&u.resonance<d.resonanceRequired)){
@@ -95,8 +117,8 @@ function createEffectEngine(S,R,T){
    for(const id of targets){
     if(d.heal)out.push({target:id,heal:restore(id,d.heal)});
     if(d.damage||d.magScale||a.skillId==='attack'){
-     const base=d.magScale?u.mag*d.magScale:(d.damage??u.atk);
-     for(let i=0;i<(d.hits??1)&&live(id);i++)out.push(strike(u.id,id,base,kind,skill.target==='enemy_single'));
+     const base=d.magScale?u.mag*d.magScale:(d.damage!==undefined&&statDamage?T.statScale(d.damage,u.atk,u.id==='aidan'?18:u.id==='dwarf'?17:20):(d.damage??u.atk));
+     for(let i=0;i<(d.hits??1)&&live(id);i++)out.push(strike(u.id,id,base,kind,skill.target==='enemy_single',input?.result,inputActor));
      if(d.breakLoss&&live(id)){const b=get(id),before=b.break;b.break=Math.max(0,b.break-d.breakLoss);out.push({target:id,breakLoss:before-b.break,broken:before>0&&b.break===0})}
     }
     if(d.status&&live(id)){
@@ -106,7 +128,7 @@ function createEffectEngine(S,R,T){
    }
    if(d.resonanceGain)u.resonance=Math.min(3,u.resonance+d.resonanceGain);
    for(const v of states.values())queue.update(v.id,{hp:v.hp,mp:v.mp,tp:v.tp});
-   const result=Object.freeze({accepted:true,actionId,events:Object.freeze(out.map(Object.freeze)),rhythm:rhythm?.result??null});events.push(result);return result;
+   const result=Object.freeze({accepted:true,actionId,events:Object.freeze(out.map(Object.freeze)),rhythm:rhythm?.result??null,timing:input?.result??null});events.push(result);return result;
   }
   function end(){
    if(closed||phase!=='execute'||pending||queue.remaining>0)return reject('phase');
@@ -119,10 +141,10 @@ function createEffectEngine(S,R,T){
    }
    queue.close();phase='idle';return Object.freeze({accepted:true,healed:Object.freeze(healed.map(Object.freeze))});
   }
-  function close(){closed=true;pending?.rhythm?.cancel();pending=null;queue?.close();for(const map of effects.values())map.clear();phase='closed'}
-  return Object.freeze({begin,submit,seal,next,rhythmInput,finish,end,close,read,multiplier,get phase(){return phase},get round(){return round},history:()=>Object.freeze([...events])});
+  function close(){closed=true;pending?.rhythm?.cancel();pending?.input?.cancel();pending=null;queue?.close();for(const map of effects.values())map.clear();phase='closed'}
+  return Object.freeze({begin,submit,seal,next,rhythmInput,actionInput,finish,end,close,read,multiplier,get phase(){return phase},get round(){return round},history:()=>Object.freeze([...events])});
  }
  return Object.freeze({defaults,create});
 }
-if(typeof module!=='undefined'&&module.exports)module.exports=createEffectEngine(require('./battle-skill-contract-candidate.js'),require('./battle-rhythm-candidate.js'),require('./battle-tactics-candidate.js'));
-else if(typeof window!=='undefined')window.BattleEffectCandidate=createEffectEngine(window.BattleSkillContract,window.BattleRhythmCandidate,window.BattleTacticsCandidate);
+if(typeof module!=='undefined'&&module.exports)module.exports=createEffectEngine(require('./battle-skill-contract-candidate.js'),require('./battle-rhythm-candidate.js'),require('./battle-tactics-candidate.js'),require('./battle-action-input-candidate.js'));
+else if(typeof window!=='undefined')window.BattleEffectCandidate=createEffectEngine(window.BattleSkillContract,window.BattleRhythmCandidate,window.BattleTacticsCandidate,window.BattleActionInputCandidate);
