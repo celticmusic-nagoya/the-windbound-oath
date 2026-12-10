@@ -11,6 +11,7 @@ on:
       - 'tools/map_blender/lind/buildings/ruin_debris_candidate.py'
       - 'tools/map_blender/lind/buildings/village_layout_probe.py'
       - 'tools/map_blender/lind/buildings/village_cohesion_compare.py'
+      - 'tools/map_blender/lind/buildings/kit_wall_tvc_export.py'
 permissions:
   contents: read
 concurrency:
@@ -51,22 +52,20 @@ jobs:
           set -euo pipefail
           test "$(git hash-object qualified-installer/tools/production_qa/install_blender_530.sh)" = 2c29cda71eae9d971a36a503149f302527fbb763
           bash qualified-installer/tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender"
-      # Layout/interface measurement: runs 47519232700 etc. at 931156e7 (unchanged, not rerun).
-      - name: HOME x BUILD kit material-cohesion comparison (A as generated / B limestone-slate family aligned)
+      # Layout/interface measurement: runs 47519232700 etc. Cohesion A/B: run 48488787133 (artifact 16373781952). Not rerun unchanged.
+      - name: Kit wall field -> GLB with shared texture identity + per-building COLOR_0 (peaceful)
         run: |
           set -euo pipefail
           echo "BUILD_SOURCE_HEAD=$(git rev-parse HEAD)"
           test "$(git hash-object tools/map_blender/lind/buildings/build_village_buildings.py)" = fd7044ae623059675dd41a39834f6da377865c88
-          test "$(git hash-object tools/map_blender/lind/buildings/kit_roof.py)" = 5ffd4e4467293c509275baddccd8fe18cc7a363f
-          test "$(git hash-object home-input/assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend)" = 0b10bcb3a317b9265631eca84e36b29d7faad6b2
-          test "$(git hash-object home-input/tools/map_blender/lind/home/texture_sources.json)" = 78d0a4ccda192b2e9a4c615ab0ea17d91ea523ec
-          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/buildings/village_cohesion_compare.py -- "$RUNNER_TEMP/cohesion" home-input/assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend home-input/tools/map_blender/lind/home/texture_sources.json home-input/tools/map_blender/lind/home | tee "$RUNNER_TEMP/cohesion.log"
-          grep -q COHESION_COMPLETE "$RUNNER_TEMP/cohesion.log"
+          test "$(git hash-object tools/map_blender/lind/buildings/kit_materials.py)" = "$(git rev-parse HEAD:tools/map_blender/lind/buildings/kit_materials.py)"
+          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/buildings/kit_wall_tvc_export.py -- "$RUNNER_TEMP/kit-tvc" | tee "$RUNNER_TEMP/kit-tvc.log"
+          grep -q KIT_TVC_COMPLETE "$RUNNER_TEMP/kit-tvc.log"
           out="$RUNNER_TEMP/cohesion-evidence"; mkdir -p "$out"
-          cp -r "$RUNNER_TEMP/cohesion/render" "$out/"; cp "$RUNNER_TEMP/cohesion/COHESION_SUMMARY.json" "$RUNNER_TEMP/cohesion.log" "$out/"
+          cp -r "$RUNNER_TEMP/kit-tvc/render" "$RUNNER_TEMP/kit-tvc/glb" "$RUNNER_TEMP/kit-tvc/shared" "$out/"; cp "$RUNNER_TEMP/kit-tvc/KIT_TVC_SUMMARY.json" "$RUNNER_TEMP/kit-tvc.log" "$out/"
           (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       # Renders/summary derive only from public kit code, public HOME candidate and Poly Haven CC0-1.0 textures.
-      # Native comparison .blend and textures are not uploaded.
+      # Native stage .blend files and raw CC0 textures are not uploaded; GLBs/shared map derive from public kit code + CC0.
       - uses: actions/upload-artifact@v4
         with:
           name: build-cohesion-${{ github.sha }}
