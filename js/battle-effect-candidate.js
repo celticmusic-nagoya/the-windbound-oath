@@ -1,0 +1,125 @@
+// GAMEPLAY-R08: isolated effect execution ledger; trial-only values, no live activation.
+function createEffectEngine(S,R,T){
+ 'use strict';
+ const defaults=Object.freeze({
+  'aidan.windcut':{damage:42,status:'spd_down',magnitude:.2,turns:2},
+  'aidan.parry':{status:'physical_guard',magnitude:.5,turns:1},
+  'fiona.heal':{heal:42},'fiona.leafheal':{heal:24},
+  'fiona.windblessing':{status:'spd_up',magnitude:.2,turns:3},
+  'fiona.forestembrace':{status:'regen',magnitude:.1,turns:3},
+  'fiona.winddance':{status:'eva_up',magnitude:.15,turns:3},
+  'morwen.shadowbolt':{magScale:2,resonanceGain:1},
+  'morwen.runeflare':{magScale:2.5,resonanceRequired:1,resonanceSpend:1},
+  'morwen.abyss':{magScale:4,resonanceRequired:3,resonanceSpend:3},
+  'dwarf.taunt':{status:'taunt',magnitude:1,turns:2},
+  'dwarf.cover':{status:'cover',magnitude:1,turns:2},
+  'dwarf.shieldbash':{damage:35,breakLoss:30},
+  'dancer.inspire':{status:'atk_up',magnitude:.2,turns:3},
+  'dancer.windstep':{status:'spd_up',magnitude:.2,turns:3},
+  'dancer.moonstep':{status:'mag_down',magnitude:.2,turns:3},
+  'aidan.issen':{damage:55},'aidan.double':{damage:30,hits:2},
+  'fiona.windbloom':{magScale:2}
+ });
+ for(const v of Object.values(defaults))Object.freeze(v);
+ const valid=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
+ const types=new Set(['atk_up','atk_down','def_up','spd_up','spd_down','mag_up','mag_down','eva_up','regen','taunt','cover','physical_guard']);
+ const reject=reason=>Object.freeze({accepted:false,reason});
+ function create({generation,units,enabledSkills=[],costOverrides={},attackProfiles={},rhythmProfile={}}){
+  if(typeof generation!=='string'||!generation||!Array.isArray(units))throw RangeError('encounter');
+  // validate scheduler's structural contract before any actions
+  S.createRound({generation,round:1,units,enabledSkills,costOverrides,attackProfiles});
+  const states=new Map(),effects=new Map(),allowed=enabledSkills.filter(id=>Object.hasOwn(defaults,id)),events=[];
+  for(const u of units){
+   if(!valid(u.maxHp,1,100000)||!valid(u.hp,0,u.maxHp)||!valid(u.maxMp,0,100000)||!valid(u.mp,0,u.maxMp)||!valid(u.atk,0,100000)||!valid(u.def,0,100000)||!valid(u.mag,0,100000)||!valid(u.maxBreak??0,0,100000)||!valid(u.break??u.maxBreak??0,0,u.maxBreak??0)||!Number.isInteger(u.resonance??0)||!valid(u.resonance??0,0,3))throw RangeError('stats');
+   states.set(u.id,{...u,flags:{...u.flags},maxBreak:u.maxBreak??0,break:u.break??u.maxBreak??0,resonance:u.resonance??0});effects.set(u.id,new Map());
+  }
+  let round=0,queue=null,pending=null,phase='idle',closed=false;
+  const get=id=>states.get(id),live=id=>get(id)?.hp>0,fx=id=>effects.get(id);
+  const read=id=>{const u=get(id);return u?Object.freeze({...u,flags:Object.freeze({...u.flags}),effects:Object.freeze([...fx(id).values()].map(x=>Object.freeze({...x})))}):null};
+  function multiplier(id,stat){return [...fx(id).values()].filter(e=>e.type===stat+'_up'||e.type===stat+'_down').reduce((m,e)=>m*(e.type.endsWith('_up')?1+e.magnitude:1-e.magnitude),1)}
+  function begin(){
+   if(closed||phase!=='idle')throw Error('phase');round++;
+   queue=S.createRound({generation,round,units:[...states.values()].map(u=>({...u,spd:u.spd*multiplier(u.id,'spd')})),enabledSkills:allowed,costOverrides,attackProfiles});
+   phase='collect';return round;
+  }
+  function submit(input){if(phase!=='collect')return reject('phase');const s=defaults[input?.skillId],u=get(input?.actorId);if(s?.resonanceRequired&&(!u||u.resonance<s.resonanceRequired))return reject('resonance');return queue.submit(input)}
+  function seal(){if(phase!=='collect')throw Error('phase');phase='execute';return queue.seal()}
+  function next(token,now=0){
+   if(closed||phase!=='execute'||pending||token!==generation)return reject('phase_or_token');
+   if(!valid(now,0,Number.MAX_SAFE_INTEGER/2))return reject('clock');
+   const a=queue.next(token);if(!a.accepted)return a;
+   const d=defaults[a.skillId]??{},u=get(a.actorId);
+   if(d.resonanceRequired&&u.resonance<d.resonanceRequired){queue.update(u.id,{[a.cost.key]:u[a.cost.key]});return reject('resonance')}
+   let rhythm=null;if(a.timing==='rhythm_buff')rhythm=R.create({token:a.actionId,actorId:a.actorId,opensAt:now,profile:rhythmProfile});
+   pending={a,d,rhythm};return Object.freeze({...a,beats:rhythm?.times??null});
+  }
+  function rhythmInput(input){return pending?.rhythm?pending.rhythm.submit(input):reject('no_rhythm')}
+  function apply(id,type,magnitude,turns,source){
+   if(!types.has(type)||!valid(magnitude,0,1)||!Number.isInteger(turns)||turns<1)throw Error('effect');
+   fx(id).set(type,{type,magnitude,turns,source,born:round});
+  }
+  function restore(id,amount){const u=get(id);if(u.hp<=0)return 0;const n=Math.min(u.maxHp-u.hp,Math.max(0,Math.round(amount)));u.hp+=n;return n}
+  function enemyTarget(source,target,kind,single){
+   if(!single)return target;
+   const a=get(source),b=get(target);if(a.side!=='enemy'||b.side!=='party')return target;
+   const taunter=[...states.values()].find(u=>u.side===b.side&&u.hp>0&&fx(u.id).has('taunt'));
+   const actual=taunter?.id??target;
+   if(kind==='magic')return actual;
+   const cover=fx(actual).get('cover');return cover&&live(cover.source)?cover.source:actual;
+  }
+  function strike(source,target,base,kind,single){
+   const a=get(source),actual=enemyTarget(source,target,kind,single),b=get(actual);
+   if(!live(actual))return {target:actual,damage:0};
+   const form=T.formationFactor({kind,sourceRow:a.row??'front',targetRow:b.row??'front',frontAlive:[...states.values()].some(u=>u.side===b.side&&u.hp>0&&(u.row??'front')==='front')});
+   const guard=fx(actual).get('physical_guard'),factor=kind==='magic'?1:guard?1-guard.magnitude:1;
+   if(guard&&kind!=='magic')fx(actual).delete('physical_guard');
+   const stat=kind==='magic'?'mag':'atk',raw=base*multiplier(source,stat)/multiplier(actual,'def');
+   const n=Math.min(b.hp,raw===0||factor===0?0:Math.max(1,Math.round(raw*form*factor)));b.hp-=n;
+   return {target:actual,damage:n};
+  }
+  function finish(actionId,{skip=false,at}={}){
+   if(closed||phase!=='execute'||!pending||pending.a.actionId!==actionId)return reject('pending');
+   const {a,d,rhythm}=pending,u=get(a.actorId);
+   if(rhythm&&!rhythm.result){if(skip)rhythm.cancel();else if(Number.isFinite(at))rhythm.expire(at);if(!rhythm.result)return reject('rhythm_pending')}
+   const targets=a.targets.filter(live);
+   if(!live(u.id)||!targets.length||u[a.cost.key]<a.cost.amount||(d.resonanceRequired&&u.resonance<d.resonanceRequired)){
+    queue.update(u.id,{[a.cost.key]:u[a.cost.key]});pending=null;return reject('invalidated');
+   }
+   // All input validation completed; mutate the encounter-owned ledger once.
+   pending=null;u[a.cost.key]-=a.cost.amount;
+   const out=[],skill=S.find(u.id,a.skillId),kind=a.kind==='magic'?'magic':a.timing==='weakshot'?'ranged':'melee';
+   if(a.skillId==='guard')apply(u.id,'physical_guard',.5,1,u.id);
+   if(d.resonanceSpend)u.resonance-=d.resonanceSpend;
+   for(const id of targets){
+    if(d.heal)out.push({target:id,heal:restore(id,d.heal)});
+    if(d.damage||d.magScale||a.skillId==='attack'){
+     const base=d.magScale?u.mag*d.magScale:(d.damage??u.atk);
+     for(let i=0;i<(d.hits??1)&&live(id);i++)out.push(strike(u.id,id,base,kind,skill.target==='enemy_single'));
+     if(d.breakLoss&&live(id)){const b=get(id),before=b.break;b.break=Math.max(0,b.break-d.breakLoss);out.push({target:id,breakLoss:before-b.break,broken:before>0&&b.break===0})}
+    }
+    if(d.status&&live(id)){
+     const mag=rhythm?R.amplifyBuff(d.magnitude,rhythm.result,d.status==='eva_up'?.5:1):d.magnitude;
+     apply(id,d.status,mag,d.turns,u.id);out.push({target:id,status:d.status,magnitude:mag,turns:d.turns});
+    }
+   }
+   if(d.resonanceGain)u.resonance=Math.min(3,u.resonance+d.resonanceGain);
+   for(const v of states.values())queue.update(v.id,{hp:v.hp,mp:v.mp,tp:v.tp});
+   const result=Object.freeze({accepted:true,actionId,events:Object.freeze(out.map(Object.freeze)),rhythm:rhythm?.result??null});events.push(result);return result;
+  }
+  function end(){
+   if(closed||phase!=='execute'||pending||queue.remaining>0)return reject('phase');
+   const healed=[];
+   for(const [id,map] of effects)for(const [type,e] of map){
+    if(type==='regen'&&live(id))healed.push({id,heal:restore(id,get(id).maxHp*e.magnitude)});
+    // cast round counts as first round, including regeneration.
+    if(--e.turns<=0)map.delete(type);
+   }
+   queue.close();phase='idle';return Object.freeze({accepted:true,healed:Object.freeze(healed.map(Object.freeze))});
+  }
+  function close(){closed=true;pending?.rhythm?.cancel();pending=null;queue?.close();for(const map of effects.values())map.clear();phase='closed'}
+  return Object.freeze({begin,submit,seal,next,rhythmInput,finish,end,close,read,multiplier,get phase(){return phase},get round(){return round},history:()=>Object.freeze([...events])});
+ }
+ return Object.freeze({defaults,create});
+}
+if(typeof module!=='undefined'&&module.exports)module.exports=createEffectEngine(require('./battle-skill-contract-candidate.js'),require('./battle-rhythm-candidate.js'),require('./battle-tactics-candidate.js'));
+else if(typeof window!=='undefined')window.BattleEffectCandidate=createEffectEngine(window.BattleSkillContract,window.BattleRhythmCandidate,window.BattleTacticsCandidate);
