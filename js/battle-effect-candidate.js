@@ -2,6 +2,7 @@
 function createEffectEngine(S,R,T,I){
  'use strict';
  const defaults=Object.freeze({
+  'enemy.frenzy':{attackScale:.6,hits:2},'enemy.burst':{status:'atk_down',magnitude:.2,turns:3},
   'aidan.windcut':{damage:42,status:'spd_down',magnitude:.2,turns:2},
   'aidan.parry':{status:'physical_guard',magnitude:.5,turns:1},
   'fiona.heal':{heal:42},'fiona.leafheal':{heal:24},
@@ -24,17 +25,20 @@ function createEffectEngine(S,R,T,I){
  const valid=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
  const types=new Set(['atk_up','atk_down','def_up','spd_up','spd_down','mag_up','mag_down','eva_up','regen','taunt','cover','physical_guard']);
  const reject=reason=>Object.freeze({accepted:false,reason});
- function create({generation,units,enabledSkills=[],costOverrides={},attackProfiles={},rhythmProfile={},timedActions=false,defenceProfiles={},statDamage=false}){
+ function create({generation,units,enabledSkills=[],costOverrides={},attackProfiles={},rhythmProfile={},timedActions=false,defenceProfiles={},statDamage=false,advancedRules=false,seed=1,boltMana=false}){
   if(typeof generation!=='string'||!generation||!Array.isArray(units)||units.filter(u=>u?.side==='party').length>4||units.filter(u=>u?.side==='enemy').length>8)throw RangeError('encounter');
   enabledSkills=[...enabledSkills];costOverrides=Object.fromEntries(Object.entries(costOverrides).map(([k,v])=>[k,{...v}]));attackProfiles={...attackProfiles};rhythmProfile={...rhythmProfile,...(Array.isArray(rhythmProfile.beats)?{beats:[...rhythmProfile.beats]}:{})};
   defenceProfiles={...defenceProfiles};for(const [id,v] of Object.entries(defenceProfiles))if(!units.some(u=>u.id===id&&u.side==='party')||!['guard','evade',null].includes(v))throw RangeError('defence profile');
   R.create({token:'validate',actorId:'dancer',opensAt:0,profile:rhythmProfile});
   // validate scheduler's structural contract before any actions
   S.createRound({generation,round:1,units,enabledSkills,costOverrides,attackProfiles});
+  if(!Number.isSafeInteger(seed)||seed<0||seed>4294967295)throw RangeError('seed');
+  let randomState=seed>>>0;const random=()=>{randomState=(Math.imul(randomState,1664525)+1013904223)>>>0;return randomState/4294967296};
   const states=new Map(),effects=new Map(),allowed=enabledSkills.filter(id=>Object.hasOwn(defaults,id)),events=[];
   for(const u of units){
    if(!['front','back'].includes(u.row??'front')||!valid(u.maxHp,1,100000)||!valid(u.hp,0,u.maxHp)||!valid(u.maxMp,0,100000)||!valid(u.mp,0,u.maxMp)||!valid(u.atk,0,100000)||!valid(u.def,0,100000)||!valid(u.mag,0,100000)||!valid(u.maxBreak??0,0,100000)||!valid(u.break??u.maxBreak??0,0,u.maxBreak??0)||!Number.isInteger(u.resonance??0)||!valid(u.resonance??0,0,3))throw RangeError('stats');
-   states.set(u.id,{...u,flags:{...u.flags},maxBreak:u.maxBreak??0,break:u.break??u.maxBreak??0,resonance:u.resonance??0});effects.set(u.id,new Map());
+   if(!valid(u.cri??5,0,100)||!valid(u.drain??0,0,1))throw RangeError('combat stats');
+   states.set(u.id,{...u,flags:{...u.flags,enemySkills:Object.freeze([...(u.flags?.enemySkills??[])])},maxBreak:u.maxBreak??0,break:u.break??u.maxBreak??0,resonance:u.resonance??0,broken:advancedRules&&u.side==='enemy'&&(u.maxBreak??0)>0&&(u.break??u.maxBreak)===0});effects.set(u.id,new Map());
   }
   let round=0,queue=null,pending=null,phase='idle',closed=false;
   const get=id=>states.get(id),live=id=>get(id)?.hp>0,fx=id=>effects.get(id);
@@ -52,10 +56,11 @@ function createEffectEngine(S,R,T,I){
    if(!valid(now,0,Number.MAX_SAFE_INTEGER/2-60000))return reject('clock');
    const a=queue.next(token);if(!a.accepted)return a;
    const d=defaults[a.skillId]??{},u=get(a.actorId);
+   if(advancedRules&&u.broken){u.broken=false;u.break=u.maxBreak;queue.update(u.id,{[a.cost.key]:u[a.cost.key]});events.push(Object.freeze({accepted:false,reason:'break_skip',actorId:u.id}));return reject('break_skip')}
    if(d.resonanceRequired&&u.resonance<d.resonanceRequired){queue.update(u.id,{[a.cost.key]:u[a.cost.key]});return reject('resonance')}
    let rhythm=null;if(a.timing==='rhythm_buff')rhythm=R.create({token:a.actionId,actorId:a.actorId,opensAt:now,profile:rhythmProfile});
    let input=null,inputActor=a.actorId,mode=timedActions?a.timing:null,impactAt=null,closesAt=null;
-   if(timedActions&&a.kind==='attack'&&u.side==='enemy'){
+   if(timedActions&&(a.kind==='attack'||a.kind==='melee')&&u.side==='enemy'){
     inputActor=enemyTarget(u.id,a.targets[0],'melee',true);mode=defenceProfiles[inputActor]??null;
    }
    if(mode==='amplify')input=I.createMagic({token:a.actionId,actorId:inputActor,opensAt:now});
@@ -86,19 +91,21 @@ function createEffectEngine(S,R,T,I){
    if(kind==='magic')return actual;
    const cover=fx(actual).get('cover');return cover&&live(cover.source)?cover.source:actual;
   }
-  function strike(source,target,base,kind,single,timing=null,timingActor=null){
+  function strike(source,target,base,kind,single,timing=null,timingActor=null,critical=false){
    const a=get(source),actual=enemyTarget(source,target,kind,single),b=get(actual);
    if(!live(actual))return {target:actual,damage:0};
    const form=T.formationFactor({kind,sourceRow:a.row??'front',targetRow:b.row??'front',frontAlive:[...states.values()].some(u=>u.side===b.side&&u.hp>0&&(u.row??'front')==='front')});
    const guard=fx(actual).get('physical_guard'),factor=kind==='magic'?1:guard?1-guard.magnitude:1;
+   if(advancedRules&&a.side==='enemy'&&kind!=='magic'&&!(timing?.success&&timingActor===actual&&['guard','evade'].includes(timing.action))){const chance=Math.min(.5,fx(actual).get('eva_up')?.magnitude??0);if(chance>0&&random()<chance)return {target:actual,damage:0,evaded:true}}
    if(guard&&kind!=='magic')fx(actual).delete('physical_guard');
    const stat=kind==='magic'?'mag':'atk',raw=base*multiplier(source,stat)/multiplier(actual,'def')*(statDamage?Math.min(4,Math.max(.25,10/Math.max(1,b.def))):1);
    const success=timing?.accepted===true&&timing.success===true;
    const defence=success&&timingActor===actual&&['guard','evade'].includes(timing.action);
    const offence=success&&timingActor===source&&['attack','amplify','weakshot'].includes(timing.action);
    const f=defence?timing.factor:factor*(offence?timing.factor:1);
-   const n=Math.min(b.hp,raw===0||f===0?0:Math.max(1,Math.round(raw*form*f)));b.hp-=n;
-   return {target:actual,damage:n};
+   const n=Math.min(b.hp,raw===0||f===0?0:Math.max(1,Math.round(raw*form*f*(critical?1.5:1))));b.hp-=n;
+   const drained=advancedRules&&a.drain>0&&n>0?restore(source,Math.round(n*a.drain)):0;
+   return {target:actual,damage:n,...(critical?{critical:true}:{}),...(drained?{drained}: {})};
   }
   function finish(actionId,{skip=false,at}={}){
    if(closed||phase!=='execute'||!pending||pending.a.actionId!==actionId)return reject('pending');
@@ -116,10 +123,12 @@ function createEffectEngine(S,R,T,I){
    if(d.resonanceSpend)u.resonance-=d.resonanceSpend;
    for(const id of targets){
     if(d.heal)out.push({target:id,heal:restore(id,d.heal)});
-    if(d.damage||d.magScale||a.skillId==='attack'){
-     const base=d.magScale?u.mag*d.magScale:(d.damage!==undefined&&statDamage?T.statScale(d.damage,u.atk,u.id==='aidan'?18:u.id==='dwarf'?17:20):(d.damage??u.atk));
-     for(let i=0;i<(d.hits??1)&&live(id);i++)out.push(strike(u.id,id,base,kind,skill.target==='enemy_single',input?.result,inputActor));
-     if(d.breakLoss&&live(id)){const b=get(id),before=b.break;b.break=Math.max(0,b.break-d.breakLoss);out.push({target:id,breakLoss:before-b.break,broken:before>0&&b.break===0})}
+    if(d.damage||d.magScale||d.attackScale||a.skillId==='attack'){
+     const base=d.magScale?u.mag*d.magScale:(d.damage!==undefined&&statDamage?T.statScale(d.damage,u.atk,u.id==='aidan'?18:u.id==='dwarf'?17:20):(d.damage??u.atk*(d.attackScale??1)));
+     const critical=advancedRules&&a.critical&&(u.cri??5)>0&&random()<(u.cri??5)/100;
+     for(let i=0;i<(d.hits??1)&&live(id);i++)out.push(strike(u.id,id,base,kind,skill.target==='enemy_single',input?.result,inputActor,critical));
+     const loss=d.breakLoss??(advancedRules&&u.side==='party'&&a.skillId==='attack'?10:0);
+     if(loss&&live(id)){const b=get(id),before=b.break;if(!advancedRules||!b.broken){b.break=Math.max(0,b.break-loss);const broken=before>0&&b.break===0;if(advancedRules&&broken&&b.side==='enemy')b.broken=true;out.push({target:id,breakLoss:before-b.break,broken})}}
     }
     if(d.status&&live(id)){
      const mag=rhythm?R.amplifyBuff(d.magnitude,rhythm.result,d.status==='eva_up'?.5:1):d.magnitude;
@@ -127,6 +136,7 @@ function createEffectEngine(S,R,T,I){
     }
    }
    if(d.resonanceGain)u.resonance=Math.min(3,u.resonance+d.resonanceGain);
+   if(advancedRules&&u.side==='party'){const gain=a.skillId==='attack'?15:a.skillId==='guard'?10:0;if(gain){const old=u.tp;u.tp=Math.min(100,u.tp+gain);out.push({target:u.id,tpGain:u.tp-old})}if(boltMana&&u.id==='fiona'&&a.skillId==='attack'&&out.some(x=>x.damage>0)){const old=u.mp;u.mp=Math.min(u.maxMp,u.mp+3);out.push({target:u.id,mpGain:u.mp-old})}}
    for(const v of states.values())queue.update(v.id,{hp:v.hp,mp:v.mp,tp:v.tp});
    const result=Object.freeze({accepted:true,actionId,events:Object.freeze(out.map(Object.freeze)),rhythm:rhythm?.result??null,timing:input?.result??null});events.push(result);return result;
   }

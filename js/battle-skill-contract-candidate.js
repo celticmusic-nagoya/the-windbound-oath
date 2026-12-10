@@ -37,11 +37,15 @@ function createSkillContract(){
  const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
  const finite=(n,min=0,max=100000)=>Number.isFinite(n)&&n>=min&&n<=max;
  const basic=Object.freeze({attack:Object.freeze({id:'attack',lv:1,kind:'attack',target:'enemy_single',cost:Object.freeze({key:'tp',amount:0})}),guard:Object.freeze({id:'guard',lv:1,kind:'defence',target:'self',cost:Object.freeze({key:'tp',amount:0})})});
+ const enemySkills=Object.freeze({
+  'enemy.frenzy':entry('enemy.frenzy',1,'狂爪連撃','melee','enemy_single',tp(0),{hits:2}),
+  'enemy.burst':entry('enemy.burst',1,'腐蝕の波動','debuff','enemy_single',tp(0),{effect:'atk_down'})
+ });
  function list(actor,level,flags={}){
   if(!own(catalog,actor)||!Number.isInteger(level)||level<1||level>50)return Object.freeze([]);
   return Object.freeze(catalog[actor].filter(s=>s.lv<=level&&(!s.learnFlag||flags[s.learnFlag]===true)));
  }
- function find(actor,id){return own(basic,id)?basic[id]:own(catalog,actor)?catalog[actor].find(s=>s.id===id):undefined}
+ function find(actor,id){return own(basic,id)?basic[id]:own(catalog,actor)?catalog[actor].find(s=>s.id===id):own(enemySkills,id)?enemySkills[id]:undefined}
  // Only proposals with known execution contracts or explicitly enabled by a reviewed adapter can be dispatched.
  function createRound({generation,round,units,enabledSkills=[],costOverrides={},attackProfiles={},legacyCritical=true}){
   if(typeof generation!=='string'||!generation||!Number.isInteger(round)||round<1||!Array.isArray(units)||units.length<2||units.length>12||!Array.isArray(enabledSkills))throw RangeError('round');
@@ -61,7 +65,7 @@ function createSkillContract(){
   }
   function gate(actor,skill){
    if(!actor||actor.hp<=0||!skill)return 'actor_or_skill';
-   if(actor.side==='enemy'&&!own(basic,skill.id))return 'enemy_skill';
+   if(actor.side==='enemy'&&!own(basic,skill.id)&&(!own(enemySkills,skill.id)||!enabled.has(skill.id)||!actor.flags.enemySkills?.includes(skill.id)))return 'enemy_skill';
    if(skill.lv>actor.level||skill.learnFlag&&actor.flags[skill.learnFlag]!==true)return 'not_learned';
    if(skill.kind==='field')return 'field_only';
    if(!own(basic,skill.id)&&(!enabled.has(skill.id)||!costFor(skill)))return 'not_wired';
