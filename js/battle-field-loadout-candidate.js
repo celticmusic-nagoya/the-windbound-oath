@@ -12,7 +12,7 @@ function createLoadout(P,G){
    const compatibility=G.inspect({equipment:worn,inventory:bag},rollbackCatalog);
    if(!compatibility.ok)return reject('rollback_catalog');
    const members=Object.fromEntries(roster.active.map(id=>[id,{joined:true,level:partyManager.members[id].level}]));
-   const stats=Object.fromEntries(roster.active.map(id=>[id,Object.fromEntries(keys.map(k=>[k,charStats(id)[k]??(k==='cri'?5:undefined)]))]));
+   const stats=Object.fromEntries(roster.active.map(id=>{const s=charStats(id);return [id,Object.fromEntries(keys.map(k=>[k,s[k]??(k==='cri'?5:undefined)]))]}));
    const profiles=equipment.attackProfiles(roster.active);
    const stock=Object.fromEntries(['potion','ether','antidote'].map(id=>[id,inventory.count(id)]));
    if(Object.values(stock).some(n=>!Number.isSafeInteger(n)||n<0))return reject('stock');
