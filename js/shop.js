@@ -9,7 +9,7 @@
   const isOpen = id => { const s = shop(id); return Boolean(s) && stage() >= s.openFrom; };
   function stock(id) {
     const s = shop(id); if (!s || !isOpen(id)) return [];
-    const gate = e => (!e.joined || (typeof PartyManager !== 'undefined' && PartyManager.members?.[e.joined]?.joined===true)) && stage() >= (e.minStage ?? s.openFrom) && (!e.flag || Boolean(window.FieldTalk && FieldTalk.flag(e.flag))) && (!e.quest || (window.Quest && Quest.state(e.quest.id) === e.quest.state));
+    const gate = e => (e.candidateOnly!==true || (window.WINDBOUND_DEV===true && window.GameplayCatalogTrial===true)) && (!e.joined || (typeof PartyManager !== 'undefined' && PartyManager.members?.[e.joined]?.joined===true)) && stage() >= (e.minStage ?? s.openFrom) && (!e.flag || Boolean(window.FieldTalk && FieldTalk.flag(e.flag))) && (!e.quest || (window.Quest && Quest.state(e.quest.id) === e.quest.state));
     return s.stock.filter(e => def(e.id) && gate(e)).map(e => ({...e, ...def(e.id), id: e.id, price: e.price, equip: Boolean(window.EquipmentData.items[e.id])}));
   }
   const qtyOK = n => Number.isSafeInteger(n) && n >= 1 && n <= 99;
