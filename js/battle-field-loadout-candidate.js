@@ -26,7 +26,8 @@ function createLoadout(P,G){
    // Copy every joined member, including reserves/squads, so the existing formation validator accepts the immutable roster.
    const m=Object.freeze(Object.fromEntries([...r.active,...r.reserve].map(id=>[id,Object.freeze({joined:true,level:partyManager.members[id].level})])));
    const options=Object.freeze({partyManager:Object.freeze({members:m,active:r.active,reserve:r.reserve,squads:r.squads,support:Object.freeze({id:'lou',joined:r.support})}),rows:Object.freeze(Object.fromEntries(r.formation.map(v=>[v.id,v.row]))),charStats:id=>snapshot.stats[id],equipment:Object.freeze({attackProfiles:ids=>Object.freeze(Object.fromEntries(ids.map(id=>[id,snapshot.profiles[id]])))}),enabledSkills:Object.freeze([...enabledSkills]),costOverrides:Object.freeze(Object.fromEntries(Object.entries(costOverrides).map(([k,v])=>[k,Object.freeze({...v})]))),windDance:windDance===true});
-   function current(){try{const v=read();return v.accepted&&stamp(v)===fingerprint}catch(_){return false}}
+   let invalidated=false;
+   function current(){if(invalidated)return false;try{const v=read();invalidated=!v.accepted||stamp(v)!==fingerprint}catch(_){invalidated=true}return !invalidated}
    return Object.freeze({accepted:true,snapshot,options,current});
   }catch(_){return reject('loadout')}
  }
