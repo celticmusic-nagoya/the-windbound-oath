@@ -12,4 +12,9 @@ function productBlock(source,start,end,label,names){
 }
 const dialogueBlock=source=>productBlock(source,/^function say\s*\(/m,'\nfunction camera(','dialogue',['say','closeDialogue']);
 const portraitBlock=source=>productBlock(source,/^function storyPortraitPage\s*\(/m,'\nconst hillLines=','story portrait',['storyPortraitPage']);
-module.exports={dialogueBlock,portraitBlock};
+const rildeReturnState=source=>{
+ const matches=[...source.matchAll(/^let rildeReturnIndex[ \t]*=[ \t]*0,[ \t]*rildeReturnActive[ \t]*=[ \t]*false;[ \t]*$/gm)];
+ assert.equal(matches.length,1,'fixture: product Rilde return state declaration missing or ambiguous');
+ return matches[0][0];
+};
+module.exports={dialogueBlock,portraitBlock,rildeReturnState};
