@@ -483,7 +483,7 @@ try {
  // Real file above both former caps; synthetic bytes, not a valid native asset.
  const largeDir=await mkdtemp(join(tmpdir(),'two-large-sha-')),largePath=join(largeDir,'large.blend');
  try{
-  const size=160*1024*1024+57;
+  const size=1024**3;
   const fd=await open(largePath,'wx');
   try{await fd.writeFile(Buffer.from('TWO synthetic SHA fixture'));await fd.truncate(size);}finally{await fd.close();}
   const hash=createHash('sha256');for await(const chunk of createReadStream(largePath))hash.update(chunk);
@@ -493,16 +493,34 @@ try {
   await nativeInput.setInputFiles(largePath);await nativeExpected.fill(digest);await page.locator('#native-sha-verify').click();
   await page.waitForFunction(()=>document.querySelector('#native-sha-result').textContent.startsWith('PASS:'),null,{timeout:120000});
   const before=await page.evaluate(()=>window.__shaSlices.length);
+  assert.equal(before,1024);
   await zipField.setInputFiles(largePath);await loadLocator({...rec,archive_bytes:size,archive_digest:'sha256:'+digest});
   await page.waitForFunction(()=>document.querySelector('#artifact-locator-status').textContent.includes('復元情報読込:'));
   await locatorCheck.click();await page.waitForFunction(()=>document.querySelector('#verify-result').textContent.startsWith('PASS: 復元情報の容量・SHA一致'),null,{timeout:120000});
   const reads=await page.evaluate(()=>({slices:window.__shaSlices,whole:window.__shaWholeReads}));
-  assert.equal(before,161);assert.equal(reads.slices.length,322);assert.equal(reads.whole,0);
-  for(let j=0;j<2;j++){let pos=0;for(const [a,b] of reads.slices.slice(j*161,(j+1)*161)){assert.equal(a,pos);assert.ok(b>a&&b-a<=1048576);pos=b;}assert.equal(pos,size);}
+  assert.equal(reads.slices.length,2048);assert.equal(reads.whole,0);
+  for(let j=0;j<2;j++){let pos=0;for(const [a,b] of reads.slices.slice(j*1024,(j+1)*1024)){assert.equal(a,pos);assert.ok(b>a&&b-a<=1048576);pos=b;}assert.equal(pos,size);}
   // Preview remains limited and does not read the large input.
   await page.locator('#preview-zip').click();assert.match(await page.locator('#zip-status').innerText(),/128 MiB以内/);
   assert.equal(await page.evaluate(()=>window.__shaWholeReads),0);
-  console.log('PASS: real '+size+'-byte synthetic file, native and locator SHA match Node crypto; 322 slices <=1 MiB, zero whole-file reads; preview cap unchanged');
+  console.log('PASS: real '+size+'-byte synthetic file, native and locator SHA match Node crypto; 2048 slices <=1 MiB, zero whole-file reads; preview cap unchanged');
+  // Delay the first slice, then cancel through the real UI before it resolves.
+  // No partial digest may be reported as PASS; all controls must recover.
+  await page.evaluate(()=>{const read=Blob.prototype.arrayBuffer;window.__shaGate=null;window.__shaHoldNext=true;Blob.prototype.arrayBuffer=async function(){if(window.__shaHoldNext&&this.size===1048576){window.__shaHoldNext=false;await new Promise(resolve=>{window.__shaGate=resolve;});}return read.call(this);};});
+  const cancelCase=async(start,stop,out)=>{
+   await start.click();
+   await page.waitForFunction(()=>typeof window.__shaGate==='function');
+   await stop.click();
+   await page.evaluate(()=>{const release=window.__shaGate;window.__shaGate=null;release();});
+   await page.waitForFunction(id=>document.getElementById(id).textContent==='照合中止・未検証',await out.getAttribute('id'));
+   assert.equal(await stop.isDisabled(),true);assert.equal(await start.isDisabled(),false);
+  };
+  await cancelCase(locatorCheck,page.locator('#artifact-sha-cancel'),checkResult);
+  assert.equal(await zipField.isDisabled(),false);assert.equal(await page.locator('#preview-zip').isDisabled(),false);
+  await page.evaluate(()=>{window.__shaHoldNext=true;});
+  await cancelCase(page.locator('#native-sha-verify'),page.locator('#native-sha-cancel'),nativeResult);
+  assert.equal(await nativeInput.isDisabled(),false);assert.equal(await nativeExpected.isDisabled(),false);
+  console.log('PASS: cancel during pending slice in both UI paths; no partial digest, controls recovered');
   await page.locator('#artifact-locator-clear').click();await zipField.setInputFiles([]);await nativeInput.setInputFiles([]);
  }finally{await rm(largeDir,{recursive:true,force:true});}
  await page.screenshot({path:'qa-output/mobile-diagnostic.png',fullPage:true});
