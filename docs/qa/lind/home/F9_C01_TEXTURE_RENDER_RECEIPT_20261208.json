@@ -1,0 +1,209 @@
+{
+  "schema": "two.home.texture_render_receipt.v1",
+  "main": "6ae52ac473e0c0acb43f7a311b4ee36299a79072",
+  "execution_head": "161fddf90faa0f369d6009b69a48e914530d7261",
+  "script_blob": "3e132040c9efd3152a61ff768c821ba0c5831ae6",
+  "script_sha256": "d6d53b4ab6a4f770adbe060e2a125ac31b0d097e30e946b2a432da0337882568",
+  "workflow_blob": "7fc2f968b3108a1fbf96116c7a3564a660d08b6c",
+  "run": 47993091126,
+  "job": 147229790442,
+  "conclusion": "success",
+  "prior_native_qa_blob": "6cd82edda91c8d1d5fefb468d4c8349f37f64043",
+  "prior_texture_review": 7470245777,
+  "prior_camera_patch_review": 7501996175,
+  "records": {
+    "HOME_IMAGE_DECODE": [
+      {
+        "name": "rock_boulder_dry_diff_1k.jpg",
+        "size": [
+          1024,
+          1024
+        ],
+        "pixels": 4194304,
+        "has_data": true
+      },
+      {
+        "name": "rock_boulder_dry_nor_gl_1k.jpg",
+        "size": [
+          1024,
+          1024
+        ],
+        "pixels": 4194304,
+        "has_data": true
+      },
+      {
+        "name": "rock_boulder_dry_rough_1k.jpg",
+        "size": [
+          1024,
+          1024
+        ],
+        "pixels": 4194304,
+        "has_data": true
+      },
+      {
+        "name": "rough_wood_diff_1k.jpg",
+        "size": [
+          1024,
+          1024
+        ],
+        "pixels": 4194304,
+        "has_data": true
+      },
+      {
+        "name": "rough_wood_nor_gl_1k.jpg",
+        "size": [
+          1024,
+          1024
+        ],
+        "pixels": 4194304,
+        "has_data": true
+      },
+      {
+        "name": "rough_wood_rough_1k.jpg",
+        "size": [
+          1024,
+          1024
+        ],
+        "pixels": 4194304,
+        "has_data": true
+      },
+      {
+        "name": "weathered_brown_planks_diff_1k.jpg",
+        "size": [
+          1024,
+          1024
+        ],
+        "pixels": 4194304,
+        "has_data": true
+      },
+      {
+        "name": "weathered_brown_planks_nor_gl_1k.jpg",
+        "size": [
+          1024,
+          1024
+        ],
+        "pixels": 4194304,
+        "has_data": true
+      },
+      {
+        "name": "weathered_brown_planks_rough_1k.jpg",
+        "size": [
+          1024,
+          1024
+        ],
+        "pixels": 4194304,
+        "has_data": true
+      }
+    ],
+    "HOME_TEXTURE_PACK_REOPEN_PASS": [
+      {
+        "source_sha256": "d35432e415fd1ad96f95487d647f80dfdc6ba7028a001424c39259e67ec5e00a",
+        "candidate_sha256": "73c10756d7c4df1c5d45aa97002f0e468ae0bdff838e491c80aa4db8650678c3",
+        "packed_images": 9,
+        "geometry_material_graph_unchanged": true,
+        "files": [
+          {
+            "name": "rock_boulder_dry_diff_1k.jpg",
+            "sha256": "20f653a42fb24f42aa40641663070d578678da49af18cc1049dbdd4ed8679f3c",
+            "bytes": 859211
+          },
+          {
+            "name": "rock_boulder_dry_nor_gl_1k.jpg",
+            "sha256": "5915fea28a97357c78a04fb31c2516f1f7ed1b3a9cef4ae25aa93e4655e6c595",
+            "bytes": 802497
+          },
+          {
+            "name": "rock_boulder_dry_rough_1k.jpg",
+            "sha256": "cc5229dd6bbdc4e817cb647e60242224b8e4f0237473ac018861ea243f2e8130",
+            "bytes": 668127
+          },
+          {
+            "name": "rough_wood_diff_1k.jpg",
+            "sha256": "abc46d8e3163d911220f4ec3a4043b68d2b0c6d750513f80871211acfefb2a98",
+            "bytes": 567074
+          },
+          {
+            "name": "rough_wood_nor_gl_1k.jpg",
+            "sha256": "3d1c6f098b66d93e52071b41834dd14a424d8cd2f7c4130c62dc062acfa65011",
+            "bytes": 790334
+          },
+          {
+            "name": "rough_wood_rough_1k.jpg",
+            "sha256": "4e9ea9962a7e8b69057937e6723c4b0134b949c1ee5cdb5f3687a54113027b09",
+            "bytes": 195056
+          },
+          {
+            "name": "weathered_brown_planks_diff_1k.jpg",
+            "sha256": "94833feda44e025a9139f7b5723ea84e4f0258d3b54939a79e1013c133085e29",
+            "bytes": 226049
+          },
+          {
+            "name": "weathered_brown_planks_nor_gl_1k.jpg",
+            "sha256": "8d38f02f121c0e58eaedc19cd668faea21381ae3ff4d5332cd90de75e6683393",
+            "bytes": 223250
+          },
+          {
+            "name": "weathered_brown_planks_rough_1k.jpg",
+            "sha256": "b80c45969d8299ca5f21de969f0269138a5e3e78e51fc911af809683d99c5bc9",
+            "bytes": 234672
+          }
+        ],
+        "bytes": 9242259
+      }
+    ],
+    "HOME_RENDER_SCENE": [
+      {
+        "scene": "Scene",
+        "world": "STG_WORLD",
+        "active_camera": null,
+        "lights": [
+          {
+            "name": "LGT_FIRE",
+            "kind": "POINT",
+            "energy": 90,
+            "hide_render": false
+          },
+          {
+            "name": "LGT_INT_FILL",
+            "kind": "AREA",
+            "energy": 60,
+            "hide_render": false
+          },
+          {
+            "name": "LGT_CANDLE",
+            "kind": "POINT",
+            "energy": 6,
+            "hide_render": false
+          },
+          {
+            "name": "LGT_SUN",
+            "kind": "SUN",
+            "energy": 3.5999999046325684,
+            "hide_render": false
+          }
+        ]
+      }
+    ],
+    "HOME_TEXTURE_RENDER": [
+      {
+        "view": "front_three_quarter",
+        "sha256": "4760091c0a6845a83cc152cf2fed820fed9b02ee8f06a4cc3ae78b9563f80344",
+        "width": 640,
+        "height": 400
+      },
+      {
+        "view": "closeup_masonry_roof",
+        "sha256": "7efaa2d1a31946cba38c23fa55ed2478563f13a37667a1f9d4cfac519f3bde23",
+        "width": 640,
+        "height": 400
+      }
+    ]
+  },
+  "source_and_candidate_unchanged_after_render": true,
+  "limitations": [
+    "Actual render PNGs decoded and RGB spatial variation checked in runner, but output bytes not persisted or visually reviewed; no independent G2.",
+    "Candidate reproducible SHA matches previous ephemeral candidate, not durable native storage.",
+    "No new native or image publication, protected source write, adopted asset, LOD, GLB or game/Android testing."
+  ],
+  "next": "Use existing authorized private preservation and visual QA route for the exact candidate and render outputs; avoid repeating successful texture or camera troubleshooting. LOD/GLB only after source-bound geometry/material and game target checks."
+}

@@ -1,0 +1,49 @@
+name: HOME exact existing native read-only QA
+on:
+  push:
+    branches: [feature/lind-home-01]
+    paths:
+      - 'tools/map_blender/lind/home/verify_home_native_readonly.py'
+      - '.github/workflows/lind-home-native-readonly-qa.yml'
+permissions:
+  contents: read
+concurrency:
+  group: lind-home-native-readonly
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend
+            tools/map_blender/lind/home/verify_home_native_readonly.py
+            tools/map_blender/lind/home/qa_aidan_house.py
+            docs/production/lind/home/arch-kit-contract.v1.json
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: a2ab41e51f9e37f689102f63842d6c4b2d2cdc73
+          path: qualified-installer
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            tools/production_qa/install_blender_530.sh
+      - name: Verify unchanged tracked candidate and qualified runtime
+        run: |
+          set -euo pipefail
+          echo "HOME_SOURCE_HEAD=$(git rev-parse HEAD)"
+          test "$(git hash-object assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend)" = 0b10bcb3a317b9265631eca84e36b29d7faad6b2
+          test "$(git hash-object tools/map_blender/lind/home/qa_aidan_house.py)" = 018a40d4389a6edfd544c385bfe64fc1e680034a
+          test "$(git hash-object docs/production/lind/home/arch-kit-contract.v1.json)" = 7dbc57d6d804b6d028fe8df0c290c19e931e5ce0
+          test "$(git hash-object qualified-installer/tools/production_qa/install_blender_530.sh)" = 2c29cda71eae9d971a36a503149f302527fbb763
+          sha256sum assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend
+          bash qualified-installer/tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender530"
+      - name: Measure exact native without modification
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/blender530/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/home/verify_home_native_readonly.py -- assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend
+      # No source edits, saves, renders, artifact upload or protected access.
