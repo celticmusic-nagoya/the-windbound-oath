@@ -54,7 +54,7 @@ def uv_islands(bm,uvl):
     groups={}
     for f in bm.faces:groups.setdefault(find(f.index),[]).append(f.index)
     return list(groups.values())
-def raster(o,size,uvname,vis):
+def raster(o,size,uvname,vis,eps=0.0):
     """Texel-centre rasterization of every UV triangle: overlap and visible-face coverage."""
     me=o.data;uv=np.empty(len(me.loops)*2,np.float32);me.uv_layers[uvname].data.foreach_get("uv",uv);uv=uv.reshape(-1,2)
     cnt=np.zeros((size,size),np.uint16);visc=np.zeros((size,size),bool)
@@ -68,7 +68,7 @@ def raster(o,size,uvname,vis):
             if abs(d)<1e-12:continue
             xs,ys=np.meshgrid(np.arange(x0,x1)+.5,np.arange(y0,y1)+.5)
             l1=((b[1]-c[1])*(xs-c[0])+(c[0]-b[0])*(ys-c[1]))/d;l2=((c[1]-a[1])*(xs-c[0])+(a[0]-c[0])*(ys-c[1]))/d
-            ins=(l1>=0)&(l2>=0)&(1-l1-l2>=0);cnt[y0:y1,x0:x1]+=ins
+            ins=(l1>=eps)&(l2>=eps)&(1-l1-l2>=eps);cnt[y0:y1,x0:x1]+=ins
             if vis[f.index]:visc[y0:y1,x0:x1]|=ins
     return dict(coverage=float((cnt>0).mean()),visible_coverage=float(visc.mean()),overlap_texels=int((cnt>1).sum()))
 def mip_leak(img,mask):

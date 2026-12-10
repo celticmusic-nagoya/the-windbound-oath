@@ -6,6 +6,7 @@ on:
       - 'tools/map_blender/lind/home/probe_home_lod1.py'
       - 'tools/map_blender/lind/home/probe_home_pbr_glb.py'
       - 'tools/map_blender/lind/home/probe_home_atlas_compare.py'
+      - 'tools/map_blender/lind/home/build_home_lod2_shell.py'
       - '.github/workflows/lind-home-lod1-probe.yml'
 permissions:
   contents: read
@@ -27,6 +28,7 @@ jobs:
             tools/map_blender/lind/home/probe_home_lod1.py
             tools/map_blender/lind/home/probe_home_pbr_glb.py
             tools/map_blender/lind/home/probe_home_atlas_compare.py
+            tools/map_blender/lind/home/build_home_lod2_shell.py
             tools/map_blender/lind/home/texture_sources.json
             tools/map_blender/lind/home/qa_aidan_house.py
             docs/production/lind/home/arch-kit-contract.v1.json
@@ -49,21 +51,22 @@ jobs:
           test "$(git hash-object tools/map_blender/lind/home/texture_sources.json)" = 78d0a4ccda192b2e9a4c615ab0ea17d91ea523ec
           sha256sum assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend
           bash qualified-installer/tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender530"
-      - name: Atlas packing / resolution / image-format representative comparison
+      # Atlas comparison completed in run 48472953316 (artifact 16367251906); not rerun unchanged.
+      - name: LOD2_far exterior shell from exact LOD0 source, bake, GLB roundtrip, matched far renders
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/blender530/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/home/probe_home_atlas_compare.py -- assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend tools/map_blender/lind/home/texture_sources.json docs/production/lind/home/arch-kit-contract.v1.json "$RUNNER_TEMP/home-texture-candidate" | tee "$RUNNER_TEMP/atlas_compare.log"
-          grep -q HOME_ATLAS_COMPARE_COMPLETE "$RUNNER_TEMP/atlas_compare.log"
+          "$RUNNER_TEMP/blender530/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/home/build_home_lod2_shell.py -- assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend tools/map_blender/lind/home/texture_sources.json docs/production/lind/home/arch-kit-contract.v1.json "$RUNNER_TEMP/home-texture-candidate" | tee "$RUNNER_TEMP/lod2.log"
+          grep -q HOME_LOD2_FAR_COMPLETE "$RUNNER_TEMP/lod2.log"
           out="$RUNNER_TEMP/home-atlas-evidence"; mkdir -p "$out"
-          cp -r "$RUNNER_TEMP/home-texture-candidate/render" "$RUNNER_TEMP/home-texture-candidate/atlas" "$RUNNER_TEMP/home-texture-candidate/glb" "$out/"
-          cp "$RUNNER_TEMP/home-texture-candidate/HOME_ATLAS_COMPARE_SUMMARY.json" "$RUNNER_TEMP/atlas_compare.log" "$out/"
+          cp -r "$RUNNER_TEMP/home-texture-candidate/lod2" "$RUNNER_TEMP/home-texture-candidate/lod2glb" "$RUNNER_TEMP/home-texture-candidate/lod2render" "$out/"
+          cp "$RUNNER_TEMP/home-texture-candidate/HOME_LOD2_FAR_SUMMARY.json" "$RUNNER_TEMP/lod2.log" "$out/"
           (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
           echo "EVIDENCE_FILES=$(wc -l < "$out/SHA256SUMS")"
       # Derived only from the already-public candidate .blend and Poly Haven CC0-1.0 textures (texture_sources.json).
       # No private canon, native master or credential; the comparison .blend work copy is not uploaded.
       - uses: actions/upload-artifact@v4
         with:
-          name: home-atlas-compare-${{ github.sha }}
+          name: home-lod-evidence-${{ github.sha }}
           path: ${{ runner.temp }}/home-atlas-evidence
           retention-days: 14
           if-no-files-found: error
