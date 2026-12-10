@@ -43,11 +43,14 @@ function createSkillContract(){
  }
  function find(actor,id){return own(basic,id)?basic[id]:own(catalog,actor)?catalog[actor].find(s=>s.id===id):undefined}
  // Only proposals with known execution contracts or explicitly enabled by a reviewed adapter can be dispatched.
- function createRound({generation,round,units,enabledSkills=[],legacyCritical=true}){
+ function createRound({generation,round,units,enabledSkills=[],costOverrides={},attackProfiles={},legacyCritical=true}){
   if(typeof generation!=='string'||!generation||!Number.isInteger(round)||round<1||!Array.isArray(units)||units.length<2||units.length>12||!Array.isArray(enabledSkills))throw RangeError('round');
-  const enabled=new Set(enabledSkills),states=new Map(),queue=new Map(),done=new Set();let sealed=false,closed=false,order=[],cursor=0;
+  const enabled=new Set(enabledSkills),states=new Map(),queue=new Map();
+  const overrides=new Map();for(const [id,c] of Object.entries(costOverrides)){const s=Object.values(catalog).flat().find(x=>x.id===id);if(!s||s.cost||!['mp','tp'].includes(c?.key)||!Number.isInteger(c.amount)||c.amount<0||c.amount>100)throw RangeError('cost override');overrides.set(id,Object.freeze({...c}))}
+  const profiles=new Map();for(const [id,v] of Object.entries(attackProfiles)){if(!own(catalog,id)||!['attack','weakshot',null].includes(v))throw RangeError('attack profile');profiles.set(id,v)}
+  const costFor=s=>s.cost??overrides.get(s.id);let sealed=false,closed=false,order=[],cursor=0;
   for(const u of units){
-   if(typeof u?.id!=='string'||!u.id||states.has(u.id)||!['party','enemy'].includes(u.side)||u.side==='party'&&(!own(catalog,u.id)||u.joined!==true)||!finite(u.hp)||!finite(u.spd)||!finite(u.mp)||!finite(u.tp,0,100)||!Number.isInteger(u.level)||u.level<1||u.level>50)throw RangeError('unit');
+   if(typeof u?.id!=='string'||!u.id||states.has(u.id)||!['party','enemy'].includes(u.side)||(u.side==='party'&&(!own(catalog,u.id)||u.joined!==true)||u.side==='enemy'&&own(catalog,u.id))||!finite(u.hp)||!finite(u.spd)||!finite(u.mp)||!finite(u.tp,0,100)||!Number.isInteger(u.level)||u.level<1||u.level>50)throw RangeError('unit');
    states.set(u.id,{...u,flags:{...u.flags}});
   }
   if(![...states.values()].some(u=>u.side==='party')||![...states.values()].some(u=>u.side==='enemy'))throw RangeError('sides');
@@ -61,8 +64,8 @@ function createSkillContract(){
    if(actor.side==='enemy'&&!own(basic,skill.id))return 'enemy_skill';
    if(skill.lv>actor.level||skill.learnFlag&&actor.flags[skill.learnFlag]!==true)return 'not_learned';
    if(skill.kind==='field')return 'field_only';
-   if(!own(basic,skill.id)&&(!enabled.has(skill.id)||!skill.cost))return 'not_wired';
-   if(skill.cost.amount>actor[skill.cost.key])return 'resource';
+   if(!own(basic,skill.id)&&(!enabled.has(skill.id)||!costFor(skill)))return 'not_wired';
+   const cost=costFor(skill);if(cost.amount>actor[cost.key])return 'resource';
    return null;
   }
   function submit({token,actorId,skillId,target}={}){
@@ -85,12 +88,12 @@ function createSkillContract(){
    if(closed||!sealed||token!==generation)return reject('phase_or_token');
    if(cursor>=order.length)return reject('complete');
    const id=order[cursor++],a=queue.get(id),actor=states.get(id),skill=find(id,a.skillId);
-   const err=gate(actor,skill);done.add(id);if(err)return reject(err);
+   const err=gate(actor,skill);if(err)return reject(err);
    const ids=candidates(actor,skill),targets=skill.target.endsWith('_all')?ids:ids.includes(a.target)?[a.target]:[];
    if(!targets.length)return reject('target');
-   actor[skill.cost.key]-=skill.cost.amount;
-   const timing=skill.timing??(skill.id==='attack'&&actor.side==='party'?(id==='fiona'||id==='morwen'?'amplify':id==='dancer'?null:'attack'):null);
-   return Object.freeze({accepted:true,actionId:generation+':'+round+':'+id,actorId:id,skillId:skill.id,kind:skill.kind,targets:Object.freeze(targets),cost:skill.cost,timing,critical:legacyCritical&&skill.id==='attack',effect:skill.effect??null});
+   const cost=costFor(skill);actor[cost.key]-=cost.amount;
+   const timing=skill.timing??(skill.id==='attack'&&actor.side==='party'?(profiles.has(id)?profiles.get(id):(['aidan','liam','dwarf'].includes(id)?'attack':null)):null);
+   return Object.freeze({accepted:true,actionId:generation+':'+round+':'+id,actorId:id,skillId:skill.id,kind:skill.kind,targets:Object.freeze(targets),cost,timing,critical:legacyCritical&&skill.id==='attack'&&actor.side==='party',effect:skill.effect??null});
   }
   function close(){closed=true;}
   return Object.freeze({submit,seal,next,update,close,read:id=>states.has(id)?Object.freeze({...states.get(id),flags:Object.freeze({...states.get(id).flags})}):null,get remaining(){return order.length-cursor}});

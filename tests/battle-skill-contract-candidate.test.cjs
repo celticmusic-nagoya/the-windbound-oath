@@ -13,6 +13,10 @@ function tests(S){
  r=round({units:units.map(u=>u.id==='fiona'?{...u,flags:{windDance:true}}:u)});eq(r.submit(a('fiona','fiona.winddance','aidan')).reason,'target');eq(r.submit(a('fiona','fiona.winddance')).accepted,true);r.seal();r.update('aidan',{hp:0});q=r.next('g1');eq(q.targets,['fiona','dancer']);eq(q.effect,'eva_up');eq(r.read('fiona').mp,26);
  r=round();eq(r.submit(a('aidan','attack','e1')).accepted,true);r.seal();eq(r.next('g1').critical,true);r.close();eq(r.next('g1').reason,'phase_or_token');bad(()=>r.update('aidan',{hp:1}));bad(()=>round({units:[...units,units[0]]}));bad(()=>round({units:units.map(u=>u.id==='aidan'?{...u,joined:false}:u)}));bad(()=>round({units:units.map(u=>u.id==='aidan'?{...u,tp:101}:u)}));
  r=round({units:units.map(u=>u.id==='aidan'?{...u,level:1}:u),enabledSkills:['aidan.windcut']});eq(r.submit(a('aidan','aidan.windcut','e1')).reason,'not_learned');
+ r=round({costOverrides:{'dancer.inspire':{key:'mp',amount:8}}});eq(r.submit(a('dancer','dancer.inspire')).accepted,true);r.seal();q=r.next('g1');eq(q.timing,'rhythm_buff');eq(q.targets,['aidan','fiona','dancer']);eq(r.read('dancer').mp,28);
+ r=round({attackProfiles:{aidan:'weakshot'}});r.submit(a('aidan','attack','e1'));r.seal();eq(r.next('g1').timing,'weakshot');
+ r=round();r.submit(a('fiona','attack','e1'));r.submit(a('e1','attack','fiona'));r.seal();eq(r.next('g1').critical,false);eq(r.next('g1').timing,null);
+ bad(()=>round({costOverrides:{'aidan.issen':{key:'tp',amount:0}}}));bad(()=>round({costOverrides:{'dancer.inspire':{key:'mp',amount:-1}}}));bad(()=>round({attackProfiles:{fiona:'amplify'}}));bad(()=>round({units:units.map(u=>u.id==='aidan'?{...u,side:'enemy'}:u)}));
  return n;
 }
 console.log('GAMEPLAY-R07 assertions PASS: '+tests(S));
