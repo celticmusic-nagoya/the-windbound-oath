@@ -25,12 +25,14 @@ function createEffectEngine(S,R,T){
  const types=new Set(['atk_up','atk_down','def_up','spd_up','spd_down','mag_up','mag_down','eva_up','regen','taunt','cover','physical_guard']);
  const reject=reason=>Object.freeze({accepted:false,reason});
  function create({generation,units,enabledSkills=[],costOverrides={},attackProfiles={},rhythmProfile={}}){
-  if(typeof generation!=='string'||!generation||!Array.isArray(units))throw RangeError('encounter');
+  if(typeof generation!=='string'||!generation||!Array.isArray(units)||units.filter(u=>u?.side==='party').length>4||units.filter(u=>u?.side==='enemy').length>8)throw RangeError('encounter');
+  enabledSkills=[...enabledSkills];costOverrides=Object.fromEntries(Object.entries(costOverrides).map(([k,v])=>[k,{...v}]));attackProfiles={...attackProfiles};rhythmProfile={...rhythmProfile,...(Array.isArray(rhythmProfile.beats)?{beats:[...rhythmProfile.beats]}:{})};
+  R.create({token:'validate',actorId:'dancer',opensAt:0,profile:rhythmProfile});
   // validate scheduler's structural contract before any actions
   S.createRound({generation,round:1,units,enabledSkills,costOverrides,attackProfiles});
   const states=new Map(),effects=new Map(),allowed=enabledSkills.filter(id=>Object.hasOwn(defaults,id)),events=[];
   for(const u of units){
-   if(!valid(u.maxHp,1,100000)||!valid(u.hp,0,u.maxHp)||!valid(u.maxMp,0,100000)||!valid(u.mp,0,u.maxMp)||!valid(u.atk,0,100000)||!valid(u.def,0,100000)||!valid(u.mag,0,100000)||!valid(u.maxBreak??0,0,100000)||!valid(u.break??u.maxBreak??0,0,u.maxBreak??0)||!Number.isInteger(u.resonance??0)||!valid(u.resonance??0,0,3))throw RangeError('stats');
+   if(!['front','back'].includes(u.row??'front')||!valid(u.maxHp,1,100000)||!valid(u.hp,0,u.maxHp)||!valid(u.maxMp,0,100000)||!valid(u.mp,0,u.maxMp)||!valid(u.atk,0,100000)||!valid(u.def,0,100000)||!valid(u.mag,0,100000)||!valid(u.maxBreak??0,0,100000)||!valid(u.break??u.maxBreak??0,0,u.maxBreak??0)||!Number.isInteger(u.resonance??0)||!valid(u.resonance??0,0,3))throw RangeError('stats');
    states.set(u.id,{...u,flags:{...u.flags},maxBreak:u.maxBreak??0,break:u.break??u.maxBreak??0,resonance:u.resonance??0});effects.set(u.id,new Map());
   }
   let round=0,queue=null,pending=null,phase='idle',closed=false;
@@ -46,7 +48,7 @@ function createEffectEngine(S,R,T){
   function seal(){if(phase!=='collect')throw Error('phase');phase='execute';return queue.seal()}
   function next(token,now=0){
    if(closed||phase!=='execute'||pending||token!==generation)return reject('phase_or_token');
-   if(!valid(now,0,Number.MAX_SAFE_INTEGER/2))return reject('clock');
+   if(!valid(now,0,Number.MAX_SAFE_INTEGER/2-60000))return reject('clock');
    const a=queue.next(token);if(!a.accepted)return a;
    const d=defaults[a.skillId]??{},u=get(a.actorId);
    if(d.resonanceRequired&&u.resonance<d.resonanceRequired){queue.update(u.id,{[a.cost.key]:u[a.cost.key]});return reject('resonance')}
@@ -110,7 +112,8 @@ function createEffectEngine(S,R,T){
    if(closed||phase!=='execute'||pending||queue.remaining>0)return reject('phase');
    const healed=[];
    for(const [id,map] of effects)for(const [type,e] of map){
-    if(type==='regen'&&live(id))healed.push({id,heal:restore(id,get(id).maxHp*e.magnitude)});
+    if(!live(id)){map.delete(type);continue;}
+    if(type==='regen')healed.push({id,heal:restore(id,get(id).maxHp*e.magnitude)});
     // cast round counts as first round, including regeneration.
     if(--e.turns<=0)map.delete(type);
    }

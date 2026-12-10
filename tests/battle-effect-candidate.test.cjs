@@ -20,6 +20,14 @@ function tests(E){
  b=make(party);act(b,'dwarf','dwarf.shieldbash','e');eq(b.read('e').break,30);r=act(b,'dwarf','dwarf.shieldbash','e');eq(b.read('e').break,0);eq(r.events[1].broken,true);r=act(b,'dwarf','dwarf.shieldbash','e');eq(r.events[1].broken,false);
  b=make([u('aidan','party',20),u('e','enemy',5)]);b.begin();submit(b,'aidan','aidan.parry','aidan');submit(b,'e','attack','aidan');b.seal();a=b.next('g');b.finish(a.actionId);a=b.next('g');eq(b.finish(a.actionId).events[0].damage,10);eq(b.read('aidan').effects.length,0);b.end();
  b=make(party);b.begin();submit(b,'dancer','dancer.windstep');b.seal();a=b.next('g');b.close();eq(b.finish(a.actionId,{skip:true}).reason,'pending');eq(b.read('dancer').mp,40);eq(b.phase,'closed');eq(party[0].mp,40);
+ const bad=f=>{let yes=false;try{f()}catch{yes=true}eq(yes,true)};
+ bad(()=>make([...party,u('aidan','party',10)]));bad(()=>make(party.map(v=>v.id==='e'?{...v,row:'invalid'}:v)));
+ bad(()=>E.create({generation:'g',units:party,rhythmProfile:{bpm:0}}));
+ const mutable={'dancer.inspire':{key:'mp',amount:5}},trial=E.create({generation:'g',units:party,enabledSkills:['dancer.inspire'],costOverrides:mutable});mutable['dancer.inspire'].amount=40;act(trial,'dancer','dancer.inspire');eq(trial.read('dancer').mp,35);
+ b=make(party);act(b,'dancer','dancer.windstep');b.begin();submit(b,'fiona','attack','e');submit(b,'morwen','attack','e');eq(b.seal(),['morwen','fiona']);a=b.next('g');b.finish(a.actionId);a=b.next('g');b.finish(a.actionId);b.end();
+ b=make(party);act(b,'dancer','dancer.moonstep');eq(b.multiplier('e','mag'),.8);eq(b.read('e').effects[0].type,'mag_down');
+ b=make(party);act(b,'morwen','morwen.shadowbolt','e');act(b,'morwen','morwen.runeflare','e');eq(b.read('morwen').resonance,0);
+ b=make([u('aidan','party',20),u('e','enemy',5,{hp:10,maxHp:10})]);b.begin();submit(b,'aidan','attack','e');submit(b,'e','attack','aidan');b.seal();a=b.next('g');eq(b.finish(a.actionId).events[0].damage,10);eq(b.next('g').reason,'actor_or_skill');eq(b.end().accepted,true);
  return n;
 }
 console.log('GAMEPLAY-R08 assertions PASS: '+tests(E));
