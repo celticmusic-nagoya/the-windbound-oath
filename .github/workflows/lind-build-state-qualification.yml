@@ -1,0 +1,76 @@
+name: BUILD state geometry qualification
+on:
+  push:
+    branches: [feature/lind-buildings-01]
+    paths:
+      - '.github/workflows/lind-build-state-qualification.yml'
+      - 'tools/map_blender/lind/buildings/state_compare.py'
+      - 'tools/map_blender/lind/buildings/state_fixed_candidate.py'
+      - 'tools/map_blender/lind/buildings/state_render_candidate.py'
+      - 'tools/map_blender/lind/buildings/ruin_roof_candidate.py'
+      - 'tools/map_blender/lind/buildings/ruin_debris_candidate.py'
+      - 'tools/map_blender/lind/buildings/village_layout_probe.py'
+      - 'tools/map_blender/lind/buildings/village_cohesion_compare.py'
+      - 'tools/map_blender/lind/buildings/kit_wall_tvc_export.py'
+      - 'tools/map_blender/lind/buildings/kit_roof_tvc_export.py'
+      - 'tools/map_blender/lind/buildings/kit_tvc_common.py'
+permissions:
+  contents: read
+concurrency:
+  group: lind-build-state-qualification
+  cancel-in-progress: false
+jobs:
+  state-geometry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/map_blender/lind/buildings
+            docs/production/lind/buildings/vendor
+      # HOME exact candidate + qualified restore tools, pinned to #355 HEAD 16172bdd (read-only input).
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 16172bdd22b0cc97c71804d653617a025c2f633a
+          path: home-input
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            assets/candidates/LIND-HOME-01/aidan_house_f9_c01/aidan_house_f9_c01.blend
+            tools/map_blender/lind/home/restore_home_textures_lod_input.py
+            tools/map_blender/lind/home/texture_sources.json
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: a2ab41e51f9e37f689102f63842d6c4b2d2cdc73
+          path: qualified-installer
+          persist-credentials: false
+          sparse-checkout: |
+            tools/production_qa/install_blender_530.sh
+          sparse-checkout-cone-mode: false
+      - name: Reuse qualified official Blender installer
+        run: |
+          set -euo pipefail
+          test "$(git hash-object qualified-installer/tools/production_qa/install_blender_530.sh)" = 2c29cda71eae9d971a36a503149f302527fbb763
+          bash qualified-installer/tools/production_qa/install_blender_530.sh "$RUNNER_TEMP/blender"
+      # Layout: runs 47519232700 etc. Cohesion A/B: run 48488787133. Walls TVC: run 48492377803 (artifact 16375498484). Not rerun unchanged.
+      - name: Kit slate roof + ridge -> GLB with base colour (shared slate maps + per-slate COLOR_0; ridge atlas), peaceful
+        run: |
+          set -euo pipefail
+          echo "BUILD_SOURCE_HEAD=$(git rev-parse HEAD)"
+          test "$(git hash-object tools/map_blender/lind/buildings/build_village_buildings.py)" = fd7044ae623059675dd41a39834f6da377865c88
+          "$RUNNER_TEMP/blender/blender" -b --factory-startup --disable-autoexec --python-exit-code 1 --python tools/map_blender/lind/buildings/kit_roof_tvc_export.py -- "$RUNNER_TEMP/kit-roof" | tee "$RUNNER_TEMP/kit-roof.log"
+          grep -q KIT_ROOF_TVC_COMPLETE "$RUNNER_TEMP/kit-roof.log"
+          out="$RUNNER_TEMP/cohesion-evidence"; mkdir -p "$out"
+          cp -r "$RUNNER_TEMP/kit-roof/render" "$RUNNER_TEMP/kit-roof/glb" "$RUNNER_TEMP/kit-roof/shared" "$RUNNER_TEMP/kit-roof/ridge" "$out/"; cp "$RUNNER_TEMP/kit-roof/KIT_ROOF_TVC_SUMMARY.json" "$RUNNER_TEMP/kit-roof.log" "$out/"
+          (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      # Renders/summary derive only from public kit code, public HOME candidate and Poly Haven CC0-1.0 textures.
+      # Native stage .blend files and raw CC0 textures are not uploaded; GLBs/shared map derive from public kit code + CC0.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-cohesion-${{ github.sha }}
+          path: ${{ runner.temp }}/cohesion-evidence
+          retention-days: 14
+          if-no-files-found: error
+      # Temporary models and PNGs are not uploaded; technical measurements only.
