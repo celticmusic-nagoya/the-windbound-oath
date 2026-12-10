@@ -4,23 +4,25 @@ function createFieldPresenter(I){
  const reject=reason=>Object.freeze({accepted:false,reason});
  function create({session,clock,isCurrent}){
   if(!session?.accepted||typeof clock!=='function'||typeof isCurrent!=='function')throw TypeError('presenter dependencies');
-  let active=null,epoch=0,closed=false,last=-1;
+  let active=null,commands=null,epoch=0,closed=false,last=-1;
   const current=()=>!closed&&isCurrent()===true;
+  const ticket=()=>Object.freeze({sequence:++epoch});
   function now(){const t=clock();if(!Number.isFinite(t)||t<0||t<last)throw RangeError('clock');last=t;return t}
-  function call(fn){if(!current())return reject('stale');try{return fn()}catch(_){closed=true;active=null;return reject('presenter_uncertain')}}
+  function call(fn){try{if(!current())return reject('stale');return fn()}catch(_){closed=true;active=null;commands=null;return reject('presenter_uncertain')}}
   function view(){return call(()=>{
    const status=session.status;
    const actors=status==='collect'?session.unqueued.map(id=>Object.freeze({id,commands:session.commandInfo(id)})):[];
-   return Object.freeze({accepted:true,status,actors:Object.freeze(actors),units:Object.freeze(session.units()),action:active?.view??null});
+   return Object.freeze({accepted:true,status,commandKey:status==='collect'?commands:null,actors:Object.freeze(actors),units:Object.freeze(session.units()),action:active?.view??null});
   })}
-  function begin(){return call(()=>session.begin())}
-  function targets(actor,skill){return call(()=>session.targets(actor,skill))}
-  function choose(actor,skill,target){return call(()=>session.choose(actor,skill,target))}
-  function seal(){return call(()=>session.seal())}
+  function begin(){return call(()=>{const r=session.begin();if(r.accepted)commands=ticket();return r})}
+  const commandCurrent=key=>commands!==null&&key===commands&&session.status==='collect';
+  function targets(key,actor,skill){return call(()=>commandCurrent(key)?session.targets(actor,skill):reject('stale_command'))}
+  function choose(key,actor,skill,target){return call(()=>commandCurrent(key)?session.choose(actor,skill,target):reject('stale_command'))}
+  function seal(key){return call(()=>{if(!commandCurrent(key))return reject('stale_command');const r=session.seal();if(r.accepted)commands=null;return r})}
   function advance(){return call(()=>{
    if(active)return reject('action_pending');
    const openedAt=now(),a=session.advance(openedAt);if(!a.accepted)return a;
-   const key=++epoch;
+   const key=ticket();
    const v=Object.freeze({key,actorId:a.actorId,skillId:a.skillId,targets:a.targets,inputActor:a.inputActor,mode:a.inputMode,openedAt,impactAt:a.impactAt,closesAt:a.closesAt,beats:a.beats,guide:a.inputMode==='amplify'?Object.freeze({radius:I.MAGIC.radius,tolerance:I.MAGIC.tolerance}):null});
    active={a,view:v,pointer:null,done:false};return Object.freeze({accepted:true,action:v});
   })}
@@ -55,7 +57,7 @@ function createFieldPresenter(I){
    });
   }
   function settle(){return call(()=>{if(active)return reject('action_pending');const r=session.settle();if(['handed_off','defeat_blocked','handoff_uncertain','stale'].includes(r.state))closed=true;return r})}
-  function close(){closed=true;active=null}
+  function close(){closed=true;active=null;commands=null}
   return Object.freeze({view,begin,targets,choose,seal,advance,input,finish,settle,close});
  }
  return Object.freeze({create});
