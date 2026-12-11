@@ -9,13 +9,15 @@
 (function () {
   'use strict';
   const E = window.EquipmentData, I = () => window.Inventory, state = {};
-  const def = id => E.items[id] || null;
+  const def = id => Object.prototype.hasOwnProperty.call(E.items,id) ? E.items[id] : null;
+  const validActor = c => ['aidan','fiona','liam','morwen','dwarf','dancer'].includes(c);
   const worn = c => (state[c] || (state[c] = {}));
   const fits = (slot, d) => slot === d.slot || (d.slot === 'accessory' && /^accessory[12]?$/.test(slot));
   const sockets = s => s === 'accessory' ? ['accessory1', 'accessory2'] : [s];
   let unlocked = false;
   const lockedAt = (c, s) => { const d = def(worn(c)[s]); return !!(d && d.locked); };
   function why(c, id, slot) {
+    if (!validActor(c)) return 'not_allowed';
     const d = def(id); if (!d) return 'unknown_item';
     if (slot && !fits(slot, d)) return 'wrong_slot';
     if (d.equipBy && !d.equipBy.includes(c)) return 'not_allowed';
@@ -33,19 +35,37 @@
     const s = d.slot === 'accessory' ? (slot && /^accessory[12]$/.test(slot) ? slot : (sockets('accessory').find(k => !w[k]) || 'accessory1')) : d.slot;
     if (lockedAt(c, s)) return {ok: false, reason: 'locked'};
     const prev = w[s] || null;
-    I().take(id, 1); if (prev) I().add(prev, 1);
+    if (d.locked) return {ok:false,reason:'locked'};
+    // A same-item swap frees one space; a different item must have space before any mutation.
+    if (prev && prev !== id && I().count(prev) >= 99) return {ok:false,reason:'max'};
+    if (!I().take(id, 1)) return {ok:false,reason:'not_in_bag'};
+    if (prev) I().add(prev, 1);
     w[s] = id; if (s === 'weapon') syncVariant(c);
     emit({id: c, slot: s, item: id, prev}); return {ok: true, slot: s, prev};
   }
   function unequip(c, slot) {
+    if (!validActor(c) || !E.slots.includes(slot)) return {ok:false,reason:'wrong_slot'};
     const w = worn(c), prev = w[slot]; if (!prev) return {ok: false, reason: 'empty'};
     if (lockedAt(c, slot)) return {ok: false, reason: 'locked'};
+    if (I().count(prev) >= 99) return {ok:false,reason:'max'};
     delete w[slot]; I().add(prev, 1); if (slot === 'weapon') syncVariant(c);
     emit({id: c, slot, item: null, prev}); return {ok: true, prev};
   }
   // how many of `id` the party owns: bag + every wearer (shops use it to avoid duplicate purchases)
   const owned = id => I().count(id) + Object.values(state).reduce((n, w) => n + Object.values(w).filter(x => x === id).length, 0);
   const get = c => ({...worn(c)});
+  // R10: derive action eligibility from equipped data, not a requested timing label.
+  function weaponProfile(c){
+    if(!validActor(c))return null;
+    const id=get(c).weapon,d=def(id);
+    if(!d||why(c,id,'weapon'))return null;
+    const oldSword=['father_sword','oath_sword','iron_sword','steel_sword'].includes(id);
+    return Object.freeze({id,weaponClass:d.weaponClass??(oldSword?'sword':'unknown'),basicTiming:d.basicTiming??(oldSword?'attack':null),defenceTiming:d.defenceTiming??null});
+  }
+  function attackProfiles(active){
+    if(!Array.isArray(active)||active.length<1||active.length>4||new Set(active).size!==active.length||active.some(c=>!validActor(c)))throw RangeError('party');
+    return Object.freeze(Object.fromEntries(active.map(c=>[c,weaponProfile(c)?.basicTiming??null])));
+  }
   function bonus(c) {
     const b = {};
     for (const id of Object.values(worn(c))) for (const [k, v] of Object.entries((def(id) || {}).mods || {})) b[k] = (b[k] || 0) + v;
@@ -112,5 +132,5 @@
   const isUnlocked = () => unlocked;
   function unlock() { if (unlocked) return false; unlocked = true; window.dispatchEvent(new CustomEvent('equipment-unlock')); return true; }
   const reset = () => load(null);
-  window.EquipmentManager = Object.freeze({migrateStarterSword, setStoryWeapon, isUnlocked, unlock, equip, unequip, get, owned, bonus, delta, apply, serialize, load, reset, canEquip: (c, id, slot) => why(c, id, slot), def});
+  window.EquipmentManager = Object.freeze({migrateStarterSword, setStoryWeapon, isUnlocked, unlock, equip, unequip, get, weaponProfile, attackProfiles, owned, bonus, delta, apply, serialize, load, reset, canEquip: (c, id, slot) => why(c, id, slot), def});
 })();
