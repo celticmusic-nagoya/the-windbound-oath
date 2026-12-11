@@ -33,7 +33,7 @@ function createLifecycle(){
     }
     return r;
    }
-   return Object.freeze({accepted:true,begin:()=>call('begin'),choose:(...a)=>call('choose',...a),seal:()=>call('seal'),advance:n=>call('advance',n),finish:o=>call('finish',o),input:(...a)=>call('input',...a),rhythm:e=>call('rhythm',e),commandInfo:id=>call('commandInfo',id),targets:(...a)=>call('targets',...a),settle,get status(){return s.state==='running'?session.status:s.state},get unqueued(){return s.state==='running'?session.unqueued:[]},units:session.units});
+   return Object.freeze({accepted:true,begin:()=>call('begin'),choose:(...a)=>call('choose',...a),seal:()=>call('seal'),advance:n=>call('advance',n),finish:o=>call('finish',o),input:(...a)=>call('input',...a),rhythm:e=>call('rhythm',e),commandInfo:id=>call('commandInfo',id),targets:(...a)=>call('targets',...a),itemReceipt:()=>call('itemReceipt'),settle,get status(){return s.state==='running'?session.status:s.state},get unqueued(){return s.state==='running'?session.unqueued:[]},units:session.units});
   }
   function release(){
    if(disposed||!slot||slot.state==='released')return reject('no_lease');
