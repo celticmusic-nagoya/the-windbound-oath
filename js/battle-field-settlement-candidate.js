@@ -31,9 +31,9 @@ function createFieldSettlement(B,F){
      try{
       const ticket=itemVictory.prepare(r);if(!ticket?.accepted)return record(s,'handoff_uncertain',{reason:'item_prepare',items:r.items});
       s.itemTicket=ticket;
-      if(!same(readContext(),s)||finishAttackBattle(ticket)!==true)return record(s,'handoff_uncertain',{reason:'item_dispatch_unconfirmed',items:r.items});
+      if(!same(readContext(),s)||finishAttackBattle(ticket)!==true){ticket.cancel?.();return record(s,'handoff_uncertain',{reason:'item_dispatch_unconfirmed',items:r.items})}
       return record(s,'handed_off',{outcome:'victory',itemPending:true});
-     }catch(error){return record(s,'handoff_uncertain',{reason:'item_dispatch_exception',message:String(error?.message??error).slice(0,200)})}
+     }catch(error){s.itemTicket?.cancel?.();return record(s,'handoff_uncertain',{reason:'item_dispatch_exception',message:String(error?.message??error).slice(0,200)})}
     }
     s.state='dispatching';
     try{if(finishAttackBattle()!==true)return record(s,'handoff_uncertain',{reason:'legacy_claim_unconfirmed'});return record(s,'handed_off',{outcome:'victory'})}
