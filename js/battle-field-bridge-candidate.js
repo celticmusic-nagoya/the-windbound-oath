@@ -29,7 +29,7 @@ function createFieldBridge(P,F,L){
    return Object.freeze({accepted:true,encounterId,generation,token,outcome:lab.status,rounds:lab.round,...(itemStock!==null?{items:lab.itemReceipt()}:{}),party:Object.freeze(lab.units().filter(x=>x.side==='party').map(x=>Object.freeze({id:x.id,hp:x.hp,mp:x.mp,tp:x.tp}))),enemies:Object.freeze(lab.units().filter(x=>x.side==='enemy').map(x=>Object.freeze({id:x.id,hp:x.hp})))});
   }
   function close(){if(!closed)lab.close();closed=true;}
-  return Object.freeze({accepted:true,token,roster,begin:()=>run(lab.begin),commandInfo:id=>run(lab.commandInfo,id),targets:(...a)=>run(lab.targets,...a),choose:(...a)=>run(lab.choose,...a),seal:()=>run(lab.seal),advance:now=>run(lab.advance,now),finish:opts=>run(lab.finish,opts),input:(...a)=>run(lab.input,...a),rhythm:e=>run(lab.rhythm,e),read:lab.read,units:lab.units,receipt,close,get status(){return closed?'closed':lab.status},get unqueued(){return lab.unqueued}});
+  return Object.freeze({accepted:true,token,roster,begin:()=>run(lab.begin),commandInfo:id=>run(lab.commandInfo,id),targets:(...a)=>run(lab.targets,...a),choose:(...a)=>run(lab.choose,...a),seal:()=>run(lab.seal),advance:now=>run(lab.advance,now),finish:opts=>run(lab.finish,opts),input:(...a)=>run(lab.input,...a),rhythm:e=>run(lab.rhythm,e),read:lab.read,units:lab.units,itemReceipt:()=>run(lab.itemReceipt),receipt,close,get status(){return closed?'closed':lab.status},get unqueued(){return lab.unqueued}});
  }
  return Object.freeze({prepare});
 }
