@@ -41,7 +41,7 @@ function createLifecycle(){
    if(loadCoordinator.phase!=='READY'||loading.phase!=='IDLE'||!['field_menu','title'].includes(c?.phase)||c.owner==='candidate'||!Number.isSafeInteger(c.generation))return reject('reset_not_proven');
    // Normal victory returns with same combat/load generation. Ambiguous, cancelled or defeat requires new combat generation.
    if(s.state==='handed_off'){
-    if(c.phase!=='field_menu'||c.generation!==s.generation||!loadCoordinator.current(s.loadGeneration)||c.encounterId!==null)return reject('return_not_proven');
+    if(c.phase!=='field_menu'||c.generation!==s.generation||!loadCoordinator.current(s.loadGeneration)||c.encounterId!==null||s.session.returnReady?.()===false)return reject('return_not_proven');
    }else{
     if(c.generation<=s.generation)return reject('reset_not_proven');
     if(['defeat_blocked','handoff_uncertain','invalidated'].includes(s.state)){
