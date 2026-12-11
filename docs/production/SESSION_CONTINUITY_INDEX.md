@@ -232,3 +232,10 @@ Mandatory all-AI autonomous failure recovery: see [AGENTS.md](../../AGENTS.md) a
 
 ## Executable blueprint and full-deliverable closure — 2026-11-22
 Director-approved mandatory extension to [multi-stage batches](../policy/MULTI_STAGE_PRODUCTION_BATCHES_20261122.md): complete target inventory including gaps, exact blueprint SHA bound to qualified operation and measured residual, continuous full-deliverable session up to verified free six-hour limit with reserve, causal recovery and checkpoint resume. #427 and #421 owners implement on existing branches; policy is not runtime qualification or asset adoption.
+
+
+## Muse collaboration — TWO-MUSE-INTEGRATION-R01 (2026-12-11)
+
+Follow the [director-approved collaboration policy](../../AGENTS.md#director-approved-muse-collaboration-2026-12-11) and current main authority. Muse is eligible for the same scoped work as other AI collaborators; no fixed assignment, new permissions, or writer transfer implied. Director reports GitHub, Google Drive, Notion and Dropbox connected; actual cross-context read/write and recovery remain unverified.
+
+First work unit: TWO-MUSE-CHAR-R16, recover exact R13 original and R14/R15 runtime deltas using restricted handoff receipts; preserve PSD/assets, reassemble and hash, run actual browser WebGL/transparent capture/context-loss/multi-character/performance tests, preserve output and independent QA. Do not count mock DOM or script creation as real rendering. Existing owner PR selection and protected transfer rules apply; coordinate active character owners before conflicting writes. Use existing private asset visibility and Studio ingestion path only after authorization and readback; no public locators or private bytes here.
