@@ -34,7 +34,7 @@ function createItemVictory(){
       if(e!==exp||g!==goldGain||!same()||!baseline()){state='rejected';return reject('stale_or_baseline')}
      }catch(_){state='rejected';return reject('stale_or_baseline')}
      try{
-      for(const id of ids)if(used[id]>0&&inventory.take(id,used[id])!==true)throw Error('take');
+      for(const id of ids)if(used[id]>0){if(!same()||!stableRefs()||inventory.take(id,used[id])!==true)throw Error('take')}
       if(!same()||!stableRefs()||ids.some(id=>inventory.count(id)!==remaining[id]))throw Error('stock_postcondition');
       const reports=partyManager.addExp(exp);
       if(!Array.isArray(reports)||!same()||!stableRefs()||snapshots.some((s,i)=>s.m.level!==expected[i].level||s.m.exp!==expected[i].exp))throw Error('growth_postcondition');
@@ -56,7 +56,8 @@ function createItemVictory(){
       return reject(state);
      }
     }
-    return Object.freeze({accepted:true,commit,get state(){return state},get failure(){return failure}});
+    function cancel(){if(state==='armed')state='cancelled';return state==='cancelled'}
+    return Object.freeze({accepted:true,commit,cancel,get state(){return state},get failure(){return failure}});
    }catch(_){return reject('prepare')}
   }
   return Object.freeze({prepare});
