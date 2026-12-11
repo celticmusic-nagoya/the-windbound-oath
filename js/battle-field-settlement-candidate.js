@@ -2,7 +2,7 @@
 function createFieldSettlement(B,F){
  'use strict';
  const reject=reason=>Object.freeze({accepted:false,reason});
- function create({readContext,finishAttackBattle,itemVictory=null}){
+ function create({readContext,finishAttackBattle,itemVictory=null,defeatPort=null}){
   if(typeof readContext!=='function'||typeof finishAttackBattle!=='function')throw TypeError('owner hooks');
   let active=null,highest=-1,history=[];
   const same=(c,s)=>c?.owner==='candidate'&&c.phase==='field_battle'&&c.generation===s.generation&&c.encounterId===s.encounterId&&c.storyStage===s.storyStage;
@@ -21,7 +21,13 @@ function createFieldSettlement(B,F){
     if(stale())return reject('not_current');
     const r=bridge.receipt();if(!r.accepted)return r;
     if(r.generation!==s.generation||r.encounterId!==s.encounterId||r.token!==bridge.token){bridge.close();return record(s,'handoff_uncertain',{reason:'receipt_identity'})}
-    if(r.outcome==='defeat'){bridge.close();return record(s,'defeat_blocked',{reason:'owner_policy_pending'})}
+    if(r.outcome==='defeat'){
+     bridge.close();
+     if(typeof defeatPort?.dispatch!=='function')return record(s,'defeat_blocked',{reason:'owner_policy_pending'});
+     s.state='dispatching';
+     try{if(!same(readContext(),s)||defeatPort.dispatch(r)!==true)return record(s,'defeat_blocked',{reason:'defeat_dispatch_unconfirmed'});return record(s,'defeat_blocked',{reason:'game_over_shown'})}
+     catch(_){return record(s,'defeat_blocked',{reason:'defeat_dispatch_exception'})}
+    }
     if(r.outcome!=='victory'||r.enemies.some(e=>e.hp!==0)||!r.party.some(p=>p.hp>0)){bridge.close();return record(s,'handoff_uncertain',{reason:'receipt_invalid'})}
     if(!same(readContext(),s)){bridge.close();return record(s,'stale')}
     // Item ledger is not the live Inventory. Do not award victory before an owner-reviewed atomic inventory handoff.
