@@ -2,14 +2,14 @@
 function createFieldRuntimeHost(L,S,F){
  'use strict';
  const reject=reason=>Object.freeze({accepted:false,reason});
- function create({readState,loadCoordinator,loading,finishAttackBattle,inputPort,enabled=false,itemVictory=null}){
+ function create({readState,loadCoordinator,loading,finishAttackBattle,inputPort,enabled=false,itemVictory=null,defeatPort=null}){
   if(typeof readState!=='function'||typeof inputPort?.acquire!=='function'||typeof inputPort?.owns!=='function'||typeof inputPort?.release!=='function')throw TypeError('runtime port');
   let token=null,session=null,claiming=false,quarantined=false,releaseProof=false;
   const context=()=>{
    const s=readState();
    return {owner:token&&s.phase==='field_battle'&&inputPort.owns(token)?'candidate':'legacy',phase:s.phase,generation:s.generation,encounterId:s.phase==='field_battle'?s.encounterId:null,storyStage:s.storyStage};
   };
-  const settlement=S.create({readContext:context,finishAttackBattle,itemVictory});
+  const settlement=S.create({readContext:context,finishAttackBattle,itemVictory,defeatPort});
   const life=L.create({readContext:context,loadCoordinator,loading,settlement});
   const ready=s=>enabled===true&&s.phase==='field_battle'&&s.storyStage===15&&F.enabled(s.encounterId,s.storyStage)&&Number.isSafeInteger(s.generation)&&s.entryReady===true&&loadCoordinator.phase==='READY'&&loading.phase==='IDLE';
   function drop(){
