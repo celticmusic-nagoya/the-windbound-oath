@@ -1,6 +1,7 @@
 // GAMEPLAY-R08: isolated effect execution ledger; trial-only values, no live activation.
 function createEffectEngine(S,R,T,I){
  'use strict';
+ const itemDefs=Object.freeze({'item.potion':Object.freeze({id:'potion',key:'hp',amount:45}),'item.ether':Object.freeze({id:'ether',key:'mp',amount:12})});
  const defaults=Object.freeze({
   'enemy.frenzy':{attackScale:.6,hits:2},'enemy.burst':{status:'atk_down',magnitude:.2,turns:3},
   'aidan.windcut':{damage:42,status:'spd_down',magnitude:.2,turns:2},
@@ -25,7 +26,7 @@ function createEffectEngine(S,R,T,I){
  const valid=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
  const types=new Set(['atk_up','atk_down','def_up','spd_up','spd_down','mag_up','mag_down','eva_up','regen','taunt','cover','physical_guard']);
  const reject=reason=>Object.freeze({accepted:false,reason});
- function create({generation,units,enabledSkills=[],costOverrides={},attackProfiles={},rhythmProfile={},timedActions=false,defenceProfiles={},statDamage=false,advancedRules=false,seed=1,boltMana=false}){
+ function create({generation,units,enabledSkills=[],costOverrides={},attackProfiles={},rhythmProfile={},timedActions=false,defenceProfiles={},statDamage=false,advancedRules=false,seed=1,boltMana=false,itemStock=null}){
   if(typeof generation!=='string'||!generation||!Array.isArray(units)||units.filter(u=>u?.side==='party').length>4||units.filter(u=>u?.side==='enemy').length>8)throw RangeError('encounter');
   enabledSkills=[...enabledSkills];costOverrides=Object.fromEntries(Object.entries(costOverrides).map(([k,v])=>[k,{...v}]));attackProfiles={...attackProfiles};rhythmProfile={...rhythmProfile,...(Array.isArray(rhythmProfile.beats)?{beats:[...rhythmProfile.beats]}:{})};
   defenceProfiles={...defenceProfiles};for(const [id,v] of Object.entries(defenceProfiles))if(!units.some(u=>u.id===id&&u.side==='party')||!['guard','evade',null].includes(v))throw RangeError('defence profile');
@@ -34,7 +35,11 @@ function createEffectEngine(S,R,T,I){
   S.createRound({generation,round:1,units,enabledSkills,costOverrides,attackProfiles});
   if(!Number.isSafeInteger(seed)||seed<0||seed>4294967295)throw RangeError('seed');
   let randomState=seed>>>0;const random=()=>{randomState=(Math.imul(randomState,1664525)+1013904223)>>>0;return randomState/4294967296};
-  const states=new Map(),effects=new Map(),allowed=enabledSkills.filter(id=>Object.hasOwn(defaults,id)),events=[];
+  const itemsEnabled=itemStock!==null;
+  const initialStock=Object.freeze(Object.fromEntries(['potion','ether'].map(id=>[id,itemStock?.[id]??0])));
+  if(itemsEnabled&&Object.values(initialStock).some(n=>!Number.isSafeInteger(n)||n<0))throw RangeError('item stock');
+  const stock={...initialStock},reserved={potion:0,ether:0};
+  const states=new Map(),effects=new Map(),allowed=enabledSkills.filter(id=>Object.hasOwn(defaults,id)).concat(itemsEnabled?Object.keys(itemDefs):[]),events=[];
   for(const u of units){
    if(!['front','back'].includes(u.row??'front')||!valid(u.maxHp,1,100000)||!valid(u.hp,0,u.maxHp)||!valid(u.maxMp,0,100000)||!valid(u.mp,0,u.maxMp)||!valid(u.atk,0,100000)||!valid(u.def,0,100000)||!valid(u.mag,0,100000)||!valid(u.maxBreak??0,0,100000)||!valid(u.break??u.maxBreak??0,0,u.maxBreak??0)||!Number.isInteger(u.resonance??0)||!valid(u.resonance??0,0,3))throw RangeError('stats');
    if(!valid(u.cri??5,0,100)||!valid(u.drain??0,0,1)||u.flags?.enemySkills!==undefined&&(!Array.isArray(u.flags.enemySkills)||u.flags.enemySkills.some(id=>!['enemy.burst','enemy.frenzy'].includes(id))))throw RangeError('combat stats');
@@ -45,11 +50,11 @@ function createEffectEngine(S,R,T,I){
   const read=id=>{const u=get(id);return u?Object.freeze({...u,flags:Object.freeze({...u.flags}),effects:Object.freeze([...fx(id).values()].map(x=>Object.freeze({...x})))}):null};
   function multiplier(id,stat){return [...fx(id).values()].filter(e=>e.type===stat+'_up'||e.type===stat+'_down').reduce((m,e)=>m*(e.type.endsWith('_up')?1+e.magnitude:1-e.magnitude),1)}
   function begin(){
-   if(closed||phase!=='idle')throw Error('phase');round++;
+   if(closed||phase!=='idle')throw Error('phase');round++;reserved.potion=reserved.ether=0;
    queue=S.createRound({generation,round,units:[...states.values()].map(u=>({...u,spd:u.spd*multiplier(u.id,'spd')})),enabledSkills:allowed,costOverrides,attackProfiles});
    phase='collect';return round;
   }
-  function submit(input){if(phase!=='collect')return reject('phase');const s=defaults[input?.skillId],u=get(input?.actorId);if(s?.resonanceRequired&&(!u||u.resonance<s.resonanceRequired))return reject('resonance');return queue.submit(input)}
+  function submit(input){if(phase!=='collect')return reject('phase');const s=defaults[input?.skillId],u=get(input?.actorId),item=Object.hasOwn(itemDefs,input?.skillId)?itemDefs[input.skillId]:null;if(s?.resonanceRequired&&(!u||u.resonance<s.resonanceRequired))return reject('resonance');if(item&&(!itemsEnabled||u?.side!=='party'||stock[item.id]-reserved[item.id]<=0))return reject('stock');const r=queue.submit(input);if(r.accepted&&item)reserved[item.id]++;return r}
   function seal(){if(phase!=='collect')throw Error('phase');phase='execute';return queue.seal()}
   function next(token,now=0){
    if(closed||phase!=='execute'||pending||token!==generation)return reject('phase_or_token');
@@ -112,16 +117,18 @@ function createEffectEngine(S,R,T,I){
    const {a,d,rhythm,input,inputActor,closesAt}=pending,u=get(a.actorId);
    if(input&&!input.result){if(skip)input.cancel();else if(Number.isFinite(at)&&at>=closesAt){if(input.expire)input.expire(at);else input.cancel()}if(!input.result)return reject('input_pending')}
    if(rhythm&&!rhythm.result){if(skip)rhythm.cancel();else if(Number.isFinite(at))rhythm.expire(at);if(!rhythm.result)return reject('rhythm_pending')}
-   const targets=a.targets.filter(live);
-   if(!live(u.id)||!targets.length||u[a.cost.key]<a.cost.amount||(d.resonanceRequired&&u.resonance<d.resonanceRequired)){
+   const targets=a.targets.filter(live),item=Object.hasOwn(itemDefs,a.skillId)?itemDefs[a.skillId]:null;
+   if(!live(u.id)||!targets.length||item&&(!itemsEnabled||stock[item.id]<=0||reserved[item.id]<=0)||u[a.cost.key]<a.cost.amount||(d.resonanceRequired&&u.resonance<d.resonanceRequired)){
     queue.update(u.id,{[a.cost.key]:u[a.cost.key]});pending=null;return reject('invalidated');
    }
    // All input validation completed; mutate the encounter-owned ledger once.
    pending=null;u[a.cost.key]-=a.cost.amount;
+   if(item){stock[item.id]--;reserved[item.id]--;}
    const out=[],skill=S.find(u.id,a.skillId),kind=a.kind==='magic'?'magic':a.timing==='weakshot'?'ranged':'melee';
    if(a.skillId==='guard')apply(u.id,'physical_guard',.5,1,u.id);
    if(d.resonanceSpend)u.resonance-=d.resonanceSpend;
    for(const id of targets){
+    if(item){const v=get(id),gain=Math.min(v[item.key==='hp'?'maxHp':'maxMp']-v[item.key],item.amount);v[item.key]+=gain;out.push({target:id,item:item.id,[item.key==='hp'?'heal':'mpGain']:gain});}
     if(d.heal)out.push({target:id,heal:restore(id,d.heal)});
     if(d.damage||d.magScale||d.attackScale||a.skillId==='attack'){
      const base=d.magScale?u.mag*d.magScale:(d.damage!==undefined&&statDamage?T.statScale(d.damage,u.atk,u.id==='aidan'?18:u.id==='dwarf'?17:20):(d.damage??u.atk*(d.attackScale??1)));
@@ -149,10 +156,10 @@ function createEffectEngine(S,R,T,I){
     // cast round counts as first round, including regeneration.
     if(--e.turns<=0)map.delete(type);
    }
-   queue.close();phase='idle';return Object.freeze({accepted:true,healed:Object.freeze(healed.map(Object.freeze))});
+   queue.close();reserved.potion=reserved.ether=0;phase='idle';return Object.freeze({accepted:true,healed:Object.freeze(healed.map(Object.freeze))});
   }
-  function close(){closed=true;pending?.rhythm?.cancel();pending?.input?.cancel();pending=null;queue?.close();for(const map of effects.values())map.clear();phase='closed'}
-  return Object.freeze({begin,submit,seal,next,rhythmInput,actionInput,finish,end,close,read,multiplier,get phase(){return phase},get round(){return round},history:()=>Object.freeze([...events])});
+  function close(){closed=true;reserved.potion=reserved.ether=0;pending?.rhythm?.cancel();pending?.input?.cancel();pending=null;queue?.close();for(const map of effects.values())map.clear();phase='closed'}
+  return Object.freeze({begin,submit,seal,next,rhythmInput,actionInput,finish,end,close,read,multiplier,itemAvailable:id=>itemsEnabled&&Object.hasOwn(stock,id)?stock[id]-reserved[id]:0,itemReceipt:()=>Object.freeze({initial:initialStock,remaining:Object.freeze({...stock}),used:Object.freeze(Object.fromEntries(Object.keys(stock).map(id=>[id,initialStock[id]-stock[id]])))}),get phase(){return phase},get round(){return round},history:()=>Object.freeze([...events])});
  }
  return Object.freeze({defaults,create});
 }
