@@ -26,12 +26,12 @@ function createFieldSettlement(B,F){
     if(!same(readContext(),s)){bridge.close();return record(s,'stale')}
     // Item ledger is not the live Inventory. Do not award victory before an owner-reviewed atomic inventory handoff.
     if(r.items&&Object.values(r.items.used).some(n=>n>0)){
-     if(!itemVictory){bridge.close();return record(s,'handoff_uncertain',{reason:'item_commit_pending',items:r.items})}
+     if(typeof itemVictory?.prepare!=='function'||typeof itemVictory?.dispatch!=='function'){bridge.close();return record(s,'handoff_uncertain',{reason:'item_commit_pending',items:r.items})}
      s.state='dispatching';
      try{
       const ticket=itemVictory.prepare(r);if(!ticket?.accepted)return record(s,'handoff_uncertain',{reason:'item_prepare',items:r.items});
       s.itemTicket=ticket;
-      if(!same(readContext(),s)||finishAttackBattle(ticket)!==true){ticket.cancel?.();return record(s,'handoff_uncertain',{reason:'item_dispatch_unconfirmed',items:r.items})}
+      if(!same(readContext(),s)||itemVictory.dispatch(ticket)!==true){ticket.cancel?.();return record(s,'handoff_uncertain',{reason:'item_dispatch_unconfirmed',items:r.items})}
       return record(s,'handed_off',{outcome:'victory',itemPending:true});
      }catch(error){s.itemTicket?.cancel?.();return record(s,'handoff_uncertain',{reason:'item_dispatch_exception',message:String(error?.message??error).slice(0,200)})}
     }
