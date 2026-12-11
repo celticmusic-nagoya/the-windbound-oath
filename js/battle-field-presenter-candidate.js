@@ -12,7 +12,7 @@ function createFieldPresenter(I){
   function view(){return call(()=>{
    const status=session.status;
    const actors=status==='collect'?session.unqueued.map(id=>Object.freeze({id,commands:session.commandInfo(id)})):[];
-   return Object.freeze({accepted:true,status,commandKey:status==='collect'?commands:null,actors:Object.freeze(actors),units:Object.freeze(session.units()),action:active?.view??null});
+   return Object.freeze({accepted:true,status,commandKey:status==='collect'?commands:null,actors:Object.freeze(actors),units:Object.freeze(session.units()),items:typeof session.itemReceipt==='function'?session.itemReceipt():null,action:active?.view??null});
   })}
   function begin(){return call(()=>{const r=session.begin();if(r.accepted)commands=ticket();return r})}
   const commandCurrent=key=>commands!==null&&key===commands&&session.status==='collect';
