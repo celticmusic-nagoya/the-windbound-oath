@@ -2,7 +2,7 @@
 function createFieldSettlement(B,F){
  'use strict';
  const reject=reason=>Object.freeze({accepted:false,reason});
- function create({readContext,finishAttackBattle}){
+ function create({readContext,finishAttackBattle,itemVictory=null}){
   if(typeof readContext!=='function'||typeof finishAttackBattle!=='function')throw TypeError('owner hooks');
   let active=null,highest=-1,history=[];
   const same=(c,s)=>c?.owner==='candidate'&&c.phase==='field_battle'&&c.generation===s.generation&&c.encounterId===s.encounterId&&c.storyStage===s.storyStage;
@@ -25,13 +25,22 @@ function createFieldSettlement(B,F){
     if(r.outcome!=='victory'||r.enemies.some(e=>e.hp!==0)||!r.party.some(p=>p.hp>0)){bridge.close();return record(s,'handoff_uncertain',{reason:'receipt_invalid'})}
     if(!same(readContext(),s)){bridge.close();return record(s,'stale')}
     // Item ledger is not the live Inventory. Do not award victory before an owner-reviewed atomic inventory handoff.
-    if(r.items&&Object.values(r.items.used).some(n=>n>0)){bridge.close();return record(s,'handoff_uncertain',{reason:'item_commit_pending',items:r.items})}
+    if(r.items&&Object.values(r.items.used).some(n=>n>0)){
+     if(!itemVictory){bridge.close();return record(s,'handoff_uncertain',{reason:'item_commit_pending',items:r.items})}
+     s.state='dispatching';
+     try{
+      const ticket=itemVictory.prepare(r);if(!ticket?.accepted)return record(s,'handoff_uncertain',{reason:'item_prepare',items:r.items});
+      s.itemTicket=ticket;
+      if(!same(readContext(),s)||finishAttackBattle(ticket)!==true)return record(s,'handoff_uncertain',{reason:'item_dispatch_unconfirmed',items:r.items});
+      return record(s,'handed_off',{outcome:'victory',itemPending:true});
+     }catch(error){return record(s,'handoff_uncertain',{reason:'item_dispatch_exception',message:String(error?.message??error).slice(0,200)})}
+    }
     s.state='dispatching';
     try{if(finishAttackBattle()!==true)return record(s,'handoff_uncertain',{reason:'legacy_claim_unconfirmed'});return record(s,'handed_off',{outcome:'victory'})}
     catch(error){return record(s,'handoff_uncertain',{reason:'legacy_exception',message:String(error?.message??error).slice(0,200)})}
    }
    function close(){if(s.state!=='running')return reject('not_running');bridge.close();return record(s,'cancelled')}
-   return Object.freeze({accepted:true,token:bridge.token,begin:()=>call('begin'),choose:(...a)=>call('choose',...a),seal:()=>call('seal'),advance:n=>call('advance',n),finish:o=>call('finish',o),input:(...a)=>call('input',...a),rhythm:e=>call('rhythm',e),commandInfo:id=>call('commandInfo',id),targets:(...a)=>call('targets',...a),settle,itemReceipt:()=>call('itemReceipt'),close,read:bridge.read,units:bridge.units,get status(){return s.state==='running'?bridge.status:s.state},get unqueued(){return bridge.unqueued}});
+   return Object.freeze({accepted:true,token:bridge.token,begin:()=>call('begin'),choose:(...a)=>call('choose',...a),seal:()=>call('seal'),advance:n=>call('advance',n),finish:o=>call('finish',o),input:(...a)=>call('input',...a),rhythm:e=>call('rhythm',e),commandInfo:id=>call('commandInfo',id),targets:(...a)=>call('targets',...a),settle,returnReady:()=>!s.itemTicket||s.itemTicket.state==='committed',itemReceipt:()=>call('itemReceipt'),close,read:bridge.read,units:bridge.units,get status(){return s.state==='running'?bridge.status:s.state},get unqueued(){return bridge.unqueued}});
   }
   function releaseAfterOwnerReset(){
    if(!active||!['defeat_blocked','handoff_uncertain','running'].includes(active.state))return reject('not_blocked');
