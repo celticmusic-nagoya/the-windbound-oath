@@ -1,8 +1,8 @@
 // GAMEPLAY-R11: testable encounter controller, no live game/save access.
 function createBattleLab(E,S){
  'use strict';
- function create({generation,units,enabledSkills=[],costOverrides={},attackProfiles={},defenceProfiles={},advancedRules=false,seed=1,boltMana=false}){
-  const b=E.create({generation,units,enabledSkills:advancedRules?[...enabledSkills,'enemy.frenzy','enemy.burst']:enabledSkills,costOverrides,attackProfiles,defenceProfiles,timedActions:true,statDamage:true,advancedRules,seed,boltMana});
+ function create({generation,units,enabledSkills=[],costOverrides={},attackProfiles={},defenceProfiles={},advancedRules=false,seed=1,boltMana=false,itemStock=null}){
+  const b=E.create({generation,units,enabledSkills:advancedRules?[...enabledSkills,'enemy.frenzy','enemy.burst']:enabledSkills,costOverrides,attackProfiles,defenceProfiles,timedActions:true,statDamage:true,advancedRules,seed,boltMana,itemStock});
   enabledSkills=[...enabledSkills];costOverrides=Object.fromEntries(Object.entries(costOverrides).map(([id,c])=>[id,{...c}]));
   const ids=units.map(u=>u.id),party=units.filter(u=>u.side==='party').map(u=>u.id),enemy=units.filter(u=>u.side==='enemy').map(u=>u.id);
   const live=list=>list.filter(id=>b.read(id).hp>0);
@@ -13,19 +13,19 @@ function createBattleLab(E,S){
   function begin(){if(status!=='idle'||terminal())return reject('phase');b.begin();queued=new Set();status='collect';return {accepted:true}}
   function options(id){
    if(status!=='collect'||!live(party).includes(id)||queued.has(id))return [];
-   const u=b.read(id);return [S.find(id,'attack'),S.find(id,'guard'),...S.list(id,u.level,u.flags).filter(s=>enabledSkills.includes(s.id)&&Object.hasOwn(E.defaults,s.id))].filter(Boolean);
+   const u=b.read(id);return [S.find(id,'attack'),S.find(id,'guard'),...(itemStock!==null?Object.values(S.itemSkills):[]),...S.list(id,u.level,u.flags).filter(s=>enabledSkills.includes(s.id)&&Object.hasOwn(E.defaults,s.id))].filter(Boolean);
   }
   function targets(id,skillId){
    const s=S.find(id,skillId);if(!s)return [];
    if(s.target==='self')return [id];if(s.target==='ally_other')return live(party).filter(x=>x!==id);
-   if(s.target==='ally_single'||s.target==='ally_all')return live(party);
+   if(s.target==='ally_single'||s.target==='ally_all')return live(party).filter(x=>s.id!=='item.ether'||x==='fiona');
    if(s.target==='enemy_single'||s.target==='enemy_all')return live(enemy);return [];
   }
   function commandInfo(id){
    const u=b.read(id);
    return Object.freeze(options(id).map(s=>{
     const cost=s.cost??costOverrides[s.id]??null,required=E.defaults[s.id]?.resonanceRequired??0;
-    const reason=!cost?'cost_unset':u[cost.key]<cost.amount?'resource':u.resonance<required?'resonance':!targets(id,s.id).length?'target':null;
+    const reason=Object.hasOwn(S.itemSkills,s.id)&&b.itemAvailable(s.id.slice(5))<=0?'stock':!cost?'cost_unset':u[cost.key]<cost.amount?'resource':u.resonance<required?'resonance':!targets(id,s.id).length?'target':null;
     return Object.freeze({id:s.id,name:s.name??(s.id==='attack'?'攻撃':'防御'),cost:cost?Object.freeze({...cost}):null,required,available:!reason,reason});
    }));
   }
@@ -34,7 +34,7 @@ function createBattleLab(E,S){
   function advance(now){if(status!=='execute'||action)return reject('phase');if(terminal())return reject(status);for(let i=0;i<=ids.length;i++){const a=b.next(generation,now);if(a.accepted){action=a;return a}if(a.reason==='complete'){const r=b.end();if(!r.accepted)throw Error('end');status='idle';terminal();return reject(status==='idle'?'round_complete':status)}if(a.reason==='break_skip')notices.push(Object.freeze({type:'break_skip',actorId:a.actorId}));if(['phase_or_token','clock'].includes(a.reason))return a}throw Error('scheduler bound')}
   function finish(opts={}){if(!action)return reject('no_action');const r=b.finish(action.actionId,opts);if(r.accepted||r.reason==='invalidated'){action=null;terminal()}return r}
   function close(){b.close();action=null;status='closed'}
-  return Object.freeze({begin,options,commandInfo,targets,choose,seal,advance,finish,close,input:(e,step)=>b.actionInput(e,step),rhythm:e=>b.rhythmInput(e),read:b.read,drainNotices:()=>{const out=Object.freeze([...notices]);notices=[];return out},units:()=>ids.map(b.read),get status(){return status},get action(){return action},get round(){return b.round},get unqueued(){return live(party).filter(id=>!queued.has(id))}});
+  return Object.freeze({begin,options,commandInfo,targets,choose,seal,advance,finish,close,input:(e,step)=>b.actionInput(e,step),rhythm:e=>b.rhythmInput(e),read:b.read,drainNotices:()=>{const out=Object.freeze([...notices]);notices=[];return out},units:()=>ids.map(b.read),itemReceipt:b.itemReceipt,get status(){return status},get action(){return action},get round(){return b.round},get unqueued(){return live(party).filter(id=>!queued.has(id))}});
  }
  return Object.freeze({create});
 }
