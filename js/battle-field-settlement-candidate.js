@@ -24,12 +24,14 @@ function createFieldSettlement(B,F){
     if(r.outcome==='defeat'){bridge.close();return record(s,'defeat_blocked',{reason:'owner_policy_pending'})}
     if(r.outcome!=='victory'||r.enemies.some(e=>e.hp!==0)||!r.party.some(p=>p.hp>0)){bridge.close();return record(s,'handoff_uncertain',{reason:'receipt_invalid'})}
     if(!same(readContext(),s)){bridge.close();return record(s,'stale')}
+    // Item ledger is not the live Inventory. Do not award victory before an owner-reviewed atomic inventory handoff.
+    if(r.items&&Object.values(r.items.used).some(n=>n>0)){bridge.close();return record(s,'handoff_uncertain',{reason:'item_commit_pending',items:r.items})}
     s.state='dispatching';
     try{if(finishAttackBattle()!==true)return record(s,'handoff_uncertain',{reason:'legacy_claim_unconfirmed'});return record(s,'handed_off',{outcome:'victory'})}
     catch(error){return record(s,'handoff_uncertain',{reason:'legacy_exception',message:String(error?.message??error).slice(0,200)})}
    }
    function close(){if(s.state!=='running')return reject('not_running');bridge.close();return record(s,'cancelled')}
-   return Object.freeze({accepted:true,token:bridge.token,begin:()=>call('begin'),choose:(...a)=>call('choose',...a),seal:()=>call('seal'),advance:n=>call('advance',n),finish:o=>call('finish',o),input:(...a)=>call('input',...a),rhythm:e=>call('rhythm',e),commandInfo:id=>call('commandInfo',id),targets:(...a)=>call('targets',...a),settle,close,read:bridge.read,units:bridge.units,get status(){return s.state==='running'?bridge.status:s.state},get unqueued(){return bridge.unqueued}});
+   return Object.freeze({accepted:true,token:bridge.token,begin:()=>call('begin'),choose:(...a)=>call('choose',...a),seal:()=>call('seal'),advance:n=>call('advance',n),finish:o=>call('finish',o),input:(...a)=>call('input',...a),rhythm:e=>call('rhythm',e),commandInfo:id=>call('commandInfo',id),targets:(...a)=>call('targets',...a),settle,itemReceipt:()=>call('itemReceipt'),close,read:bridge.read,units:bridge.units,get status(){return s.state==='running'?bridge.status:s.state},get unqueued(){return bridge.unqueued}});
   }
   function releaseAfterOwnerReset(){
    if(!active||!['defeat_blocked','handoff_uncertain','running'].includes(active.state))return reject('not_blocked');
