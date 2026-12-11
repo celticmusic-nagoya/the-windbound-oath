@@ -5,7 +5,7 @@ function createLoadout(P,G){
  const keys=['maxHp','maxMp','atk','def','mag','spd','cri'];
  const canon=x=>Array.isArray(x)?x.map(canon):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canon(x[k])])):x;
  const stamp=x=>JSON.stringify(canon(x));
- function prepare({partyManager,rows={},charStats,equipment,inventory,rollbackCatalog,enabledSkills=[],costOverrides={},windDance=false}){
+ function prepare({partyManager,rows={},charStats,equipment,inventory,rollbackCatalog,enabledSkills=[],costOverrides={},windDance=false,enableItems=false}){
   if(typeof charStats!=='function'||typeof equipment?.serialize!=='function'||typeof equipment?.attackProfiles!=='function'||typeof inventory?.serialize!=='function'||typeof inventory?.count!=='function'||!rollbackCatalog)return reject('dependencies');
   function read(){
    const roster=P.snapshot(partyManager,rows),worn=equipment.serialize(),bag=inventory.serialize();
@@ -25,7 +25,7 @@ function createLoadout(P,G){
    const snapshot=Object.freeze({active:r.active,formation:r.formation,stats:Object.freeze(Object.fromEntries(Object.entries(initial.stats).map(([id,s])=>[id,Object.freeze({...s})]))),profiles:Object.freeze({...initial.profiles}),stock:Object.freeze({...initial.stock})});
    // Copy every joined member, including reserves/squads, so the existing formation validator accepts the immutable roster.
    const m=Object.freeze(Object.fromEntries([...r.active,...r.reserve].map(id=>[id,Object.freeze({joined:true,level:partyManager.members[id].level})])));
-   const options=Object.freeze({partyManager:Object.freeze({members:m,active:r.active,reserve:r.reserve,squads:r.squads,support:Object.freeze({id:'lou',joined:r.support})}),rows:Object.freeze(Object.fromEntries(r.formation.map(v=>[v.id,v.row]))),charStats:id=>snapshot.stats[id],equipment:Object.freeze({attackProfiles:ids=>Object.freeze(Object.fromEntries(ids.map(id=>[id,snapshot.profiles[id]])))}),enabledSkills:Object.freeze([...enabledSkills]),costOverrides:Object.freeze(Object.fromEntries(Object.entries(costOverrides).map(([k,v])=>[k,Object.freeze({...v})]))),windDance:windDance===true});
+   const options=Object.freeze({partyManager:Object.freeze({members:m,active:r.active,reserve:r.reserve,squads:r.squads,support:Object.freeze({id:'lou',joined:r.support})}),rows:Object.freeze(Object.fromEntries(r.formation.map(v=>[v.id,v.row]))),charStats:id=>snapshot.stats[id],equipment:Object.freeze({attackProfiles:ids=>Object.freeze(Object.fromEntries(ids.map(id=>[id,snapshot.profiles[id]])))}),enabledSkills:Object.freeze([...enabledSkills]),costOverrides:Object.freeze(Object.fromEntries(Object.entries(costOverrides).map(([k,v])=>[k,Object.freeze({...v})]))),windDance:windDance===true,...(enableItems===true?{itemStock:snapshot.stock}:{})});
    let invalidated=false;
    function current(){if(invalidated)return false;try{const v=read();invalidated=!v.accepted||stamp(v)!==fingerprint}catch(_){invalidated=true}return !invalidated}
    return Object.freeze({accepted:true,snapshot,options,current});
