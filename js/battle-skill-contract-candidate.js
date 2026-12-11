@@ -37,6 +37,7 @@ function createSkillContract(){
  const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
  const finite=(n,min=0,max=100000)=>Number.isFinite(n)&&n>=min&&n<=max;
  const basic=Object.freeze({attack:Object.freeze({id:'attack',lv:1,kind:'attack',target:'enemy_single',cost:Object.freeze({key:'tp',amount:0})}),guard:Object.freeze({id:'guard',lv:1,kind:'defence',target:'self',cost:Object.freeze({key:'tp',amount:0})})});
+ const itemSkills=Object.freeze({'item.potion':entry('item.potion',1,'きずぐすり','item','ally_single',tp(0)),'item.ether':entry('item.ether',1,'魔力の雫','item','ally_single',tp(0))});
  const enemySkills=Object.freeze({
   'enemy.frenzy':entry('enemy.frenzy',1,'狂爪連撃','melee','enemy_single',tp(0),{hits:2}),
   'enemy.burst':entry('enemy.burst',1,'腐蝕の波動','debuff','enemy_single',tp(0),{effect:'atk_down'})
@@ -45,7 +46,7 @@ function createSkillContract(){
   if(!own(catalog,actor)||!Number.isInteger(level)||level<1||level>50)return Object.freeze([]);
   return Object.freeze(catalog[actor].filter(s=>s.lv<=level&&(!s.learnFlag||flags[s.learnFlag]===true)));
  }
- function find(actor,id){return own(basic,id)?basic[id]:own(catalog,actor)?catalog[actor].find(s=>s.id===id):own(enemySkills,id)?enemySkills[id]:undefined}
+ function find(actor,id){return own(basic,id)?basic[id]:own(itemSkills,id)&&own(catalog,actor)?itemSkills[id]:own(catalog,actor)?catalog[actor].find(s=>s.id===id):own(enemySkills,id)?enemySkills[id]:undefined}
  // Only proposals with known execution contracts or explicitly enabled by a reviewed adapter can be dispatched.
  function createRound({generation,round,units,enabledSkills=[],costOverrides={},attackProfiles={},legacyCritical=true}){
   if(typeof generation!=='string'||!generation||!Number.isInteger(round)||round<1||!Array.isArray(units)||units.length<2||units.length>12||!Array.isArray(enabledSkills))throw RangeError('round');
@@ -61,7 +62,7 @@ function createSkillContract(){
   const reject=reason=>Object.freeze({accepted:false,reason});
   function candidates(actor,skill){
    const live=[...states.values()].filter(u=>u.hp>0),same=live.filter(u=>u.side===actor.side),other=live.filter(u=>u.side!==actor.side);
-   switch(skill.target){case 'self':return [actor.id];case 'ally_other':return same.filter(u=>u.id!==actor.id).map(u=>u.id);case 'ally_single':case 'ally_all':return same.map(u=>u.id);case 'enemy_single':case 'enemy_all':return other.map(u=>u.id);default:return []}
+   switch(skill.target){case 'self':return [actor.id];case 'ally_other':return same.filter(u=>u.id!==actor.id).map(u=>u.id);case 'ally_single':case 'ally_all':return same.filter(u=>skill.id!=='item.ether'||u.id==='fiona').map(u=>u.id);case 'enemy_single':case 'enemy_all':return other.map(u=>u.id);default:return []}
   }
   function gate(actor,skill){
    if(!actor||actor.hp<=0||!skill)return 'actor_or_skill';
@@ -102,7 +103,7 @@ function createSkillContract(){
   function close(){closed=true;}
   return Object.freeze({submit,seal,next,update,close,read:id=>states.has(id)?Object.freeze({...states.get(id),flags:Object.freeze({...states.get(id).flags})}):null,get remaining(){return order.length-cursor}});
  }
- return Object.freeze({catalog,list,find,createRound});
+ return Object.freeze({catalog,itemSkills,list,find,createRound});
 }
 const BattleSkillContract=createSkillContract();
 if(typeof module!=='undefined'&&module.exports)module.exports=BattleSkillContract;
