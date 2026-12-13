@@ -77,7 +77,7 @@ async function verify(files,log=console.log){
  let n=0;const eq=(a,b)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw Error(JSON.stringify({a,b,n}));n++};
  const rollback=new Function('window',F.rollback+';return window.EquipmentData.items')({});
  const saved={version:30,prologue:{version:2,storyStage:15,moss:{map:'free',x:10,y:20,opened:[],fired:[]}},inventory:{key:{},gear:{},claimed:[]},equipment:{v:1,state:{aidan:{weapon:'oath_sword'}}},members:{aidan:{joined:true,level:3,exp:9},fiona:{joined:true,level:2,exp:11}},active:['aidan','fiona'],gold:80,battleItems:{potion:2,ether:1}};
- async function fixture({failMap=false,releaseFault=false,renderFaults=0}={}){
+ async function fixture({failMap=false,releaseFault=false,renderFaults=0,saveData=saved}={}){
   return await new Function('H','P','L','V','G','rollback','saved','opts',[
   "const nodes=new Map(),classes=new Set(['battleMode','normalBattleMode']);let renderFaults=opts.renderFaults;const $=id=>{if(id==='#resultGrowth'&&renderFaults>0){renderFaults--;throw Error('render fault')}if(!nodes.has(id))nodes.set(id,{style:{},classList:{add(){},remove(){}},querySelector(){return null},addEventListener(){}});return nodes.get(id)};",
   F.body,
@@ -99,7 +99,7 @@ async function verify(files,log=console.log){
   "return (async()=>{if(!await LoadCoordinator.boot(async()=>{}))throw Error('boot');const host=H.create({enabled:true,readState:readFieldCandidateRuntimeState,loadCoordinator:LoadCoordinator,loading:window.BattleLoading,finishAttackBattle,itemVictory:{prepare:tx.prepare,dispatch(t){ticket=t;return finishAttackBattle(t)}},inputPort:{acquire:t=>{if(owner)return false;owner=t;return true},owns:t=>owner===t,release:t=>{releaseCalls++;if(releaseFault||owner!==t)return false;owner=null;return true}}});fieldCandidateHost=host;",
   "const session=host.start({...l.options,combat:{generation:1,enemies:{normal:[{id:'normal_enemy_0',type:'forest_bat',hp:1,maxHp:1,atk:20,def:10,spd:1}]}}});if(!session.accepted)throw Error(session.reason);const p=P.create({session,clock:()=>time,isCurrent:()=>owner!==null&&classes.has('battleMode')&&LoadCoordinator.phase==='READY'&&l.current()});",
   "return {p,host,session,lc:LoadCoordinator,slots:SaveSlots,raw,legacy:()=>localStorage.getItem(SAVE_KEY),load:loadGrowthData,inspect:SaveContinue.inspect,timers,notices,get ticket(){return ticket},get resultOwner(){return resultOwner},get gold(){return gold},get stock(){return {...battleItems}},get aidan(){return {...PartyManager.members.aidan}},get writes(){return writes},get releaseCalls(){return releaseCalls},get owner(){return owner},state:readFieldCandidateRuntimeState,fail:v=>fail=v,releaseFault:v=>releaseFault=v,hold:v=>hold=v,confirm:v=>confirmed=v,consume:()=>consumeBattleResult(resultOwner),retryRelease:()=>host.release()}})();"
-  ].join('\n'))(H,P,L,V,G,rollback,saved,{failMap,releaseFault,renderFaults});
+  ].join('\n'))(H,P,L,V,G,rollback,saveData,{failMap,releaseFault,renderFaults});
  }
  function win(x){
   eq(x.p.begin().accepted,true);const k=x.p.view().commandKey;
@@ -123,6 +123,9 @@ async function verify(files,log=console.log){
  x=await fixture();x.confirm(false);eq(await x.load(1),false);eq(x.host.blocksSave,true);eq(x.state().generation,1);eq(x.releaseCalls,0);retained(x);
  x=await fixture();win(x);let resume;const hold=new Promise(r=>resume=r);x.hold(hold);const pending=x.load(1);eq(x.lc.phase,'LOADING');eq(x.host.blocksSave,true);x.lc.supersede();resume();eq(await pending,false);eq(x.host.blocksSave,true);eq(x.releaseCalls,0);eq(x.host.release().accepted,false);x.timers[0]();eq(x.resultOwner,null);retained(x);
  const legacy=JSON.parse(x.raw);delete legacy.version;legacy.prologue.version=1;delete legacy.battleItems.ether;eq(x.inspect(JSON.stringify(legacy)).ok,true);
+
+ // Characterize existing optional-field semantics; do not invent a legacy default.
+ x=await fixture({saveData:legacy});eq(x.inspect(x.raw).ok,true);eq(await x.load(1),true);eq(x.stock.potion,2);eq(x.stock.ether,2);eq(x.gold,80);eq(x.host.blocksSave,false);retained(x);
  log(JSON.stringify({assertions:n}));return {assertions:n};
 }
 if(require.main===module){const {execFileSync}=require('node:child_process'),assert=require('node:assert/strict');const files={};for(const [p,v] of Object.entries(PINS)){const b=execFileSync('git',['show',v.ref+':'+p]);assert.equal(execFileSync('git',['hash-object','--stdin'],{input:b,encoding:'utf8'}).trim(),v.sha,p);files[p]=b.toString('utf8')}verify(files).catch(e=>{console.error(e);process.exitCode=1})}
