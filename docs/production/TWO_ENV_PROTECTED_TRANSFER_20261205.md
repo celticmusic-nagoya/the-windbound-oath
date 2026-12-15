@@ -1,0 +1,17 @@
+# Shared protected environment transport — scoped implementation candidate
+
+Director approval: TWO-ENV-PROTECTED-20261205, PRs #421 / #364 / #482 only. Reuse existing private Git credential transport, Blender 5.3.0 installer, shared writer fences and binreg. No new credential, permission, paid runner, public native/render or adoption.
+
+Public route already qualified on #421 run 47454364094. This separate trust-boundary review contains only common protected adapter code, not the asset PR histories. The contract is deliberately inactive; no secrets on branch/PR jobs. Current commit is not an authorized protected launcher.
+
+Implemented: exact commit/tree/blob/SHA source restoration, safe single-member native ZIP extraction, scoped profile validation and private-only binreg request generation; hosted synthetic native save/reopen test. Existing locks and binreg are imported, not replaced.
+
+Remaining before real protected operation: independently review the trusted-main-only worker, bind exact private profile bytes and allowed source/destination/code to current main and owner PR, verify writer migration and existing CAS reservation, restrict credentials to reviewed restore/preserve steps (never native Blender), no public logs/artifacts/caches of private input, private binreg receipt and exact readback. No protected launcher or credential use until those prerequisites are proven. First production milestone: isolated C6h hollow candidate on exact preserved C6g, with native reopen and matched-camera/32-view validation; subsequent cliff residual and leaf contact candidates. Preserve failures and originals.
+
+This PR is necessary to integrate shared infrastructure without merging unfinished #421 asset candidates. It does not replace the shared public route or add a parallel orchestrator. Public synthetic fixture is only transport/runtime qualification, not production.
+
+## Worker candidate (inactive)
+The same workflow now contains a trusted-main issue-comment worker with exact owner identity/revision/request checks, reviewed profile hash and script pin, existing readiness check and one-time CAS claim. Stages separate public reservation credentials, private restore/preservation credential, and offline Blender (no credentials/autoexec; network namespace). Native operation is initially restricted to the existing village-hollow script. No approved profile is present; the live switch stays false. Existing qualification remains PR-only, no secrets. Independent review must verify the exact code and activation contract, network isolation and dependency paths, private credential read/write capability, writer inventory and stopped-writer ACK. Preserve failures for reconciliation; no auto-release on failure. Do not infer full scene G2/G4 from local hollow candidate. No public private artifact.
+
+## Production geometry QA candidate
+`protected_env_geometry_qa.py`: evaluated world-space triangles and topology-checked leaf selection; actual surface intersection with stem/blade/stone (not a containment or welded-topology proof). Village snapshot fingerprints evaluated world geometry/topology/material slots/UV and visibility; compares source/candidate protected objects and floor-height ray probes. Registered matched-camera render helper is implemented; full village 32-view/collision and real private geometry are not qualified. Synthetic fixture tests are secret-free, and the new module is not yet wired to the inactive live worker.
