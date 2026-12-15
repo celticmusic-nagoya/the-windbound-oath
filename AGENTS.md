@@ -1,5 +1,23 @@
 # AGENTS.md — THE WINDBOUND OATH / Mionn na Gaoithe
 
+## Common policy consolidation (2026-12-15; candidate pending adoption)
+
+Decision candidate `HQ-POLICY-CONSOLIDATION-R03`. Upon adoption, current main AGENTS.md is the sole normative policy entry point. Existing specific technical requirements and approval boundaries remain in force; no implicit authority expansion.
+
+### Always-read summary
+- Pin current main, owner branch and relevant evidence to immutable revisions. Read this summary, then only the applicable lane detail and existing gate requirements. Reuse verified findings at the same revision.
+- Preserve originals and every required generated deliverable in authorized durable storage. Completion requires locator, byte count, SHA-256 and matching independent retrieval; a temporary attachment or library entry alone is insufficient. Keep restricted evidence in restricted destinations.
+- Reuse the existing owner PR per related lane; check Registry, ownership and HEAD before writing. Avoid duplicate PRs and overlapping writers. Preserve history and unique evidence; cleanup requires verified successor bytes and applicable deletion approval.
+- Lock only the conflicting write scope and duration; prepare and validate outside the lock. Retain single-writer, STOP_ACK, CAS and fencing requirements; no forced reclaim. Continue independent work.
+- Keep design, technical, independent QA, canon, rights, SAVE, publication, cost and adoption gates. Report NOT_RUN separately from PASS.
+
+### Detail and history
+Maintain three reading tiers: a 1–2 KB always-read summary, scoped lane detail reached by reference, and historical/SUPERSEDED evidence excluded from routine reads. Other Markdown indexes are references, not competing normative copies. Detailed requirements remain valid until explicitly reconciled; compress only after checking semantic coverage. Record each decision in one line: ID | date | change | replaced decision or scope. Mark only the exact replaced wording SUPERSEDED, with a successor reference; retain history. Periodically audit duplicates, contradictions and unsynchronized references without creating a new global gate.
+
+Handoff format: current state | latest work ID | preservation locator/bytes/SHA-256/readback | next executable step | outstanding/NOT_RUN. Retain detailed QA and failure evidence in the existing owner receipt. Never put restricted locators, personal information or credentials in public changes.
+
+Decision ledger: HQ-POLICY-CONSOLIDATION-R03 | 2026-12-15 | single policy entry, tiered reading, preservation and scoped ownership | SUPERSEDED on adoption: duplicate normative copies, history-first reading and library-only preservation claims; technical and approval gates unchanged.
+
 ## Director-approved Muse collaboration (2026-12-11)
 
 Decision `TWO-MUSE-FULL-COLLABORATION-20261211`. Muse is a full development collaborator alongside ChatGPT, Claude, Codex, Gemini and other existing agents. The previous Muse-only non-confidential dummy-data restriction is superseded by the director for authorized TWO development sharing. Relevant project canon, unpublished materials, editable masters, source code, technical documentation and evidence may be exchanged via existing authorized private routes, subject to actual access, third-party rights, protected-original and applicable confidentiality boundaries. This is not public distribution clearance, a credential grant or an assertion of connector access. No passwords, tokens, keys or unrelated personal information in chat, source or handoff receipts.
