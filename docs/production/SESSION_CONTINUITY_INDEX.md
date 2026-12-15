@@ -239,3 +239,8 @@ Director-approved mandatory extension to [multi-stage batches](../policy/MULTI_S
 Follow the [director-approved collaboration policy](../../AGENTS.md#director-approved-muse-collaboration-2026-12-11) and current main authority. Muse is eligible for the same scoped work as other AI collaborators; no fixed assignment, new permissions, or writer transfer implied. Director reports GitHub, Google Drive, Notion and Dropbox connected; actual cross-context read/write and recovery remain unverified.
 
 First work unit: TWO-MUSE-CHAR-R16, recover exact R13 original and R14/R15 runtime deltas using restricted handoff receipts; preserve PSD/assets, reassemble and hash, run actual browser WebGL/transparent capture/context-loss/multi-character/performance tests, preserve output and independent QA. Do not count mock DOM or script creation as real rendering. Existing owner PR selection and protected transfer rules apply; coordinate active character owners before conflicting writes. Use existing private asset visibility and Studio ingestion path only after authorization and readback; no public locators or private bytes here.
+
+
+## Common policy consolidation (2026-12-15; draft)
+
+Reference: [AGENTS.md](../../AGENTS.md#common-policy-consolidation-2026-12-15-candidate-pending-adoption). Candidate only; current main remains authoritative until adoption. Historical entries are evidence, not current work orders. SUPERSEDED status is limited to the scope identified in the decision ledger upon adoption.
