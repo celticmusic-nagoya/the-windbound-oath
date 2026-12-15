@@ -11,12 +11,7 @@ Decision candidate `HQ-POLICY-CONSOLIDATION-R03`. Upon adoption, current main AG
 - Lock only the conflicting write scope and duration; prepare and validate outside the lock. Retain single-writer, STOP_ACK, CAS and fencing requirements; no forced reclaim. Continue independent work.
 - Keep design, technical, independent QA, canon, rights, SAVE, publication, cost and adoption gates. Report NOT_RUN separately from PASS.
 
-### Detail and history
-Maintain three reading tiers: a 1–2 KB always-read summary, scoped lane detail reached by reference, and historical/SUPERSEDED evidence excluded from routine reads. Other Markdown indexes are references, not competing normative copies. Detailed requirements remain valid until explicitly reconciled; compress only after checking semantic coverage. Record each decision in one line: ID | date | change | replaced decision or scope. Mark only the exact replaced wording SUPERSEDED, with a successor reference; retain history. Periodically audit duplicates, contradictions and unsynchronized references without creating a new global gate.
-
-Handoff format: current state | latest work ID | preservation locator/bytes/SHA-256/readback | next executable step | outstanding/NOT_RUN. Retain detailed QA and failure evidence in the existing owner receipt. Never put restricted locators, personal information or credentials in public changes.
-
-Decision ledger: HQ-POLICY-CONSOLIDATION-R03 | 2026-12-15 | single policy entry, tiered reading, preservation and scoped ownership | SUPERSEDED on adoption: duplicate normative copies, history-first reading and library-only preservation claims; technical and approval gates unchanged.
+Detail and decision ledger: [scoped policy detail](docs/policy/COMMON_POLICY_CONSOLIDATION_DETAIL.md). Existing technical sections remain applicable by reference; do not read unrelated history routinely.
 
 ## Director-approved Muse collaboration (2026-12-11)
 
@@ -149,6 +144,8 @@ When a required operation is unavailable to the current agent, record the exact 
 For Production Studio only, the director explicitly authorizes routine gallery publication of in-progress production images, including HOLD/FAIL/NOT_RUN and unadopted candidates, without individual director approval. Agents shall inspect actual content and verified provenance, check applicable rights, and register exact source/entry SHA publication receipts under this standing authorization. Unknown rights, redistribution restrictions, private canon, secrets, incidental desktop/dialog captures, raw third-party assets and native originals remain excluded; no automatic rights assertion from names or CI. Use existing gallery staging, SHA checks and publication boundary. Preserve QA/adoption labels and published history. Do not rerender solely for Studio. This scope does not authorize formal adoption, public native/archive redistribution, new expenditure or unrelated publication.
 
 ## Production-First v6.0 — director-approved 2026-11-25 (read this first)
+
+Candidate R05: on adoption only, the heading's reading-order phrase “read this first” is SUPERSEDED by the always-read summary above; all substantive v6.0 clauses remain in force. The heading is retained for existing anchor compatibility.
 
 **Mission:** finish THE WINDBOUND OATH, not its management system. The director's latest explicit instruction is the highest task authority. Target allocation: 80% playable content/native assets/game implementation, 15% relevant QA and technical improvements, 5% administration. These are priorities, not measured quotas or gates.
 

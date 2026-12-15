@@ -564,6 +564,7 @@
     "policy": "AGENTS.md#director-approved-muse-collaboration-2026-12-11",
     "scope": "Muse and existing TWO collaborators; authorized private project sharing and scoped production",
     "status": "DIRECTOR_APPROVED_POLICY_CONNECTOR_EXECUTION_UNVERIFIED",
+    "integration_status": "DRAFT_PENDING_FINAL_APPROVAL",
     "dummy_data_only_restriction": false,
     "connector_status": "DIRECTOR_REPORTED_CONNECTED_NOT_EXECUTION_VERIFIED",
     "existing_ownership_and_approval_gates_retained": true
@@ -574,9 +575,9 @@
     "policy": "AGENTS.md#common-policy-consolidation-2026-12-15-candidate-pending-adoption",
     "status": "DRAFT_PENDING_ADOPTION",
     "superseded_on_adoption": [
-      "duplicate normative copies",
-      "history-first reading",
-      "library-only preservation claims"
-    ]
+      "AGENTS.md#production-first-v60--director-approved-2026-11-25-read-this-first: heading reading-order phrase only"
+    ],
+    "detail": "docs/policy/COMMON_POLICY_CONSOLIDATION_DETAIL.md",
+    "compaction_status": "PARTIAL_PENDING_SEMANTIC_REVIEW"
   }
 }
