@@ -31,7 +31,7 @@ Status: **DESIGN_CANDIDATE / G1 BLOCKED**. This is a durable, non-canonical desi
 | Area ID | Drawing focus | Production method / owner |
 | --- | --- | --- |
 | RILDE_VILLAGE | settlement plan, harbour, riverbanks, farmland, house footprints, ground contact | heightfield + precise buildings; #364 coordination, existing HOME/BUILD owners |
-| WINDWAITING_CLIFF | sea-facing silhouette, plateau, strata, fractures, collapse, ascent and hazard boundaries | precise sculpt/mesh; #421 |
+| WINDWAITING_CLIFF | sea-facing silhouette, plateau, strata, fractures, ascent and hazard boundaries | precise sculpt/mesh; #421 |
 | COASTAL_MEADOW | rolling terrain, grass, farmland, hedges, drainage, trails | heightfield + GN; ECO/WORLD owner |
 | RIVER_CORRIDOR | longitudinal river profile, catchment, crossings, banks and bridge foundations | hybrid terrain + authored interfaces; WORLD/ROUTE owner |
 | MOSS_FOREST_A1 | forest-edge contours, entrance and traversable paths | hybrid + GN; ECO/WORLD owner |
@@ -41,7 +41,7 @@ Status: **DESIGN_CANDIDATE / G1 BLOCKED**. This is a durable, non-canonical desi
 
 For **each** area deliver plan, elevations, longitudinal and transverse sections, contour and slope sheet, material/UV and mesh topology intent, biome and geology map, contact/collision/navigation, camera views, boundary and uncertainty ledger. Numeric dimensions stay `null` until grounded by approved CG, measured native geometry or explicitly marked provisional design.
 
-**Story topology preserved:** lind_village → river_escape → cliff_collapse → moss_forest_A1 → moss_forest_A2 → moss_forest_A3 → dunvar_fortress. These are narrative edges, **not** proven physically walkable links.
+**Regional narrative order (not a traversal graph):** lind_village → river_escape → moss_forest_A1 → moss_forest_A2 → moss_forest_A3 → dunvar_fortress. Event mechanics must be checked against current private scenario canon; the coastal sunset location and the riverbank are distinct design regions. Do not infer a direct physical route from narrative order. The 3D coastal event meadow has no bench; legacy runtime references are compatibility evidence only. All metric transforms and physical connections remain unresolved.
 
 ## Blueprint acceptance and execution
 
