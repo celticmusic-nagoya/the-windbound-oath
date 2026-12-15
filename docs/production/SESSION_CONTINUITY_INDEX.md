@@ -107,7 +107,7 @@ Apply [shared qualified execution routes](../../AGENTS.md#director-approved-shar
 All agents and automations must apply [photo-derived material policy](../policy/PHOTO_DERIVED_MATERIAL_AUTHORING_V1_20261125.md) to relevant asset work: rights-cleared real material microstructure, original motifs, separate light-responsive maps, restrained stylized skin/hair/eyes, actual model and game QA. Morwen first; relevant world materials included. Existing native-first, canon, ownership and G1–G4 remain. No asset adoption or runtime PASS implied.
 
 ## Director decision — Production-First v6.0 (2026-11-25)
-Read the [v6 executable startup rules](../../AGENTS.md#production-first-v60--director-approved-2026-11-25-read-this-first) first. Director's latest explicit task instruction prevails within its scope. The qualified live owner leads execution; ChatGPT, Codex and Claude are not fixed roles or mandatory dependencies. c/ok require actual eligible work and verification, not acknowledgement. Unadopted candidates may be revised in recoverable commits/work copies; protect active writers and canonical originals. Reviewed ordinary scoped main integration is authorized; formal adoption and protected/irreversible actions remain separately gated. Infrastructure and policy migration are support work, never global production prerequisites. Use existing qualified engine paths only; preserve technical requirements and independent applicable QA. Historical administrative wording below is subordinate to v6. No production runtime qualification or asset adoption is asserted by this policy change.
+Upon consolidation adoption, read the [always-read summary](../../AGENTS.md#always-read-summary) first, then the [v6 executable startup rules](../../AGENTS.md#production-first-v60--director-approved-2026-11-25-read-this-first) and mandatory prework sources. Until adoption, current main remains authoritative. Director's latest explicit task instruction prevails within its scope. The qualified live owner leads execution; ChatGPT, Codex and Claude are not fixed roles or mandatory dependencies. c/ok require actual eligible work and verification, not acknowledgement. Unadopted candidates may be revised in recoverable commits/work copies; protect active writers and canonical originals. Reviewed ordinary scoped main integration is authorized; formal adoption and protected/irreversible actions remain separately gated. Infrastructure and policy migration are support work, never global production prerequisites. Use existing qualified engine paths only; preserve technical requirements and independent applicable QA. Historical administrative wording below is subordinate to v6. No production runtime qualification or asset adoption is asserted by this policy change.
 
 
 ## Continuity update: director-approved autonomous authority and safe quota handoff v5 (2026-11-24)
@@ -232,3 +232,15 @@ Mandatory all-AI autonomous failure recovery: see [AGENTS.md](../../AGENTS.md) a
 
 ## Executable blueprint and full-deliverable closure — 2026-11-22
 Director-approved mandatory extension to [multi-stage batches](../policy/MULTI_STAGE_PRODUCTION_BATCHES_20261122.md): complete target inventory including gaps, exact blueprint SHA bound to qualified operation and measured residual, continuous full-deliverable session up to verified free six-hour limit with reserve, causal recovery and checkpoint resume. #427 and #421 owners implement on existing branches; policy is not runtime qualification or asset adoption.
+
+
+## Muse collaboration — TWO-MUSE-INTEGRATION-R01 (2026-12-11)
+
+Reference: [collaboration policy](../../AGENTS.md#director-approved-muse-collaboration-2026-12-11). Decision approved; PR integration pending; connector execution unverified.
+
+Individual work orders and execution evidence are maintained in the existing restricted owner receipts; this index is not an execution order.
+
+
+## Common policy consolidation (2026-12-15; draft)
+
+Reference: [AGENTS.md](../../AGENTS.md#common-policy-consolidation-2026-12-15-candidate-pending-adoption). Candidate only; current main remains authoritative until adoption. Historical entries are evidence, not current work orders. SUPERSEDED status is limited to the exact clause in the [decision ledger](../policy/COMMON_POLICY_CONSOLIDATION_DETAIL.md) upon adoption.
