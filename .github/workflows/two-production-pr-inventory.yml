@@ -6,6 +6,9 @@ on:
       - ".github/workflows/two-production-pr-inventory.yml"
       - "tools/production_qa/pr_workstream_guard.py"
       - "tools/production_qa/character_policy_preflight.py"
+      - "tools/production_qa/two_session_sync.py"
+      - ".claude/settings.json"
+      - "CLAUDE.md"
       - "AGENTS.md"
       - "docs/production/SESSION_CONTINUITY_INDEX.md"
       - "docs/policy/POLICY_REGISTRY.json"
@@ -30,6 +33,8 @@ jobs:
           set -euo pipefail
           python3 tools/production_qa/character_policy_preflight.py --selftest
           python3 tools/production_qa/character_policy_preflight.py --local-root .
+          python3 tools/production_qa/two_session_sync.py --selftest
+          python3 -c "import json;h=json.load(open('.claude/settings.json'))['hooks']['SessionStart'][0]['hooks'][0]['command'];assert 'two_session_sync.py' in h and '--hook' in h;print('HOOK_CONFIG_OK')"
       - name: Verify live main authority and receipt (read-only)
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -37,6 +42,8 @@ jobs:
           set -euo pipefail
           python3 tools/production_qa/character_policy_preflight.py --export-dir /tmp/two-character-authority
           python3 tools/production_qa/character_policy_preflight.py --verify-receipt /tmp/two-character-authority/CURRENT_AUTHORITY.json
+          CLAUDE_PROJECT_DIR="$PWD" TWO_SYNC_CACHE=/tmp/two-sync-cache bash -c "$(python3 -c "import json;print(json.load(open('.claude/settings.json'))['hooks']['SessionStart'][0]['hooks'][0]['command'])")" | tee /tmp/two-sync.txt
+          grep -q '^TWO_SYNC main=' /tmp/two-sync.txt
       - name: Inventory all open PRs (read-only, no cleanup)
         env:
           GITHUB_TOKEN: ${{ github.token }}
