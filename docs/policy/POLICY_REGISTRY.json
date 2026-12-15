@@ -566,7 +566,7 @@
     "status": "DIRECTOR_APPROVED_POLICY_CONNECTOR_EXECUTION_UNVERIFIED",
     "integration_status": "DRAFT_PENDING_FINAL_APPROVAL",
     "dummy_data_only_restriction": false,
-    "connector_status": "DIRECTOR_REPORTED_CONNECTED_NOT_EXECUTION_VERIFIED",
+    "connector_status": "EXECUTION_UNVERIFIED",
     "existing_ownership_and_approval_gates_retained": true
   },
   "common_policy_consolidation": {
@@ -575,9 +575,19 @@
     "policy": "AGENTS.md#common-policy-consolidation-2026-12-15-candidate-pending-adoption",
     "status": "DRAFT_PENDING_ADOPTION",
     "superseded_on_adoption": [
-      "AGENTS.md#production-first-v60--director-approved-2026-11-25-read-this-first: heading reading-order phrase only"
+      "AGENTS.md#production-first-v60--director-approved-2026-11-25-read-this-first: heading reading-order phrase only",
+      "docs/production/SESSION_CONTINUITY_INDEX.md#director-decision--production-first-v60-2026-11-25: v6-first reading-order sentence only"
     ],
     "detail": "docs/policy/COMMON_POLICY_CONSOLIDATION_DETAIL.md",
-    "compaction_status": "PARTIAL_PENDING_SEMANTIC_REVIEW"
+    "compaction_status": "SCOPED_RELOCATION_PENDING_INDEPENDENT_REVIEW",
+    "adoption_transition": {
+      "requires": [
+        "EXPLICIT_FINAL_APPROVAL",
+        "REVIEWED_MAIN_INTEGRATION"
+      ],
+      "status_after": "ADOPTED",
+      "collaboration_integration_status_after": "INTEGRATED",
+      "runtime_qualification": "UNCHANGED_UNVERIFIED"
+    }
   }
 }
