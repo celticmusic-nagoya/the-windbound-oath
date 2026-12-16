@@ -13,12 +13,45 @@ on:
       - 'tests/prologue-return-flow.test.cjs'
       - 'tests/prologue-save-route.test.cjs'
       - 'tests/prologue-return-save-guard.test.cjs'
+      - 'tests/startup_race.test.cjs'
+      - 'tests/continue_restore.test.cjs'
+      - 'tests/save_compatibility.test.cjs'
+      - 'js/load-coordinator.js'
+      - 'js/loading-input.js'
+      - 'js/loading-view.js'
+      - 'js/save-continue.js'
+      - 'js/training-checkpoint.js'
+      - 'js/inventory.js'
+      - 'js/equipment.js'
+      - 'js/quest.js'
+      - 'js/data/item-data.js'
+      - 'js/data/equipment-data.js'
+      - 'js/field/quest-data.js'
+      - 'js/field/moss-forest-story.js'
+      - 'js/field/rilde-village.js'
+      - 'js/field/talk-conditions.js'
+      - 'js/field/field-talk.js'
+      - 'js/field/field-collision.js'
+      - 'js/field/forest-scatter.js'
+      - 'js/field/forest-loader.js'
+      - 'js/field/walk-motion.js'
+      - 'js/field/moss-forest-runtime.js'
+      - 'data/maps/**'
+      - 'tests/s2_transition_recovery.test.cjs'
+      - 'tests/helpers/product-block.cjs'
+      - 'tests/fixtures/issue54-stage2.json'
+      - 'tests/fixtures/issue54-stage15.json'
+      - 'tools/production_qa/harness_p0_pilot/preflight.py'
       - '.github/workflows/prologue-escape-return-qa.yml'
+permissions:
+  contents: read
 jobs:
   static:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -30,3 +63,15 @@ jobs:
         run: node tests/prologue-save-route.test.cjs
       - name: Execute return-scene SAVE guard
         run: node tests/prologue-return-save-guard.test.cjs
+      - name: Reuse P0 syntax preflight for SAVE tests
+        run: >-
+          python3 -B tools/production_qa/harness_p0_pilot/preflight.py --root .
+          tests/prologue-save-route.test.cjs tests/continue_restore.test.cjs
+          tests/save_compatibility.test.cjs tests/startup_race.test.cjs
+      - name: Execute existing SAVE and CONTINUE integration tests
+        run: |
+          status=0
+          node tests/startup_race.test.cjs || status=1
+          node tests/continue_restore.test.cjs || status=1
+          node tests/save_compatibility.test.cjs || status=1
+          exit "$status"
