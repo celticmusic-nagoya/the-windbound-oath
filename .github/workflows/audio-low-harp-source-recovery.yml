@@ -1,0 +1,45 @@
+name: TWO pinned CC0 low concert harp recovery
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/audio-low-harp-source-recovery.yml'
+permissions:
+  contents: read
+concurrency:
+  group: audio-low-harp-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Recover pinned public samples
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y ffmpeg
+          fi
+          python - <<'PY'
+          import pathlib,os,json,hashlib,urllib.request,urllib.parse,subprocess
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'low-harp'
+          out.mkdir()
+          rev='c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e'
+          entries=[]
+          for path,blob,size in json.loads('[["LICENSE","0e259d42c996742e9e3cba14c677129b2c1b6311",7048],["Chordophones/Composite Chordophones/Concert Harp/KSHarp_A2_f1.wav","0c826a5910a789f256ec433a567d2730dcbfa058",1956866],["Chordophones/Composite Chordophones/Concert Harp/KSHarp_A2_mf1.wav","265383d75cb23b2882ca297e6c50908e3ec8247a",2007670],["Chordophones/Composite Chordophones/Concert Harp/KSHarp_B1_f1.wav","3c1fe4c30090920906c2910a1713d6d3535671dc",4472742],["Chordophones/Composite Chordophones/Concert Harp/KSHarp_B1_mf1.wav","bb26292fd8b4d4d7f95703c69667c8f2234eebc8",2284022],["Chordophones/Composite Chordophones/Concert Harp/KSHarp_D2_f1.wav","64cb39c85b45000c8deb9396c38bc69fad42387b",2452326],["Chordophones/Composite Chordophones/Concert Harp/KSHarp_D2_mf1.wav","2a9d5a18ceb32459a29995a4e68e06c8f78dff5d",1741118],["Chordophones/Composite Chordophones/Concert Harp/KSHarp_F2_f1.wav","c7ad1de34ab40c92dbd3d1dbb7afa7b39d101125",4239354],["Chordophones/Composite Chordophones/Concert Harp/KSHarp_F2_mf1.wav","03c3ce65453dc79a0b36805126b57574ff7dc654",3086590]]'):
+              data=urllib.request.urlopen('https://raw.githubusercontent.com/sgossner/VCSL/'+rev+'/'+urllib.parse.quote(path,safe='/'),timeout=45).read()
+              assert len(data)==size and hashlib.sha1(b'blob '+str(size).encode()+b'\0'+data).hexdigest()==blob,path
+              p=out/path.rsplit('/',1)[-1]
+              p.write_bytes(data)
+              if p.suffix=='.wav':
+                  subprocess.run(['ffmpeg','-nostdin','-v','error','-xerror','-i',str(p),'-f','null','-'],check=True)
+              else:
+                  assert b'CC0 1.0 Universal' in data
+              entries.append(dict(path=path,name=p.name,bytes=size,git_blob=blob,sha256=hashlib.sha256(data).hexdigest()))
+          (out/'transport.json').write_text(json.dumps(dict(revision=rev,license='CC0-1.0',entries=entries),indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cc0-low-concert-harp
+          path: ${{ runner.temp }}/low-harp/
+          retention-days: 3
+          if-no-files-found: error

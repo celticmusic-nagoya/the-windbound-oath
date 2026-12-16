@@ -1,0 +1,63 @@
+name: TWO pinned harp and accordion sustain recovery
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/audio-harp-accordion-source-recovery.yml'
+permissions:
+  contents: read
+concurrency:
+  group: audio-harp-accordion-recovery-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  harp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8974d03701785aa8b75774330315f2ee79b16097
+          persist-credentials: false
+          sparse-checkout: tools/audio-production/stage_public_vcsl_harp.py
+          sparse-checkout-cone-mode: false
+      - name: Verify pinned acquisition code and recover public CC0 recordings
+        run: |
+          test "$(git hash-object tools/audio-production/stage_public_vcsl_harp.py)" = 46160b91ae64f135b449369d9926342790918de4
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y ffmpeg
+          fi
+          python tools/audio-production/stage_public_vcsl_harp.py "$RUNNER_TEMP/harp"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cc0-vcsl-harp-recovery
+          path: ${{ runner.temp }}/harp/
+          retention-days: 3
+          if-no-files-found: error
+  accordion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: afb04589616ecbbfb1d91d3f30ddc67e4e587039
+          persist-credentials: false
+          sparse-checkout: |
+            tools/audio-production/stage_public_cc0.py
+            tools/audio-production/probe_button_accordion.py
+          sparse-checkout-cone-mode: false
+      - name: Verify pinned acquisition code and recover public CC0 sustain recordings
+        run: |
+          test "$(git hash-object tools/audio-production/stage_public_cc0.py)" = 9669f95d3f22b58065e1ff14b389c60624175180
+          test "$(git hash-object tools/audio-production/probe_button_accordion.py)" = 3c7634fa29f41821c445e1ffd5e51164fad9c065
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y ffmpeg
+          fi
+          python tools/audio-production/stage_public_cc0.py "$RUNNER_TEMP/accordion"
+          python -c 'import pathlib,subprocess,sys; files=sorted(pathlib.Path(sys.argv[1]).glob("*.flac")); assert len(files)==8; [subprocess.run(["ffmpeg","-nostdin","-v","error","-xerror","-i",str(f),"-f","null","-"],check=True) for f in files]' "$RUNNER_TEMP/accordion"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cc0-hn-sustain-recovery
+          path: ${{ runner.temp }}/accordion/
+          retention-days: 3
+          if-no-files-found: error

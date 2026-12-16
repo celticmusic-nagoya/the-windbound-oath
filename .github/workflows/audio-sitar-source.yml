@@ -1,0 +1,34 @@
+name: TWO sitar source qualification
+on:
+  pull_request:
+    paths:
+      - 'tools/audio-source-qualification/stage_sitar.py'
+      - '.github/workflows/audio-sitar-source.yml'
+permissions:
+  contents: read
+concurrency:
+  group: audio-sitar-source-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify FFmpeg
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y ffmpeg
+          fi
+          ffmpeg -version
+      - name: Acquire pinned upstream CC0 samples and decode
+        run: |
+          python -m py_compile tools/audio-source-qualification/stage_sitar.py
+          python tools/audio-source-qualification/stage_sitar.py "$RUNNER_TEMP/sitar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cc0-sitar-source
+          path: ${{ runner.temp }}/sitar/TWO-CC0-Sitar-source.zip
+          retention-days: 3
+          if-no-files-found: error
