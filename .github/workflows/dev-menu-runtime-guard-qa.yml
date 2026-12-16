@@ -11,6 +11,25 @@ on:
       - 'js/field/moss-forest-runtime.js'
       - 'tests/moss/public_dev_environment.test.js'
       - 'tests/moss/public_dev_browser.py'
+      - 'tools/qa/run_changed.py'
+      - 'tests/run_all.sh'
+      - 'tools/qa/run_regressions.py'
+      - 'tools/qa/test_run_changed.py'
+      - 'tests/field/frame_clock.test.js'
+      - 'tests/test_gsi_coverage_probe.py'
+      - 'tests/run_python.py'
+      - 'js/field/field-movement.js'
+      - 'js/field/field-walkers.js'
+      - 'js/field/walk-motion.js'
+      - 'tools/map_blueprint/gsi_coverage_probe.py'
+      - 'tests/common_loading.test.cjs'
+      - 'tests/save_compatibility.test.cjs'
+      - 'tests/continue_restore.test.cjs'
+      - 'tests/startup_race.test.cjs'
+      - 'tests/early_rewards.test.cjs'
+      - 'tests/title_continue.test.cjs'
+      - 'tests/s2_transition_recovery.test.cjs'
+      - 'tests/helpers/product-block.cjs'
       - 'dev-fresh-20261108.html'
       - 'tests/moss/dev_menu_runtime_guard.test.js'
       - '.github/workflows/dev-menu-runtime-guard-qa.yml'
@@ -34,8 +53,11 @@ on:
       - 'dev-fresh-20261108.html'
       - 'tests/moss/dev_menu_runtime_guard.test.js'
       - '.github/workflows/dev-menu-runtime-guard-qa.yml'
+permissions:
+  contents: read
 jobs:
   test:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,17 +73,69 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m py_compile tests/moss/public_dev_browser.py
       - run: python -m pip install playwright==1.55.0
+      - run: python -m unittest discover -s tools/qa -p test_run_changed.py -v
       - run: python -m playwright install --with-deps chromium
-      # Candidate bytes, not mutable live deployments; --live is a separate manual check.
-      - run: python tests/moss/public_dev_browser.py
+      - name: Select regression coverage on the PR merge commit
+        id: scope
+        run: |
+          mkdir -p "$RUNNER_TEMP/two-dev-qa"
+          python tools/qa/run_changed.py HEAD^1 --plan > "$RUNNER_TEMP/two-dev-qa/plan.json"
+          mode=$(jq -er .mode "$RUNNER_TEMP/two-dev-qa/plan.json")
+          printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
+          save_contracts=$(jq -r 'any(.changes[].paths[]; . as $p | ["tests/common_loading.test.cjs","tests/save_compatibility.test.cjs","tests/continue_restore.test.cjs","tests/startup_race.test.cjs","tests/early_rewards.test.cjs","tests/title_continue.test.cjs","tests/s2_transition_recovery.test.cjs","tests/helpers/product-block.cjs"] | index($p) != null)' "$RUNNER_TEMP/two-dev-qa/plan.json")
+          printf 'save_contracts=%s\n' "$save_contracts" >> "$GITHUB_OUTPUT"
+          runner_contracts=$(jq -r 'any(.changes[].paths[]; . as $p | ["tests/field/frame_clock.test.js","tests/test_gsi_coverage_probe.py","tests/run_all.sh","tests/run_python.py","tools/qa/run_regressions.py","tools/qa/test_run_changed.py","js/field/field-movement.js","js/field/field-walkers.js","js/field/walk-motion.js","tools/map_blueprint/gsi_coverage_probe.py"] | index($p) != null)' "$RUNNER_TEMP/two-dev-qa/plan.json")
+          printf 'runner_contracts=%s\n' "$runner_contracts" >> "$GITHUB_OUTPUT"
+      - name: Verify DEV runtime with the existing regression runner
+        if: steps.scope.outputs.mode == 'DEV_GUARD'
+        run: python tools/qa/run_changed.py HEAD^1 --evidence-dir "$RUNNER_TEMP/two-dev-qa/execution"
+      - name: Preserve DEV guard coverage for wider PRs
+        if: steps.scope.outputs.mode != 'DEV_GUARD'
+        run: |
+          node tests/moss/dev_menu_runtime_guard.test.js
+          node tests/moss/public_dev_environment.test.js
+          python tests/moss/public_dev_browser.py
+      - name: Verify changed SAVE and startup contracts
+        if: steps.scope.outputs.save_contracts == 'true'
+        env:
+          TEST_TIMEOUT_SECONDS: '120'
+          TEST_RESULTS_DIR: ${{ runner.temp }}/two-dev-qa/save-contracts
+        run: |
+          node --check tests/helpers/product-block.cjs
+          node --check tests/common_loading.test.cjs
+          node --check tests/startup_race.test.cjs
+          node --check tests/s2_transition_recovery.test.cjs
+          bash tests/run_all.sh \
+            tests/common_loading.test.cjs \
+            tests/save_compatibility.test.cjs \
+            tests/continue_restore.test.cjs \
+            tests/startup_race.test.cjs \
+            tests/early_rewards.test.cjs \
+            tests/title_continue.test.cjs \
+            tests/s2_transition_recovery.test.cjs
+      - name: Verify movement and Python runner contracts
+        if: steps.scope.outputs.runner_contracts == 'true'
+        env:
+          TEST_TIMEOUT_SECONDS: '120'
+          TEST_RESULTS_DIR: ${{ runner.temp }}/two-dev-qa/runner-contracts
+        run: |
+          node --check tests/field/frame_clock.test.js
+          bash tests/run_all.sh tests/field/frame_clock.test.js tests/test_gsi_coverage_probe.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: public-dev-checkout-browser-qa
-          path: browser-dev-qa/
+          path: |
+            browser-dev-qa/
+            ${{ runner.temp }}/two-dev-qa/
           if-no-files-found: ignore

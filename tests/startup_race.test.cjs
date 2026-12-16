@@ -6,14 +6,15 @@ const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
 function extractDevBlock(source){
  const start=/^function devResetScreens\s*\(/m.exec(source);
  assert.ok(start,'fixture: product devResetScreens declaration not found');
- const end=source.indexOf("$('#devGrid').innerHTML",start.index);
+ const boundary=/^if\(window\.WINDBOUND_DEV\)\{[ \t]*$/m.exec(source.slice(start.index));
+ const end=boundary?start.index+boundary.index:-1;
  assert.ok(end>start.index,'fixture: product DEV block end not found');
  const block=source.slice(start.index,end);
  assert.match(block,/^function devJump\s*\(/m,'fixture: product devJump declaration not found');
  return block;
 }
 function setup(){
- const e=environment(),c=e.c;c.URLSearchParams=URLSearchParams;c.flags={};c.$=e.node;c.popObjective=()=>{};c.msg=e.node('#msg');
+ const e=environment(),c=e.c;c.URLSearchParams=URLSearchParams;c.location=new URL('http://127.0.0.1/index.html');c.document.documentElement={classList:c.document.body.classList};e.load('js/runtime-environment.js');assert.equal(c.WINDBOUND_DEV,true);c.flags={};c.$=e.node;c.popObjective=()=>{};c.msg=e.node('#msg');
  Object.defineProperty(c.msg,'textContent',{configurable:true,get(){return this._text||this.children.map(n=>n.textContent).join('')},set(v){this._text=v;this.children=[]}});
  c.msg.querySelector=function(s){return this.children.find(n=>s[0]==='.'?n.className===s.slice(1):n.tagName===s.toUpperCase())||null;};
  const dialogue=dialogueBlock(html);vm.runInContext(dialogue,c);
@@ -53,6 +54,8 @@ else (async()=>{
   const block=extractDevBlock(html);assert.ok(block.includes('function devResetScreens(ownerToken)'));
   assert.ok(extractDevBlock(html.replace('devResetScreens(ownerToken)','devResetScreens(a,b,c)')).includes('devResetScreens(a,b,c)'));
   assert.throws(()=>extractDevBlock(''),/declaration not found/);
+  assert.throws(()=>extractDevBlock(html.replace('\nif(window.WINDBOUND_DEV){','\nif(false){')),/end not found/);
+  assert.ok(!block.includes('const devGridEl'),'fixture must not execute DOM bootstrap');
   assert.throws(()=>extractDevBlock(html.replace('function devJump(key)','function omitted(key)')),/devJump declaration not found/);
  });
  await test('LOAD internal reset preserves the current token; stale internal reset is rejected before mutations',async()=>{

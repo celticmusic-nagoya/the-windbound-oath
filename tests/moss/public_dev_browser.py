@@ -2,7 +2,9 @@
 import hashlib
 import json
 import mimetypes
+import os
 import sys
+from tempfile import mkdtemp
 from urllib.parse import urlsplit, unquote
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -10,8 +12,10 @@ from playwright.sync_api import sync_playwright, expect
 PUBLIC = "https://celticmusic-nagoya.github.io/the-windbound-oath/"
 DEV = "https://raw.githack.com/celticmusic-nagoya/the-windbound-oath/main/index.html"
 EXPECTED = hashlib.sha256(Path("js/runtime-environment.js").read_bytes()).hexdigest()
-OUT = Path("browser-dev-qa")
-OUT.mkdir(exist_ok=True)
+OUTPUT_ROOT = Path(os.environ.get("QA_OUT", "browser-dev-qa"))
+OUTPUT_ROOT.mkdir(parents=True, exist_ok=True)
+OUT = Path(mkdtemp(prefix="run-", dir=OUTPUT_ROOT))
+print(f"Browser QA output: {OUT}", flush=True)
 LIVE = "--live" in sys.argv
 MODE = "live" if LIVE else "checkout-origin-fixture"
 ROOT = Path.cwd().resolve()
@@ -55,6 +59,7 @@ with sync_playwright() as p:
             page = context.new_page()
             errors_js = []
             page.on("pageerror", lambda e: errors_js.append(str(e)))
+            baseline = None
             try:
                 env_responses = []
                 page.on("response", lambda r: env_responses.append(r) if "/js/runtime-environment.js" in r.url else None)
@@ -78,6 +83,11 @@ with sync_playwright() as p:
                 expect(page.locator("#title-screen")).to_be_hidden(timeout=60000)
                 page.wait_for_function("window.SaveContinue && SaveContinue.phase === 'READY'", timeout=90000)
                 page.wait_for_function("!window.LoadingInput?.busy", timeout=90000)
+                if not LIVE:
+                    # The field queues its opening dialogue after load readiness.
+                    # Capture the same dialogue state before the DEV controls can dismiss it.
+                    page.wait_for_function("document.body.classList.contains('dialogueOpen')")
+                    baseline = page.screenshot(animations="disabled", timeout=10000)
                 if enabled:
                     expect(page.locator("#devBtn")).to_be_visible(timeout=90000)
                     expect(page.locator("#devBuildIndicator")).to_be_visible()
@@ -93,7 +103,13 @@ with sync_playwright() as p:
                     assert page.evaluate("typeof window.MotionTest === 'undefined' && devJump('opening') === false && BattleCritical.force() === false")
                     assert page.evaluate("PrologueCombat.instantKill('normal') === false")
                 assert not errors_js, f"page errors: {errors_js}"
-                results.append({"case": name, "mode": MODE, "status": "PASS", "script_sha256": actual, "url": page.url})
+                if baseline is None:
+                    baseline = page.screenshot(animations="disabled", timeout=10000)
+                path = OUT / "stable" / (name + ".png")
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(baseline)
+                results.append({"case": name, "mode": MODE, "status": "PASS", "script_sha256": actual,
+                                "url": page.url, "image": str(path.relative_to(OUT))})
             except Exception as e:
                 errors.append(name + ": " + str(e))
                 try:
@@ -101,11 +117,14 @@ with sync_playwright() as p:
                 except Exception:
                     diagnostic = {}
                 results.append({"case": name, "mode": MODE, "status": "BLOCKED" if str(e).startswith("BLOCKED:") else "FAIL", "error": str(e), "page_errors": errors_js, "url": page.url, "diagnostic": diagnostic})
-            finally:
                 try:
-                    page.screenshot(path=str(OUT / (name + ".png")), timeout=10000)
-                except Exception as e:
-                    print("Screenshot unavailable:", e)
+                    path = OUT / "diagnostic" / (name + ".png")
+                    path.parent.mkdir(exist_ok=True)
+                    page.screenshot(path=str(path), timeout=10000)
+                    results[-1]["image"] = str(path.relative_to(OUT))
+                except Exception as screenshot_error:
+                    print("Screenshot unavailable:", screenshot_error)
+            finally:
                 context.close()
                 (OUT / "results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     browser.close()

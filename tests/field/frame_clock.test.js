@@ -20,7 +20,8 @@ for(const hz of [30,60,120,144,240,1000]){
 {
  const sources=[];let nextFrame,rafId=0;
  const makeElement=()=>({style:{},dataset:{},appendChild(){},remove(){},set src(value){sources.push(String(value));}});
- const fixture={performance:{now:()=>1000},requestAnimationFrame:fn=>(nextFrame=fn,++rafId),cancelAnimationFrame(){},document:{createElement:makeElement},Image:function(){return makeElement()},ForestLoader:{art:{manifest:{base:'img/',node:[{match:'npc_slot_test',file:'idle.png',w:32,h:48,walk:{file:'walk_{n}.png',frames:6}}]}}},MossForest:{snapshot:()=>({x:0,y:0})}};fixture.window=fixture;
+ const fixture={performance:{now:()=>1000},requestAnimationFrame:fn=>(nextFrame=fn,++rafId),cancelAnimationFrame(){},document:{createElement:makeElement,body:{classList:{contains:()=>false}}},Image:function(){return makeElement()},ForestLoader:{art:{manifest:{base:'img/',node:[{match:'npc_slot_test',file:'idle.png',w:32,h:48,walk:{file:'walk_{n}.png',frames:6}}]}}},MossForest:{snapshot:()=>({x:0,y:0})}};fixture.window=fixture;
+ vm.runInNewContext(fs.readFileSync('js/field/walk-motion.js','utf8'),fixture);
  vm.runInNewContext(fs.readFileSync('js/field/field-walkers.js','utf8'),fixture);
  fixture.FieldWalkers.mount({walkers:[{id:'test',look:'test',x:1000,y:1000,anim:true}]},makeElement());
  nextFrame(750);
