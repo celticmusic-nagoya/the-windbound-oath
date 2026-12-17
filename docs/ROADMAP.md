@@ -1,5 +1,16 @@
 # ROADMAP.md
 
+## Current completion-first route (2026-12-17; director instruction)
+
+| Milestone | Count / evidence state | Next action |
+| --- | --- | --- |
+| M0 foundation | Do not infer closure | Maintain canonical inventory, owner receipts and SAVE baseline |
+| M1 Aidan | COMPLETE_COUNTED by Hirano | Do not reopen for optional sword-layer improvement |
+| M2 Rilde entrance | COMPLETE_COUNTED by Hirano; Louise measurement NOT_RUN | Preserve existing candidate; no duplicate build |
+| M3 opening playthrough | R02 actual-screen candidate proof reported; not counted here | Re-acquire exact candidate; independent real-game route, defeat retry and SAVE/LOAD QA |
+
+[Decisions](production/DECISIONS_20261217.md) · [Harness R02](policy/HARNESS_CONTEXT_STANDARD_R02.md). Evidence identities are in authorized private owner records only. Real-game connection first; reuse building kits, sword layers and garment parts; numeric QA and preservation automation. The historical v0.66 phases and Codex task below are backlog, not active instructions. New character/area/tool freeze absent explicit exception; manga HOLD, music after Suno contract.
+
 ## Baseline
 v0.66 is the handoff baseline. It already contains a playable Prologue-oriented prototype and an increasingly polished battle presentation.
 

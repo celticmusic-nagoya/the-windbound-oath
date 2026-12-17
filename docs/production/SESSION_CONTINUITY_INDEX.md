@@ -1,4 +1,8 @@
 
+## Completion-first resume pointer (2026-12-17 candidate)
+
+Read current main AGENTS.md, Registry and Rules at the same HEAD first. Then [decisions](DECISIONS_20261217.md), [roadmap](../ROADMAP.md), [Harness R02](../policy/HARNESS_CONTEXT_STANDARD_R02.md), and only the active authorized owner receipt. M1/M2 counted by Hirano; M3 R02 actual-screen candidate proof reported, independent re-acquisition/measurement outstanding. Exact evidence identities remain in authorized private records; never copy into public docs. Owner receipt carries exact process ID and next operation; unknown if not verified. Five-field handoff only. No writer grant or adoption. Existing scoped continuity sections remain applicable; historical snapshots do not override latest instructions.
+
 ## Director-approved completion-driven autonomous production (2026-12-07)
 
 Apply [TWO-COMPLETION-DRIVEN-20261207](../../AGENTS.md#director-approved-completion-driven-autonomous-production-2026-12-07) with reuse-first optimization, current prework and qualified #485/#468 modes. Resume the existing owner receipt's integrated completion unit and next executable stage; continue eligible authoring, QA, correction and integration until a real milestone or stopping condition. Reuse existing multi-stage/session-budget contracts, preserve checkpoints and scope; do not mistake a launch, report, interim CI or provisional candidate for completion/adoption. No automatic long-run controller or cross-client runtime qualification is implied.

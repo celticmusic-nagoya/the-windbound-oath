@@ -5,13 +5,12 @@
 Decision candidate `HQ-POLICY-CONSOLIDATION-R03`. Upon adoption, current main AGENTS.md is the sole normative policy entry point. Existing specific technical requirements and approval boundaries remain in force; no implicit authority expansion.
 
 ### Always-read summary
-- Pin current main, owner branch and relevant evidence to immutable revisions. Read this summary first, then retrieve the same-main-revision index, Registry, Rules and mandatory prework sources; read applicable lane detail and existing gate requirements before work. Reuse verified findings at the same revision.
-- Preserve originals and every required generated deliverable in authorized durable storage. Completion requires locator, byte count, SHA-256 and matching independent retrieval; a temporary attachment or library entry alone is insufficient. Keep restricted evidence in restricted destinations.
-- Reuse the existing owner PR per related lane; check Registry, ownership and HEAD before writing. Avoid duplicate PRs and overlapping writers. Preserve history and unique evidence; cleanup requires verified successor bytes and applicable deletion approval.
-- Lock only the conflicting write scope and duration; prepare and validate outside the lock. Retain single-writer, STOP_ACK, CAS and fencing requirements; no forced reclaim. Continue independent work.
-- Keep design, technical, independent QA, canon, rights, SAVE, publication, cost and adoption gates. Report NOT_RUN separately from PASS.
+- 最新main・owner HEAD固定。[継続索引](docs/production/SESSION_CONTINUITY_INDEX.md)・[Registry](docs/policy/POLICY_REGISTRY.json)・[Rules](docs/policy/PRODUCTION_RULES.json)・担当PRを同一正本で確認。正典実物確認・添付を文章より優先、既存差分のみ、推測禁止。
+- M1 Aidan・M2入口は平野判断で完成計上済み。M3 R02は実画面候補証明報告あり、独立実測未完。次は再取得・実ゲーム/独立QA。新規チャットはGPT-6.2＋High表示確認後送信。
+- 実ゲーム接続最優先、証明済み方式量産化。骨格と美術専任を並行、候補出現時に別新規QAチャット即時起動、制作者は判定しない。接地・可視率・到達・座標再現は数値自動判定、同一性・美術は独立目視。不合格は定型で即修正指示。
+- 保全先・容量・SHA-256・実バイト再取得一致の全確認のみ保全。Libraryのみ・証拠不足は不合格候補。保全を自動化。candidate only・正式採用は平野。単一ライター・STOP_ACK/CAS・原本/権利/SAVE/公開/費用/権限ゲート維持。報告：結論/根拠/NOT_RUN/次。引継ぎ：現在地/工程ID/保全参照+SHA/次/NOT_RUN（非公開）。未実行・報告値は加算しない。
 
-Detail and decision ledger: [scoped policy detail](docs/policy/COMMON_POLICY_CONSOLIDATION_DETAIL.md). Existing technical sections remain applicable by reference; do not read unrelated history routinely.
+詳細：[決定](docs/production/DECISIONS_20261217.md)・[ロードマップ](docs/ROADMAP.md)・[Harness R02](docs/policy/HARNESS_CONTEXT_STANDARD_R02.md)・[既存規約詳細](docs/policy/COMMON_POLICY_CONSOLIDATION_DETAIL.md)。証拠台帳は認可済み非公開担当記録のみ。履歴は必要範囲のみ参照。
 
 ## Director-approved Muse collaboration (2026-12-11)
 
@@ -224,18 +223,8 @@ Read [scoped authority and handoff policy](docs/policy/AUTONOMOUS_AUTHORITY_AND_
 
 ## Harness / context standard R02 (director-approved 2026-12-17)
 
-Decision `HARNESS-CONTEXT-STANDARD-R02-20261217`. Prevent context rot; stable harness engineering and proactive loops are the baseline. GitHub is the sole normative source; Notion is human-facing organization/sharing. Single writer: next instructions only from the assigned side chat, main chat aggregates/reports, main substitutes only when a lane stalls.
-
-- Before work, inspect canon materials in actual form (formal designs, scenario text, settings, event CG). Do not proceed on text summaries alone. Attach reference materials to production instructions and prioritize them over text; if attachment is impossible, state so and do not let the producer guess. Use existing assets/motions/implementations as the baseline and request diffs only. Candidates that differ from canon are rejected and do not advance.
-- md optimization in 3 layers: always-read summary (current state, latest process ID, next process, NOT_RUN only), lane detail (one-line decision ledger), history (evidence, locator, bytes, SHA-256, retrieval match; do not paste into always-read). Instruction target ~800 chars; no pasted history, continue from canon diffs. Handoff is 5 items only: current state, latest process ID, preservation locator/SHA, next process, NOT_RUN.
-- Completion = generation + private preservation + locator/bytes/SHA-256 + retrieval match + record readback; otherwise PARTIAL. Reported numbers are "reported values" until retrieval-verified. Report form: conclusion / evidence / NOT_RUN / next process. GitHub writes: 1 round = 1 comment. Visual FAIL takes priority over numeric PASS. Independent QA in a separate chat from production, with negative-example proof.
-- Browser operation: if windows proliferate, cool down by own judgment and optimize the environment. Close unneeded/duplicate/human-confirmation-loop-stalled windows, record the restart point, reopen only what is needed. Keep important in-progress tasks. Artifacts are handoff-only, never preservation destinations.
-- Loop: on report, do not ask for confirmation; verify deliverable/preservation/SHA and issue the next instruction. Stop only for formal adoption/publication/cost decisions, store-fact decisions, or the same process HOLD/BLOCKED twice consecutively. Locks limited to same-original/same-file concurrent writes, SAVE-compatibility breakage, and formal adoption/integration/publication/cost/permission decisions.
+See [Harness R02](docs/policy/HARNESS_CONTEXT_STANDARD_R02.md). All applicable gates retained.
 
 ## Completion-first decisions summary (director-approved 2026-12-17)
 
-Order: M0 foundation (main delivery, adopted-merge inventory, verified progress table, minimal arena) -> M1 protagonist Aidan complete -> M2 Rilde village entrance area complete -> M3 prologue end-to-end. Until it runs on a real screen, new characters/areas/tools are frozen (explicit director instruction excepted); manga paused, music production after Suno contract. Count as complete only actual artifacts with retrieval match and real-screen/independent-QA confirmation; reported values, candidates and PARTIAL are not progress.
-
-Aidan canon: brown hair, green eyes, deep-green palette, oath sword green-gold. Fiona keeps current material; silver-gray bun and round glasses are Emma's. Map: rebuild space from event CG as canon; ChatGPT produces, Claude QA only; until Codex returns, buildings one at a time from the entrance, exterior/entrance first, interiors later from one prologue room. Entrance visibility >=90%, reachability, prologue route and SAVE compatibility are design conditions. Thatch roofs primary, slate minority; external 3D assets CC0 only.
-
-Roles: ChatGPT design/planning/generation (model 6.2 high, verify display before sending); Louise Live2D-like production (part separation, rig, blink, lip-sync, compositing, measurement), rendering comparison, dispatch/recovery/reporting; Claude/independent QA separate from production, visual FAIL priority, negative-example proof; Astra heavy assembly after Codex returns, model display "medium" verified.
+See [decisions](docs/production/DECISIONS_20261217.md) and [roadmap](docs/ROADMAP.md). Restricted evidence remains in authorized private owner records.
