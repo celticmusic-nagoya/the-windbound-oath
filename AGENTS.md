@@ -5,10 +5,10 @@
 Decision candidate `HQ-POLICY-CONSOLIDATION-R03`. Upon adoption, current main AGENTS.md is the sole normative policy entry point. Existing specific technical requirements and approval boundaries remain in force; no implicit authority expansion.
 
 ### Always-read summary
-- 最新main・owner HEADを固定し、同一HEADの[継続索引](docs/production/SESSION_CONTINUITY_INDEX.md)・[Registry](docs/policy/POLICY_REGISTRY.json)・[Rules](docs/policy/PRODUCTION_RULES.json)・担当PRを確認。正典実物を確認・添付し、文章より優先。既存基準から差分のみ、推測禁止。
-- 完成優先：M1 Aidan・M2入口は平野判断で完成計上済み。M3序盤通しR02は実画面候補証明の報告あり、独立実測未完。次はR02再取得・実ゲーム/独立QA。新規チャットはGPT-6.2＋Highの表示確認後に送信。
-- 実ゲーム接続優先、証明済み方式を量産化。接地・可視率・到達・座標再現は数値自動判定、美術・同一性は独立目視。非公開保全・SHA再取得照合を自動化。
-- candidate only・正式採用は平野。単一ライター・STOP_ACK/CAS・原本/権利/SAVE/公開/費用/権限等の既存ゲート維持。報告：結論/根拠/NOT_RUN/次。引継ぎ：現在地/工程ID/保全参照+SHA/次/NOT_RUN（非公開）。未実行・報告値は加算しない。
+- 最新main・owner HEAD固定。[継続索引](docs/production/SESSION_CONTINUITY_INDEX.md)・[Registry](docs/policy/POLICY_REGISTRY.json)・[Rules](docs/policy/PRODUCTION_RULES.json)・担当PRを同一正本で確認。正典実物確認・添付を文章より優先、既存差分のみ、推測禁止。
+- M1 Aidan・M2入口は平野判断で完成計上済み。M3 R02は実画面候補証明報告あり、独立実測未完。次は再取得・実ゲーム/独立QA。新規チャットはGPT-6.2＋High表示確認後送信。
+- 実ゲーム接続最優先、証明済み方式量産化。骨格と美術専任を並行、候補出現時に別新規QAチャット即時起動、制作者は判定しない。接地・可視率・到達・座標再現は数値自動判定、同一性・美術は独立目視。不合格は定型で即修正指示。
+- 保全先・容量・SHA-256・実バイト再取得一致の全確認のみ保全。Libraryのみ・証拠不足は不合格候補。保全を自動化。candidate only・正式採用は平野。単一ライター・STOP_ACK/CAS・原本/権利/SAVE/公開/費用/権限ゲート維持。報告：結論/根拠/NOT_RUN/次。引継ぎ：現在地/工程ID/保全参照+SHA/次/NOT_RUN（非公開）。未実行・報告値は加算しない。
 
 詳細：[決定](docs/production/DECISIONS_20261217.md)・[ロードマップ](docs/ROADMAP.md)・[Harness R02](docs/policy/HARNESS_CONTEXT_STANDARD_R02.md)・[既存規約詳細](docs/policy/COMMON_POLICY_CONSOLIDATION_DETAIL.md)。証拠台帳は認可済み非公開担当記録のみ。履歴は必要範囲のみ参照。
 

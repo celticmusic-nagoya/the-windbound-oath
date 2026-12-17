@@ -16,6 +16,21 @@ Candidate documentation consolidation. Latest explicit director instruction; PR 
 
 Next: re-acquire R02 and owner receipt, independently verify actual game connection, route, defeat retry and SAVE/LOAD; correct evidenced defects only. Exact evidence identities and measurement receipts remain in authorized private owner records; do not copy them into this repository.
 
+## Standing maximum-efficiency decisions (Hirano, 2026-12-17)
+
+Permanent operating policy upon authorized integration; this draft alone does not change main or certify implementation. Applies across active production lanes within existing scope and holds.
+
+| Decision | Binding operating rule |
+| --- | --- |
+| Parallel skeleton / art-only | Keep functional skeleton, normal controls, geometry/collision and SAVE interfaces in the skeleton lane. A dedicated art-only lane works in parallel from the same fixed baseline and agreed interfaces; no skeleton rewrite, concurrent same-file writes or regression. |
+| Resident independent QA | As soon as a candidate exists, dispatch a new separate independent QA chat with exact candidate and actual canon references. Production and judgment run in parallel. The maker may self-test but never issue the acceptance judgment for their own candidate. |
+| Rejection / instant correction | Use the standardized reason codes and actionable fix template in [Harness R02](../policy/HARNESS_CONTEXT_STANDARD_R02.md). Send the bounded correction immediately on evidence-based rejection; no confirmation-only loop, no unchanged retries. |
+| Preservation audit | PRESERVED only with authorized durable destination, measured capacity, full SHA-256, and matching actual-byte re-acquisition. Library alone is NOT preserved. Insufficient evidence is a rejection candidate, never a PASS or completion increment. |
+| Execution priorities | Real-game connection first, reuse production lines, numeric QA automation and independent identity/art visual review; inspect and attach actual canon, references outrank prose. |
+| Context and reporting | Verify GPT-6.2 + High display before sending each new chat; Chat route only. Candidate only, formal adoption Hirano. Report conclusion/evidence/NOT_RUN/next; handoff state/process ID/preservation reference+SHA/next/NOT_RUN in private scope. |
+
+This is not a new tool, writer grant, new character/area authorization, freeze exception, publication, merge, permission expansion or cost approval. Preserve original/failure evidence and existing owner/fence/STOP_ACK/CAS, rights and SAVE gates. Parallel work must remain non-conflicting; integrate art only after applicable regression and independent QA.
+
 ## Preserved PR #760 text (historical; latest instruction above prevails)
 
 ## Completion-first decisions summary (director-approved 2026-12-17)

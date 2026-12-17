@@ -14,6 +14,45 @@ Record process ID, source/output identities, environment, method, units, thresho
 
 Real-game connection first; production-line reuse of qualified building kits, sword layers and clothing parts. Automate private preservation and byte/SHA re-acquisition and receipt readback; no restricted evidence in public files, branches, PRs or logs. Operator verifies GPT-6.2 + High before new chat; Chat route only. No guessed canon. Report conclusion/evidence/NOT_RUN/next; handoff five fields only, private evidence references confined to authorized private records.
 
+## Standing parallel production and resident independent QA
+
+- Skeleton lane owns functional structure, normal controls, collision/navigation, layout and SAVE interfaces. Dedicated art-only lane works in parallel on visuals against the fixed skeleton and registered references, using separate bounded files or disposable candidates. No same-file concurrent writer; keep skeleton acceptance thresholds and controls intact. Art integration must rerun applicable skeleton, gameplay and SAVE regressions. Do not use parallelism to bypass scope freezes or approval boundaries.
+- Candidate event: immediately open/dispatch a fresh independent QA chat, after operator verifies GPT-6.2 and High shown, with immutable candidate identity, actual reference material, applicable thresholds, and the bounded QA checklist. Production may continue non-conflicting work while judgment proceeds. The maker may run self-checks for correction but never judge their own candidate for acceptance. Separate producer, independent reviewer, and Hirano formal adoption. Resident QA is a required operating arrangement, not a claim that a service or scheduler is already running.
+- Review exact re-acquired bytes, not the maker's claimed values. Inspect canon first; references outrank prose. Numerical automation covers grounding, visibility, reachability and coordinate reproducibility; independent visual judgment covers identity/art and visual FAIL overrides numeric PASS. Real-game connection first; reuse proven production-line methods.
+- A failed candidate or missing required evidence is not advanced. Independent QA sends a bounded fix instruction immediately, preserving failed inputs and evidence. If the same cause fails twice, reassess the method under existing causal retry rules. No unauthorized scope expansion or formal adoption.
+
+## Preservation audit gate
+
+PRESERVED requires all four conjunctive conditions on the exact artifact:
+1. Authorized durable non-public destination and stable reference.
+2. Actual measured byte count (capacity).
+3. Full measured SHA-256 before preservation.
+4. Actual bytes independently re-acquired from that destination, re-measured and matching both original capacity and full SHA-256.
+
+A provider checksum, reported value, screenshot, successful upload message, or Library-only/temporary attachment is not actual-byte re-acquisition. Library-only = NOT_PRESERVED. A missing/mismatched condition is NOT_PRESERVED and a rejection candidate (use PRESERVATION_INSUFFICIENT); distinguish each unrun check as NOT_RUN. Preserve original/failed evidence, repair the authorized preservation route, then re-acquire and read back the private receipt. Automate this audit where possible. Never disclose restricted evidence identities, byte counts or hashes in public repository content.
+
+## Standard rejection reasons and immediate fix instructions
+
+Use one or more reason codes, exact failed observation and expected condition. Missing evidence remains NOT_RUN at the test level; overall candidate is held/rejected for insufficient required proof rather than awarded PASS.
+
+| Code | Reject / hold trigger | Immediate bounded correction |
+| --- | --- | --- |
+| PRESERVATION_INSUFFICIENT | Any required preservation condition absent/mismatched; Library-only | Preserve exact original bytes in authorized durable storage; independently re-acquire and compare capacity/full SHA; read back receipt. |
+| CANON_DEVIATION | Actual asset contradicts attached canon, or required canon missing | Retrieve and attach actual canon; correct only observed deviation; no guessed design. |
+| GROUNDING | Support contact residual exceeds registered tolerance, or contact evidence missing | Correct support-foot anchor/transform; rerun all relevant frames with raw residuals and negative control. |
+| VISIBILITY | Entrance visibility below 0.90 or required mask missing | Correct occlusion/camera within approved scope; recapture ID mask and recalculate ratio. |
+| REACHABILITY | Required route blocked or normal-operation traversal unproven | Correct evidenced collision/nav defect; rerun all required normal routes. |
+| COORDINATE_REPRODUCIBILITY | Reloaded coordinates exceed registered tolerance or expected values unavailable | Restore fixed transforms/state; rerun independent reload and compare per-axis raw residuals. |
+| SAVE | State loss, incompatible schema or failed/unproven required roundtrip | Correct affected persistence path without unauthorized migration; rerun staged SAVE/LOAD and regression. |
+| IDENTITY_ART | Independent reference comparison finds identity or art defect | Art-only targeted correction using attached references; compare matched views and rerun affected skeleton/runtime regression. |
+
+Use this compact fix template in the authorized owner route (not public evidence):
+- REJECT/HOLD: reason code(s); candidate/process identity; exact evidence and observed vs expected; NOT_RUN.
+- FIX NOW: bounded affected files/parts and correction; preserve original/failure; actual canon reference attached; unchanged baseline and protected interfaces.
+- RE-QA: required raw measurements, applicable thresholds, negative control, independent visual/runtime regression; fresh candidate, preservation audit and receipt readback; independent QA chat immediately on delivery.
+
+Unknown thresholds or missing evidence are not guessed; retrieve the applicable contract or report the exact blocker. Report conclusion/evidence/NOT_RUN/next. Handoff only state/process ID/preservation reference+SHA/next/NOT_RUN. Do not claim background dispatch, actual measurement, or independent QA without execution evidence.
+
 ## Preserved PR #759 text (original standard)
 
 ## Harness / context standard R02 (director-approved 2026-12-17)
