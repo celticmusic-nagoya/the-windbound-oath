@@ -45,6 +45,38 @@ jobs:
       - name: Verify shared contract and Factory regression
         working-directory: tools/production_qa
         run: python -m unittest test_shared_blueprint_contract test_shared_item_correction test_shared_lower_bound
+  hq-native-body:
+    # Director-approved P01-HQ scope only; no protected input, token or artifact.
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 746 && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare existing pinned runtime
+        run: python -I tools/blueprint_engine/ensure_runtime.py
+      - name: Compile and qualify pinned CC0 body and rest skeleton
+        working-directory: tools
+        run: |
+          set -euo pipefail
+          umask 077
+          python -m py_compile blueprint_engine/cases/hq_native_candidate.py blueprint_engine/tests/test_bpy_hq_native_bridge.py
+          work="$(mktemp -d "$RUNNER_TEMP/hq-input.XXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --max-time 60 --output "$work/base.obj" 'https://raw.githubusercontent.com/makehumancommunity/mpfb2/d9648f3257a0b9712281d466245f30d656250154/src/mpfb/data/3dobjs/base.obj'
+          echo "8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c  $work/base.obj" | sha256sum -c -
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --max-time 60 --output "$work/rig.json" 'https://raw.githubusercontent.com/makehumancommunity/mpfb2/d9648f3257a0b9712281d466245f30d656250154/src/mpfb/data/rigs/standard/rig.default.json'
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --max-time 60 --output "$work/weights.json" 'https://raw.githubusercontent.com/makehumancommunity/mpfb2/d9648f3257a0b9712281d466245f30d656250154/src/mpfb/data/rigs/standard/weights.default.json'
+          echo "8b949de35c2dd70dbb5094e57a8586c3b9a9f650775a293212581a8f67be6797  $work/rig.json" | sha256sum -c -
+          echo "154b866774a8c2b055a8e86419f22a87b76c60440fdcb70bcb78345f00924e89  $work/weights.json" | sha256sum -c -
+          python -m py_compile blueprint_engine/cases/hq_reference_benchmark.py
+          python -m blueprint_engine.cases.hq_reference_benchmark "$work/base.obj" "$work/rig.json" "$work/weights.json"
   engine:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
