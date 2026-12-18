@@ -244,3 +244,8 @@ Default GPT-6.2 thinking Medium. Use High only when needed for difficult design,
 
 Stop all Codex/Work and other usage-consuming tasks; allocate Astra Ultra capacity to map production. Only entrance art continues. ChatGPT normal chat default GPT-6.2 Medium, High only difficult design/QA/judgment. Candidate only, formal adoption HOLD, no added cost.
 Resume points: UI entrance art TWO-M2-ENTRANCE-ART-R01 PARTIAL preserved, independent QA NOT_RUN (continue). System skeleton R02 REJECT, R03 stopped before start. Scenario mayor/Emma canon determination stopped. No Codex/Work task was running in the operator browser (chat route only); any external Codex/Work task must be stopped by its owner and not resumed without Hirano approval.
+
+
+## GitHub Actions parallel harness (Hirano, 2026-12-19; candidate, not formal adoption)
+
+Matrix parallel + lane workflows (Blender render / GLB convert / QA numeric simultaneously). Artifacts are handoff-only, retention-days 1 in principle; do not accumulate >50MB or repeated generation before usage check. Proactive loop: detect stalled lane -> run Actions substitute -> collect result -> issue next instruction. Candidate only, formal adoption HOLD, no added cost.
