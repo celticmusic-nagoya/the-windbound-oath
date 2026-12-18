@@ -40,3 +40,13 @@ Order: M0 foundation (main delivery, adopted-merge inventory, verified progress 
 Aidan canon: brown hair, green eyes, deep-green palette, oath sword green-gold. Fiona keeps current material; silver-gray bun and round glasses are Emma's. Map: rebuild space from event CG as canon; ChatGPT produces, Claude QA only; until Codex returns, buildings one at a time from the entrance, exterior/entrance first, interiors later from one prologue room. Entrance visibility >=90%, reachability, prologue route and SAVE compatibility are design conditions. Thatch roofs primary, slate minority; external 3D assets CC0 only.
 
 Roles: ChatGPT design/planning/generation (model 6.2 high, verify display before sending); Louise Live2D-like production (part separation, rig, blink, lip-sync, compositing, measurement), rendering comparison, dispatch/recovery/reporting; Claude/independent QA separate from production, visual FAIL priority, negative-example proof; Astra heavy assembly after Codex returns, model display "medium" verified.
+
+
+## Tool and asset license decision (Hirano, 2026-12-18)
+
+Across all production, not only generative AI: actively adopt useful tools/assets that are CC0 or commercially usable with attribution on favorable terms. Record for each: attribution terms, commercial-use terms, and rights in input materials. Manage attribution text on the premise of an in-game credits screen. Skip non-commercial-only and paid-required options; no added cost. Candidate only, formal adoption HOLD.
+
+
+## ChatGPT thinking-level decision (Hirano, 2026-12-18)
+
+Default GPT-6.2 thinking Medium. High only when needed for difficult design, QA, or judgment. Verify model/thinking display before creating/sending in each new chat and fix before sending. Supersedes always-High wording above.
