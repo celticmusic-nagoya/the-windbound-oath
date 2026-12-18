@@ -1,0 +1,152 @@
+{
+  "parent": "49a672bde34b274c2dbd37e1ed0d88d712d8e814",
+  "main": "6ae52ac473e0c0acb43f7a311b4ee36299a79072",
+  "owner": "47f59be88293e1dae628332727ecf376c1c33ce9",
+  "detached": "1a1992c84bae8cd28656cf0e12f5041626738896",
+  "tree": "4acf684e299ebfd910c821f72733aa7c1959bf2a",
+  "changes": [
+    {
+      "path": "index.html",
+      "before": "ecca0a35e2067d328000d26bc8097b8e2bea3bb2",
+      "after": "b0de55555cf7dc6a8d548eb27dd0ac97e8a6234e"
+    },
+    {
+      "path": "js/battle-loading.js",
+      "before": "81f3a8fa8adc548b9816bc9e64aa2cb014253904",
+      "after": "b2c80547bba347c7cfc3d2ba25297da511328b4e"
+    },
+    {
+      "path": "js/field/field-monsters.js",
+      "before": "0b61555553dafda9401a7deb71c254b4c96482e2",
+      "after": "2261baae1793038c1110ddd07178cbeaca1f9f4c"
+    },
+    {
+      "path": "js/field/field-navigation.js",
+      "before": "ad7d3c3b459ba279faaefb6b1963ee1b5c3d4747",
+      "after": "929f30809fb7bff536f3bfe196b3e7b88b8c1bff"
+    },
+    {
+      "path": "js/field/moss-forest-runtime.js",
+      "before": "ad5ccc85cf1c44c1466c88e0ef2d8568e6893be0",
+      "after": "9e2775c63766ae2928def223800361296d08dac3"
+    },
+    {
+      "path": "js/prologue-combat.js",
+      "before": "438093603fa98d4481f47826598ec050147468eb",
+      "after": "341f4d1a57660084216c563f78db01cebe4045e3"
+    },
+    {
+      "path": "js/save-continue.js",
+      "before": "a31baa10cae21571574670e7109384f9e0b59334",
+      "after": "32f85386199900ea4f2887d344b3cd47fbfc4c8f"
+    },
+    {
+      "path": "js/title-screen.js",
+      "before": "59701618cfd305c7765e110efa21464118d99d93",
+      "after": "b2c222b2fbfa0b2dfe11f3ad5cd49728008adc0d"
+    },
+    {
+      "path": "tests/prologue-return-save-guard.test.cjs",
+      "before": "8c55cded791c08b9572bfcb769c87f624a1717ad",
+      "after": "83bcff7196bf7cad65d09dec1d774f004dc8891b"
+    },
+    {
+      "path": "css/gameover-screen.css",
+      "before": null,
+      "after": "7f006805238d60d5b6bb623ce085bfaec288c404"
+    },
+    {
+      "path": "css/save-slots.css",
+      "before": null,
+      "after": "73fc7b10946596aa5d8f42bb4f1f03756b03fd90"
+    },
+    {
+      "path": "docs/design/BATTLE_CHECKPOINT_01.md",
+      "before": null,
+      "after": "8533c6d7971c66ab8f59faa2708d91501324a8e9"
+    },
+    {
+      "path": "docs/design/SAVE_SLOTS_20_20261114.md",
+      "before": null,
+      "after": "620704efa5001fd94ddad888ad2b4c6f478340ec"
+    },
+    {
+      "path": "js/battle-checkpoint.js",
+      "before": null,
+      "after": "39817a18018db701396618deb6fb48363acc13c1"
+    },
+    {
+      "path": "js/gameover-policy.js",
+      "before": null,
+      "after": "70b605bc17d02acc32e649d07742c1f41fc50f7c"
+    },
+    {
+      "path": "js/gameover-screen.js",
+      "before": null,
+      "after": "b075837785699af77196bf83ce77b485234c3058"
+    },
+    {
+      "path": "js/hidden-checkpoints.js",
+      "before": null,
+      "after": "3b2c69d54293af761ec22c7a5bfe65707c2af416"
+    },
+    {
+      "path": "js/save-slots.js",
+      "before": null,
+      "after": "2a2068df083501db94411e4b20244d00833c9814"
+    },
+    {
+      "path": "tests/battle-checkpoint.test.cjs",
+      "before": null,
+      "after": "c0107feb7538b9efe85815d51451ce9b4d4ea110"
+    },
+    {
+      "path": "tests/gameover-no-rewind.test.cjs",
+      "before": null,
+      "after": "5ae2458d35d5296b28c5f5372464a551d3138b58"
+    },
+    {
+      "path": "tests/gameover-policy.test.js",
+      "before": null,
+      "after": "e06536e4158265b36ac1039db1f1511bb55e3440"
+    },
+    {
+      "path": "tests/gameover-title-return.test.js",
+      "before": null,
+      "after": "5b5212d590962278d7190879c23269865001b574"
+    },
+    {
+      "path": "tests/hidden-checkpoints.test.cjs",
+      "before": null,
+      "after": "0a72fd12b93c7e1701dc35d4d65e2e36c4c5a8be"
+    },
+    {
+      "path": "tests/save-slots-integration.test.cjs",
+      "before": null,
+      "after": "a5792b53d1c47555b08287385a6d530d834ca7cc"
+    },
+    {
+      "path": "tests/save-slots.test.js",
+      "before": null,
+      "after": "8fb45dcd78156ce3715ee0f2db7d725a0066b192"
+    }
+  ],
+  "excludedWorkflows": [
+    "battle-checkpoint-qa.yml",
+    "gameover-no-rewind-qa.yml",
+    "hidden-checkpoints-qa.yml",
+    "save-slots-20-qa.yml"
+  ],
+  "qa": {
+    "candidateCatalog": 109,
+    "oldCatalog": 116,
+    "localScriptCssReferences": 136,
+    "missing": [],
+    "lifecyclePatch": "R15/R16/R17 applicable in memory only",
+    "native": "NOT_RUN",
+    "browser": "NOT_RUN",
+    "android": "NOT_RUN",
+    "independent": "NOT_RUN"
+  },
+  "rebuild": "Apply R23 manifest to parent main-derived three paths; reuse other #320 non-workflow blobs; apply R21 slots transformer to resulting index/save/slots/hidden/battle. All original blob refs and patch files retained on parent; verify after SHA. Detached commit may not persist indefinitely without a ref."
+}

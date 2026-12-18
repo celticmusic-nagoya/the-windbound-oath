@@ -1,0 +1,11 @@
+'use strict';
+function verify(L){
+ let n=0;const eq=(a,b)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw Error(JSON.stringify({a,b}));n++};
+ const u=(id,side,spd,extra={})=>({id,side,spd,joined:true,level:5,hp:100,maxHp:100,mp:40,maxMp:40,tp:60,atk:20,def:10,mag:20,row:'front',...extra});
+ const make=(units)=>L.create({generation:'g',units,enabledSkills:['dancer.inspire','fiona.heal','fiona.windbloom'],costOverrides:{'dancer.inspire':{key:'mp',amount:8}},attackProfiles:{liam:'weakshot'},defenceProfiles:{aidan:'guard'}});
+ let b=make([u('aidan','party',20),u('fiona','party',15),u('liam','party',18),u('dancer','party',17),u('e','enemy',10,{hp:80,maxHp:80})]);eq(b.begin().accepted,true);eq(b.unqueued.length,4);eq(b.seal().reason,'missing_commands');eq(b.options('fiona').some(s=>s.id==='fiona.windbloom'),true);eq(b.choose('e','attack','aidan').reason,'choice');eq(b.choose('aidan','attack','e').accepted,true);eq(b.choose('aidan','attack','e').reason,'choice');eq(b.choose('liam','attack','e').accepted,true);eq(b.choose('dancer','dancer.inspire').accepted,true);eq(b.choose('fiona','fiona.windbloom','e').accepted,true);eq(b.seal().order,['aidan','liam','dancer','fiona','e']);
+ let a=b.advance(0);eq(a.inputMode,'attack');eq(b.advance(0).reason,'phase');eq(b.finish({skip:true}).events[0].damage,20);a=b.advance(0);eq(a.inputMode,'weakshot');b.finish({skip:true});a=b.advance(0);eq(a.inputMode,'rhythm_buff');b.finish({skip:true});a=b.advance(0);eq(a.inputMode,'amplify');b.finish({skip:true});eq(b.status,'victory');eq(b.read('e').hp,0);eq(b.read('fiona').mp,32);eq(b.read('dancer').mp,32);eq(b.advance(0).reason,'phase');eq(b.begin().reason,'phase');
+ b=make([u('aidan','party',10,{hp:5}),u('e','enemy',20)]);b.begin();b.choose('aidan','attack','e');b.seal();a=b.advance(0);eq(a.inputActor,'aidan');b.finish({skip:true});eq(b.status,'defeat');eq(b.read('e').hp,100);eq(b.read('aidan').hp,0);
+ b=make([u('aidan','party',20),u('e','enemy',10)]);b.begin();b.choose('aidan','attack','e');b.seal();b.advance(0);b.finish({skip:true});b.advance(0);b.finish({skip:true});eq(b.advance(0).reason,'round_complete');eq(b.status,'idle');eq(b.begin().accepted,true);eq(b.round,2);b.close();eq(b.status,'closed');eq(b.finish().reason,'no_action');return n;
+}
+console.log('GAMEPLAY-R11 battle controller assertions PASS: '+verify(require('../js/battle-lab-candidate.js')));
