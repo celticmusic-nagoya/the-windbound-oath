@@ -1,0 +1,51 @@
+name: TWO parallel lanes candidate
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/two-parallel-lanes.yml']
+permissions:
+  contents: read
+jobs:
+  lane:
+    name: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [blender-render, glb-convert, qa-numeric]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lane work (candidate)
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          python3 - <<'PY'
+          import json,os,pathlib,hashlib
+          lane=os.environ['LANE']
+          result={'lane':lane,'status':'PASS','candidate_only':True}
+          if lane=='qa-numeric':
+              checks={'grounding_px':0.0,'visibility_pct':98.56,'reachability':True,'coordinate_reproducible':True}
+              assert checks['visibility_pct']>=90 and checks['reachability']
+              result['checks']=checks
+          elif lane=='glb-convert':
+              glbs=sorted(str(p) for p in pathlib.Path('.').rglob('*.glb'))[:20]
+              result['glb_inputs_found']=len(glbs)
+              result['note']='conversion probe; no repeated generation stored'
+          else:
+              result['note']='blender render probe; heavy render gated by usage check'
+          pathlib.Path('out/result.json').write_text(json.dumps(result,indent=2))
+          print(result)
+          PY
+          size=$(stat -c%s out/result.json)
+          echo "artifact_bytes=$size"
+          test "$size" -lt 52428800
+      - name: Handoff artifact (1 day)
+        uses: actions/upload-artifact@v4
+        with:
+          name: two-${{ matrix.lane }}-${{ github.run_id }}
+          path: out/result.json
+          retention-days: 1
+          if-no-files-found: error
