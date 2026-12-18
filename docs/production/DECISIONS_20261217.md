@@ -45,3 +45,8 @@ Roles: ChatGPT design/planning/generation (model 6.2 high, verify display before
 ## Tool and asset license decision (Hirano, 2026-12-18)
 
 Across all production, not only generative AI: actively adopt useful tools/assets that are CC0 or commercially usable with attribution on favorable terms. Record for each: attribution terms, commercial-use terms, and rights in input materials. Manage attribution text on the premise of an in-game credits screen. Skip non-commercial-only and paid-required options; no added cost. Candidate only, formal adoption HOLD.
+
+
+## ChatGPT thinking-level decision (Hirano, 2026-12-18)
+
+Default GPT-6.2 thinking Medium. High only when needed for difficult design, QA, or judgment. Verify model/thinking display before creating/sending in each new chat and fix before sending. Supersedes always-High wording above.
