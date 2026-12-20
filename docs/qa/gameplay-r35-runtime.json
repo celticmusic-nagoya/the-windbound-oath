@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "scope": "review-only inactive runtime reconstruction",
+  "main": "6ae52ac473e0c0acb43f7a311b4ee36299a79072",
+  "ownerBase": "f4901750bcb89480eedf82b1d57e79630f0b3fbd",
+  "detached": "64b81861e7d07a570f29963bbb24d7791c91d0d3",
+  "detachedTree": "d1d997d5c187f738c2ff28621466a948c1862257",
+  "r27Base": "fcc6dc6f2759ef806e6e65029e7571eff9e2b415",
+  "packs": {
+    "tools/gameplay/fixtures/r35-runtime-overlay-01.json": "d8cc976031c09964102e8ace58f7d735dae8655c",
+    "tools/gameplay/fixtures/r35-runtime-overlay-02.json": "ec48cf9712220dfd8aeaae7c9cd0a9e08c3443d8"
+  },
+  "overlay": {
+    "index.html": "e4729748a65b4b722b398bb898623c2e3f392300",
+    "js/battle-loading.js": "b2c80547bba347c7cfc3d2ba25297da511328b4e",
+    "js/field/field-monsters.js": "2261baae1793038c1110ddd07178cbeaca1f9f4c",
+    "js/field/field-navigation.js": "929f30809fb7bff536f3bfe196b3e7b88b8c1bff",
+    "js/field/moss-forest-runtime.js": "9e2775c63766ae2928def223800361296d08dac3",
+    "js/prologue-combat.js": "341f4d1a57660084216c563f78db01cebe4045e3",
+    "js/save-continue.js": "32f85386199900ea4f2887d344b3cd47fbfc4c8f",
+    "js/title-screen.js": "b2c222b2fbfa0b2dfe11f3ad5cd49728008adc0d",
+    "tests/prologue-return-save-guard.test.cjs": "83bcff7196bf7cad65d09dec1d774f004dc8891b",
+    "css/gameover-screen.css": "7f006805238d60d5b6bb623ce085bfaec288c404",
+    "css/save-slots.css": "73fc7b10946596aa5d8f42bb4f1f03756b03fd90",
+    "docs/design/BATTLE_CHECKPOINT_01.md": "8533c6d7971c66ab8f59faa2708d91501324a8e9",
+    "docs/design/SAVE_SLOTS_20_20261114.md": "620704efa5001fd94ddad888ad2b4c6f478340ec",
+    "js/battle-checkpoint.js": "39817a18018db701396618deb6fb48363acc13c1",
+    "js/gameover-policy.js": "70b605bc17d02acc32e649d07742c1f41fc50f7c",
+    "js/gameover-screen.js": "b075837785699af77196bf83ce77b485234c3058",
+    "js/hidden-checkpoints.js": "3b2c69d54293af761ec22c7a5bfe65707c2af416",
+    "js/save-slots.js": "8c2ef6da59aaab67c0bf5bfec455259c20d9f1c0",
+    "tests/battle-checkpoint.test.cjs": "c0107feb7538b9efe85815d51451ce9b4d4ea110",
+    "tests/gameover-no-rewind.test.cjs": "5ae2458d35d5296b28c5f5372464a551d3138b58",
+    "tests/gameover-policy.test.js": "e06536e4158265b36ac1039db1f1511bb55e3440",
+    "tests/gameover-title-return.test.js": "5b5212d590962278d7190879c23269865001b574",
+    "tests/hidden-checkpoints.test.cjs": "0a72fd12b93c7e1701dc35d4d65e2e36c4c5a8be",
+    "tests/save-slots-integration.test.cjs": "a5792b53d1c47555b08287385a6d530d834ca7cc",
+    "tests/save-slots.test.js": "8fb45dcd78156ce3715ee0f2db7d725a0066b192"
+  },
+  "modules": {
+    "js/battle-field-loadout-candidate.js": "a686370ba3fa064de25d26cbbaf7547ef40b80ed",
+    "js/battle-field-presenter-candidate.js": "c85b397219825dcb2212c4691b1eae10a10ad934",
+    "js/battle-field-runtime-host-candidate.js": "9038c9689eaa713f6b1fcbf7b8defd1199d07e49",
+    "js/battle-field-lifecycle-candidate.js": "0c256822023b25eb8f0da66c7a3096b8a5f6ed13",
+    "js/battle-field-settlement-candidate.js": "55653ebe90d3bd17a9e87929758f09854537aa38",
+    "js/battle-field-bridge-candidate.js": "b3121c51a61ab85b6fc008635901400e17d04862",
+    "js/battle-field-stats-candidate.js": "41c880ff7080fd69841a8110c52156966e7cf51d",
+    "js/battle-lab-candidate.js": "4e93f98baac2719c4fb6bd70f33ed7b71174a380",
+    "js/party-formation-candidate.js": "bed770acb2c076c78ebaab717cd443804fcbfc34",
+    "js/battle-effect-candidate.js": "ac2b15013b621d479b2becb3eca91b3d7a4d8060",
+    "js/battle-skill-contract-candidate.js": "b4df803b053fcb4e4c70506a05dbb0b3718b22e6",
+    "js/battle-tactics-candidate.js": "36a85c6bb3137e1b991e650fd2d89c33d2e649ad",
+    "js/battle-rhythm-candidate.js": "abbc894426c0e863c88a768b8101c44c985118d5",
+    "js/battle-action-input-candidate.js": "1c3dd955f252f9a303589999b1fae151bf54cdc1",
+    "js/save-catalog-guard-candidate.js": "9be7a7e0835adb456358a4efe49e20156367efae",
+    "js/battle-item-victory-candidate.js": "96683fe5dda4991710b8397f26354615f1b93447",
+    "js/battle-field-defeat-candidate.js": "79160d9d7e12598b59ec810e1fd84823c941b57e"
+  },
+  "excludedWorkflows": [
+    "battle-checkpoint-qa.yml",
+    "gameover-no-rewind-qa.yml",
+    "hidden-checkpoints-qa.yml",
+    "save-slots-20-qa.yml"
+  ],
+  "activation": "NONE; candidate modules stored but no script tags or host initialization; do not publish or merge",
+  "rebuild": "Use exact ownerBase as full project base and overlay 25 preserved files; verify 17 module hashes from ownerBase. Runtime files match detached review tree; unrelated owner docs/tests differ.",
+  "qa": {
+    "native": "NOT_RUN",
+    "browser": "NOT_RUN",
+    "android": "NOT_RUN",
+    "independent": "NOT_RUN"
+  }
+}

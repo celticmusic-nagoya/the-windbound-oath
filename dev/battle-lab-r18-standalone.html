@@ -1,0 +1,853 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TWO Battle Lab R18</title><style>
+*{box-sizing:border-box}body{background:#101820;color:#eee6d6;margin:0;font:16px/1.45 system-ui,sans-serif}main{max-width:760px;margin:auto;padding:12px}h1{font-size:22px;color:#e5cb97}h2{font-size:16px}button,select{background:#283849;color:inherit;border:1px solid #9d906f;border-radius:7px;padding:8px;min-height:48px;font:inherit}button:disabled{opacity:.45}button:focus-visible,select:focus-visible{outline:3px solid #e5cb97}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.roster{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px}.unit{background:#202e3c;border:1px solid #485663;border-radius:8px;padding:8px;min-width:0}.unit small{display:block}progress{width:100%;accent-color:#7ab69c}#log{height:105px;overflow:auto;background:#18242f;padding:8px;font-size:13px}#input{width:100%;height:112px;touch-action:none;background:#223141;border-radius:8px;display:block}#input.magic{height:auto;width:min(100%,220px);aspect-ratio:1;margin:auto}#tap{width:100%}#feedback{min-height:1.5em;color:#e5cb97}small{color:#bdc6ce}#command[hidden],#challenge[hidden],#next[hidden]{display:none}select{max-width:100%;flex:1}p{margin:6px 0}@media(max-height:450px) and (orientation:landscape){main{padding:6px 12px}h1{margin:3px 0}#log{height:65px}#input{height:68px}#input.magic{height:auto;width:min(100%,150px);aspect-ratio:1}}
+</style></head><body><main><small>THE WINDBOUND OATH / DEV ONLY</small><h1>統合戦闘試作 R18</h1><p>固定の試験編成・試験値。R12 AI・資源・BREAK。セーブ・本編非接続。音声なし。</p><div class="row"><button id="reset">戦闘開始 / リセット</button><strong id="state"></strong></div><h2>味方</h2><div id="party" class="roster"></div><h2>敵</h2><div id="enemy" class="roster"></div><section id="command" hidden><h2 id="actor"></h2><div class="row"><select id="skill" aria-label="行動"></select><select id="target" aria-label="対象"></select><button id="choose">決定</button></div></section><button id="next" hidden>次のラウンド</button><section id="challenge" hidden><h2 id="mode"></h2><canvas id="input" width="320" height="320" aria-label="タイミング判定"></canvas><button id="tap">タップ / Space</button><button id="skip">通常効果で実行</button></section><p id="feedback" role="status" aria-live="polite"></p><div id="log" role="log"></div></main>
+<script>
+// js/data/equipment-data.js @ 96a152192e48f1908645d66caae528acdfa0914f
+/* Equipment master (pure data). Kept apart from ItemData (consumables / key items): equipment has slot, stat mods and
+ * a battle-motion variant, and its owned-count lives in Inventory's 'gear' bag; WHO wears it lives in EquipmentManager.
+ * item slot: weapon | head | body | accessory  (the wearer has TWO accessory sockets: accessory1 / accessory2)
+ * locked: true = cannot be unequipped or replaced (誓いの剣: Aidan's weapon is fixed after the contract; upgrades are done at a smith with special materials)
+ * mods: additive stat bonuses on top of level stats - any of maxHp maxMp atk def mag spd cri
+ * motionVariant (weapons): key into img/battle/motion-manifest.json ('aidan:<variant>'); unknown/undelivered -> base motion / still
+ * equipBy: character ids allowed to wear it (omit = anyone)
+ * 父の剣 has no stat bonus; existing Raider / boss balance is protected. 木剣 is NPC-only.
+ * Father sword uses the delivered base Aidan motion (no weapon variant). */
+window.EquipmentData = Object.freeze({
+  slots: Object.freeze(['weapon', 'head', 'body', 'accessory1', 'accessory2']),
+  slotNames: Object.freeze({weapon: '武器', head: '頭', body: '胴', accessory1: '装飾品①', accessory2: '装飾品②'}),
+  items: Object.freeze({
+    wooden_sword: {name: '木剣', slot: 'weapon', mods: {}, motionVariant: 'wooden', equipBy: [], desc: '稽古用の木剣。軽くて、手に馴染む。（能力補正なし）'},
+    father_sword: {name: '父の剣', slot: 'weapon', mods: {}, equipBy: ['aidan'], desc: '騎士団長の父から譲られた剣。（能力補正なし・名称とIDは提案）'},
+    oath_sword:   {name: '誓いの剣', slot: 'weapon', mods: {}, locked: true, equipBy: ['aidan'], desc: '風の誓いに応えて目覚めた剣。外すことも替えることもできない。鍛冶屋で特殊素材を使えば鍛え直せる(強化は今後実装)。'},
+    iron_sword:   {name: '鉄の剣', slot: 'weapon', mods: {atk: 5}, motionVariant: 'iron', equipBy: ['liam'], desc: '村の鍛冶場で打たれた、飾り気のない鉄の剣。'},
+    leather_cap:  {name: '革の帽子', slot: 'head', mods: {def: 1}, desc: 'なめした革を縫い合わせた、丈夫な帽子。'},
+    cloth_tunic:  {name: '布のチュニック', slot: 'body', mods: {def: 1}, desc: '村の織り手が仕立てた、動きやすい布の上着。'},
+    leather_armor:{name: '革の鎧', slot: 'body', mods: {def: 3}, desc: '胸と肩を硬い革で補強した軽鎧。旅の剣士の定番。'},
+    bronze_ring:  {name: '銅の指輪', slot: 'accessory', mods: {maxHp: 5}, desc: '素朴な銅の指輪。身につけると少し体が軽い。'},
+    // 王都限定（royal_arms）
+    knight_helm:  {name: '騎士の兜', slot: 'head', mods: {def: 2}, desc: '王都の騎士団が使う鉄兜。重いが、頭をしっかり守ってくれる。'},
+    chain_mail:   {name: '鎖帷子', slot: 'body', mods: {def: 5}, desc: '細かな鉄の輪を編み上げた鎧。王都の職人の仕事だ。'},
+    silver_ring:  {name: '銀の指輪', slot: 'accessory', mods: {maxHp: 12}, desc: '澄んだ光を返す銀の指輪。身につけると力が湧いてくる。'},
+    steel_sword:  {name: '鋼の剣', slot: 'weapon', mods: {atk: 9}, motionVariant: 'steel', equipBy: ['liam'], desc: '王都の鍛冶師が鍛えた鋼の剣。刃筋がまっすぐに通っている。'},
+    // R10 trial catalog: candidate values, no new motion assets.
+    willow_staff: {"name":"柳の杖","slot":"weapon","mods":{"mag":3,"maxMp":4},"equipBy":["fiona"],"weaponClass":"staff","basicTiming":null,"desc":"魔法の扱いを助ける軽い杖。"},
+    ash_staff: {"name":"トネリコの杖","slot":"weapon","mods":{"mag":6,"maxMp":8},"equipBy":["fiona"],"weaponClass":"staff","basicTiming":null,"desc":"魔力を通す木製の杖。"},
+    scout_bow: {"name":"斥候の弓","slot":"weapon","mods":{"atk":4,"spd":2},"equipBy":["liam"],"weaponClass":"bow","basicTiming":"weakshot","desc":"取り回しのよい短弓。"},
+    ash_bow: {"name":"トネリコの弓","slot":"weapon","mods":{"atk":7,"spd":3},"equipBy":["liam"],"weaponClass":"bow","basicTiming":"weakshot","desc":"反発力の高い弓。"},
+    rune_focus: {"name":"ルーンの魔杖","slot":"weapon","mods":{"mag":5,"maxMp":6},"equipBy":["morwen"],"weaponClass":"focus","basicTiming":null,"desc":"術式を組み立てるための魔杖。"},
+    scholar_focus: {"name":"術師の魔杖","slot":"weapon","mods":{"mag":8,"maxMp":10},"equipBy":["morwen"],"weaponClass":"focus","basicTiming":null,"desc":"魔力の流れを安定させる魔杖。"},
+    guard_hammer_shield: {"name":"守備用の槌と盾","slot":"weapon","mods":{"atk":3,"def":5},"equipBy":["dwarf"],"weaponClass":"hammer_shield","basicTiming":"attack","defenceTiming":"guard","desc":"片手槌と盾を一組として扱う装備。"},
+    forged_hammer_shield: {"name":"鍛造の槌と盾","slot":"weapon","mods":{"atk":6,"def":8},"equipBy":["dwarf"],"weaponClass":"hammer_shield","basicTiming":"attack","defenceTiming":"guard","desc":"堅牢な盾と反撃用の槌の組。"},
+    dance_bells: {"name":"舞布と小鈴","slot":"weapon","mods":{"mag":2,"spd":3},"equipBy":["dancer"],"weaponClass":"dance_focus","basicTiming":null,"desc":"舞と支援魔法の触媒となる布と鈴。"},
+    silver_dance_bells: {"name":"銀鈴の舞布","slot":"weapon","mods":{"mag":4,"spd":5},"equipBy":["dancer"],"weaponClass":"dance_focus","basicTiming":null,"desc":"澄んだ鈴の音を響かせる舞布。"},
+    travel_mantle: {"name":"旅人の外套","slot":"body","mods":{"def":2,"spd":2},"desc":"身軽さを保てる丈夫な外套。"},
+    rune_robe: {"name":"術師のローブ","slot":"body","mods":{"def":2,"maxMp":8,"mag":2},"equipBy":["fiona","morwen","dancer"],"desc":"魔法を扱いやすいゆったりした衣。"},
+    emma_charm:   {name: 'エマの護符', slot: 'accessory', mods: {def: 2, maxHp: 8}, desc: 'エマが祈りを込めて編んだ護符。身につけると不思議と落ち着く。'}
+  })
+});
+
+</script><script>
+// js/data/item-data.js @ 3d5fb397992fa1de5b44281810c718969b7c6e02
+/* Item master + treasure reward table (M6). Pure data; no behaviour.
+ * kind: 'consumable' (battle/menu use; counts live in battleItems), 'key' (大事なもの: no effect, not usable/sellable).
+ * 'gold' is a reward currency, not an item. Treasure ids match data/maps/*.json treasurePoints[].id. */
+window.ItemData = Object.freeze({
+  items: Object.freeze({
+    potion:        {name:'きずぐすり', kind:'consumable', desc:'傷口に塗る薬草の軟膏。HPを回復する。'},
+    ether:         {name:'魔力の雫',   kind:'consumable', desc:'飲むと魔力が静かに満ちる青い雫。MPを回復する。'},
+    antidote:      {name:'毒消し', kind:'consumable', desc:'現在は使用できない。'},
+    charm_windward:{name:'風よけの護符', kind:'key',      desc:'旅人の無事を祈って編まれた、小さな護符。風に揺れると澄んだ音がする。'},
+    herb_moss:     {name:'薬草', kind:'key', desc:'森の近くに生える、傷みを和らげる草。畑の土を整えるのにも使われる。'},
+    silver_comb:   {name: '銀の櫛', kind: 'key', desc: '細かな花の彫りが入った銀の櫛。誰かの大切な持ち物らしい。'},
+    rune_shard_old:{name:'古びたルーン片', kind:'key',    desc:'古いルーンが刻まれた石の欠片。耳を寄せると、かすかに風の音がする。'}
+  }),
+  // chest id -> minimum storyStage before it can be opened (progression gear; 15 = free roam after the prologue)
+  treasureStage: Object.freeze({tr_c1_cairn: 15, tr_a1_wayside_late: 15, tr_a2_ledge_late: 15}),
+  // rewards: item id -> count, plus optional gold
+  treasure: Object.freeze({
+    tr_a1_hollow:{potion:2,herb_moss:1}, tr_a1_stream:{potion:1,herb_moss:1}, tr_a1_meadow:{gold:30}, tr_a1_ford_hidden:{ether:1,gold:20},
+    tr_a2_overlook:{ether:1,charm_windward:1}, tr_a2_alcove:{potion:1,gold:20,herb_moss:1}, tr_a2_fern:{potion:1,herb_moss:1}, tr_a2_marker_side:{ether:1,gold:30},
+    tr_a3_shrine:{potion:1,ether:1,rune_shard_old:1}, tr_a3_hollowlog:{potion:2}, tr_a3_raider:{ether:1,gold:50}, tr_a3_sentinel:{potion:1,gold:40},
+    // 装備箱（stage15まで開かない = プロローグ/Raiderのバランス不変）
+    tr_a1_wayside_late:{bronze_ring:1}, tr_a2_ledge_late:{leather_armor:1},
+    // ドゥンヴァル砦 / 王都（stage15以降にしか行けない）
+    tr_f1_barracks:{potion:2}, tr_f2_tower:{ether:1,gold:60}, tr_f3_armory:{gold:80,cloth_tunic:1}, tr_r1_alley:{gold:50}, tr_r2_garden:{silver_comb:1}, tr_r3_backyard:{potion:1,gold:30},
+    // 風見の断崖 (cliff_moher_01_spiral_ascent): herb gathering spots + one chest
+    tr_c1_herb_slope_a:{herb_moss:1}, tr_c1_herb_slope_b:{herb_moss:1}, tr_c1_herb_ramp:{herb_moss:1}, tr_c1_herb_lip:{herb_moss:1}, tr_c1_cairn:{potion:1,gold:40,ether:1}
+  })
+});
+
+</script><script>let battleItems={};</script><script>
+// js/inventory.js @ 0e29300f7667d8893dbb0e7d78f26ee2577b19ab
+/* Inventory (M6). Consumables keep living in the existing battleItems/gold globals (battle code untouched);
+ * key items ("大事なもの") are stored here. Save payload: {key:{id:n}, claimed:[treasureId...]}.
+ * claimed = chests whose reward has been fully granted; it makes the legacy補正 idempotent. */
+(function () {
+  'use strict';
+  const D = window.ItemData, E = window.EquipmentData || {items: {}}, key = {}, gear = {}, claimed = new Set();
+  const def = id => D.items[id] || (E.items[id] && {...E.items[id], kind: 'equip'});
+  const isGear = id => Boolean(E.items[id]);
+  const isKey = id => def(id) && def(id).kind === 'key';
+  const consumables = () => (typeof battleItems !== 'undefined' ? battleItems : {});
+  function count(id) { return isGear(id) ? (gear[id] || 0) : isKey(id) ? (key[id] || 0) : (consumables()[id] || 0); }
+  function add(id, n = 1) {
+    if (!def(id) || !(n > 0)) return false;
+    if (isGear(id)) gear[id] = Math.min(99, (gear[id] || 0) + n);
+    else if (isKey(id)) key[id] = (key[id] || 0) + n;
+    else consumables()[id] = (consumables()[id] || 0) + n;
+    return true;
+  }
+  // hand items over (quest turn-in). Returns true when the full amount was removed.
+  function take(id, n = 1) {
+    if (!def(id) || !(n > 0) || count(id) < n) return false;
+    if (isGear(id)) { gear[id] -= n; if (gear[id] <= 0) delete gear[id]; }
+    else if (isKey(id)) { key[id] -= n; if (key[id] <= 0) delete key[id]; } else consumables()[id] -= n;
+    return true;
+  }
+  // rewards: {potion:2, gold:30, charm_windward:1} -> list of {id,name,n,kind} actually granted
+  function grant(rewards) {
+    const got = [];
+    for (const [id, n] of Object.entries(rewards || {})) {
+      if (id === 'gold') { if (n > 0 && typeof gold !== 'undefined') { gold += n; got.push({id, name: 'G', n, kind: 'gold'}); } continue; }
+      if (add(id, n)) got.push({id, name: def(id).name, n, kind: def(id).kind});
+    }
+    return got;
+  }
+  const describe = got => got.map(g => g.kind === 'gold' ? g.n + 'G' : g.name + ' ×' + g.n).join('、');
+  function list(kind) { return Object.keys({...D.items, ...E.items}).filter(id => def(id).kind === kind && count(id) > 0).map(id => ({id, ...def(id), count: count(id)})); }
+  function claim(treasureId) { claimed.add(treasureId); }
+  // Treasure opened in-game: grant everything once. Returns granted list ([] when already claimed / unknown).
+  function openTreasure(treasureId) {
+    const r = D.treasure[treasureId];
+    if (!r || claimed.has(treasureId)) return [];
+    claimed.add(treasureId); return grant(r);
+  }
+  // Saves made before key items existed: chests already opened get only their key items, once.
+  function reconcile(openedIds) {
+    const added = [];
+    for (const id of openedIds || []) {
+      if (claimed.has(id) || !D.treasure[id]) continue;
+      claimed.add(id);
+      const keys = Object.fromEntries(Object.entries(D.treasure[id]).filter(([k]) => isKey(k)));
+      added.push(...grant(keys));
+    }
+    return added;
+  }
+  function serialize() { return {key: {...key}, gear: {...gear}, claimed: [...claimed]}; }
+  function load(data) {
+    for (const k of Object.keys(key)) delete key[k]; for (const k of Object.keys(gear)) delete gear[k]; claimed.clear();
+    if (!data || typeof data !== 'object') return;
+    for (const [id, n] of Object.entries(data.key || {})) if (isKey(id) && Number.isFinite(n) && n > 0) key[id] = Math.min(99, Math.floor(n));
+    for (const [id, n] of Object.entries(data.gear || {})) if (isGear(id) && Number.isFinite(n) && n > 0) gear[id] = Math.min(99, Math.floor(n));
+    for (const id of Array.isArray(data.claimed) ? data.claimed : []) if (typeof id === 'string' && D.treasure[id]) claimed.add(id);
+  }
+  function reset() { load(null); }
+  window.Inventory = Object.freeze({count, add, take, grant, describe, list, openTreasure, claim, reconcile, serialize, load, reset, def});
+})();
+
+</script><script>
+// js/equipment.js @ e1d91410aca10c2a0a41d11ff1d7a5016e862982
+/* EquipmentManager: who wears what. Equipment definitions: js/data/equipment-data.js. Owned-but-unworn pieces live in Inventory
+ * (count(id) = bag only); equipping moves one piece bag -> slot, unequipping moves it back, swapping returns the old piece.
+ * State: party_equipment_state = { <characterId>: { weapon, head, body, accessory1, accessory2 } }  (+ an 'unlocked' flag: the EQUIP menu opens after the prologue)  (only filled slots are stored).
+ * Save payload (additive, optional in the save file):  { v:1, state:{aidan:{weapon:'wooden_sword'}} }  - ids only, never numbers,
+ * so rebalancing a bonus later never invalidates a save. load() drops unknown ids / wrong slot / not-allowed wearer.
+ * Final stats:  apply(id, baseStats) = base + sum(mods)   (charStats() calls it; nobody equipped = unchanged = old balance).
+ * Weapons carry motionVariant -> BattleMotion.setVariant(characterId, variant) so 'aidan:wooden' attack frames play automatically
+ * (no frames delivered for that variant -> base motion / still, see js/battle-motion.js). Emits 'equipment-change' {id,slot,item,prev}. */
+(function () {
+  'use strict';
+  const E = window.EquipmentData, I = () => window.Inventory, state = {};
+  const def = id => Object.prototype.hasOwnProperty.call(E.items,id) ? E.items[id] : null;
+  const validActor = c => ['aidan','fiona','liam','morwen','dwarf','dancer'].includes(c);
+  const worn = c => (state[c] || (state[c] = {}));
+  const fits = (slot, d) => slot === d.slot || (d.slot === 'accessory' && /^accessory[12]?$/.test(slot));
+  const sockets = s => s === 'accessory' ? ['accessory1', 'accessory2'] : [s];
+  let unlocked = false;
+  const lockedAt = (c, s) => { const d = def(worn(c)[s]); return !!(d && d.locked); };
+  function why(c, id, slot) {
+    if (!validActor(c)) return 'not_allowed';
+    const d = def(id); if (!d) return 'unknown_item';
+    if (slot && !fits(slot, d)) return 'wrong_slot';
+    if (d.equipBy && !d.equipBy.includes(c)) return 'not_allowed';
+    return null;
+  }
+  function syncVariant(c) {
+    if (!window.BattleMotion) return;
+    const w = def(worn(c).weapon); BattleMotion.setVariant(c, w && w.motionVariant ? w.motionVariant : null);
+  }
+  const emit = d => window.dispatchEvent(new CustomEvent('equipment-change', {detail: d}));
+  function equip(c, id, slot) {
+    const d = def(id), r = why(c, id, slot); if (r) return {ok: false, reason: r};
+    if (I().count(id) < 1) return {ok: false, reason: 'not_in_bag'};
+    const w = worn(c);
+    const s = d.slot === 'accessory' ? (slot && /^accessory[12]$/.test(slot) ? slot : (sockets('accessory').find(k => !w[k]) || 'accessory1')) : d.slot;
+    if (lockedAt(c, s)) return {ok: false, reason: 'locked'};
+    const prev = w[s] || null;
+    if (d.locked) return {ok:false,reason:'locked'};
+    // A same-item swap frees one space; a different item must have space before any mutation.
+    if (prev && prev !== id && I().count(prev) >= 99) return {ok:false,reason:'max'};
+    if (!I().take(id, 1)) return {ok:false,reason:'not_in_bag'};
+    if (prev) I().add(prev, 1);
+    w[s] = id; if (s === 'weapon') syncVariant(c);
+    emit({id: c, slot: s, item: id, prev}); return {ok: true, slot: s, prev};
+  }
+  function unequip(c, slot) {
+    if (!validActor(c) || !E.slots.includes(slot)) return {ok:false,reason:'wrong_slot'};
+    const w = worn(c), prev = w[slot]; if (!prev) return {ok: false, reason: 'empty'};
+    if (lockedAt(c, slot)) return {ok: false, reason: 'locked'};
+    if (I().count(prev) >= 99) return {ok:false,reason:'max'};
+    delete w[slot]; I().add(prev, 1); if (slot === 'weapon') syncVariant(c);
+    emit({id: c, slot, item: null, prev}); return {ok: true, prev};
+  }
+  // how many of `id` the party owns: bag + every wearer (shops use it to avoid duplicate purchases)
+  const owned = id => I().count(id) + Object.values(state).reduce((n, w) => n + Object.values(w).filter(x => x === id).length, 0);
+  const get = c => ({...worn(c)});
+  // R10: derive action eligibility from equipped data, not a requested timing label.
+  function weaponProfile(c){
+    if(!validActor(c))return null;
+    const id=get(c).weapon,d=def(id);
+    if(!d||why(c,id,'weapon'))return null;
+    const oldSword=['father_sword','oath_sword','iron_sword','steel_sword'].includes(id);
+    return Object.freeze({id,weaponClass:d.weaponClass??(oldSword?'sword':'unknown'),basicTiming:d.basicTiming??(oldSword?'attack':null),defenceTiming:d.defenceTiming??null});
+  }
+  function attackProfiles(active){
+    if(!Array.isArray(active)||active.length<1||active.length>4||new Set(active).size!==active.length||active.some(c=>!validActor(c)))throw RangeError('party');
+    return Object.freeze(Object.fromEntries(active.map(c=>[c,weaponProfile(c)?.basicTiming??null])));
+  }
+  function bonus(c) {
+    const b = {};
+    for (const id of Object.values(worn(c))) for (const [k, v] of Object.entries((def(id) || {}).mods || {})) b[k] = (b[k] || 0) + v;
+    return b;
+  }
+  // stat change if `slot` held `id` (null = empty) instead of what it holds now: {atk:+4, def:-1 ...} (only changed keys)
+  function delta(c, id, slot) {
+    const sum = w => { const b = {}; for (const i of Object.values(w)) for (const [k, v] of Object.entries((def(i) || {}).mods || {})) b[k] = (b[k] || 0) + v; return b; };
+    const cur = sum(worn(c)), nw = {...worn(c)}; if (id) nw[slot] = id; else delete nw[slot];
+    const nx = sum(nw), d = {};
+    for (const k of new Set([...Object.keys(cur), ...Object.keys(nx)])) { const v = (nx[k] || 0) - (cur[k] || 0); if (v) d[k] = v; }
+    return d;
+  }
+  function apply(c, stats) {
+    const b = bonus(c), o = {...stats};
+    for (const [k, v] of Object.entries(b)) if (k in o) o[k] = o[k] + v;
+    o.maxHp = Math.max(1, o.maxHp); return o;
+  }
+  function serialize() {
+    const s = {}; for (const [c, w] of Object.entries(state)) if (Object.keys(w).length) s[c] = {...w};
+    return unlocked ? {v: 1, state: s, unlocked: true} : {v: 1, state: s};
+  }
+  function load(data) {
+    for (const c of Object.keys(state)) { delete state[c]; syncVariant(c); }
+    unlocked = !!(data && data.unlocked);
+    const s = data && data.state; if (!s || typeof s !== 'object') return;
+    for (const [c, w] of Object.entries(s)) {
+      if (!w || typeof w !== 'object') continue;
+      for (const [slot0, id] of Object.entries(w)) {
+        const slot = slot0 === 'accessory' ? 'accessory1' : slot0;   // saves from the one-socket era
+        if (typeof id !== 'string' || !E.slots.includes(slot)) continue;
+        const r = why(c, id, slot);
+        if (!r) worn(c)[slot] = id;
+        else if (r === 'not_allowed' && def(id)) I().add(id, 1);   // a piece the wearer may no longer use (Aidan's old iron/steel sword) goes back to the bag instead of vanishing
+      }
+      syncVariant(c);
+    }
+  }
+  // Proposal only: convert legacy starter identity without modifying the source save or its schema.
+  function migrateStarterSword(saved) {
+    const out = JSON.parse(JSON.stringify(saved));
+    const gear = out.inventory && out.inventory.gear;
+    if (gear && typeof gear === 'object' && !Array.isArray(gear)) {
+      const n = gear.wooden_sword;
+      if (Number.isInteger(n) && n > 0 && n <= 99) {
+        const existing = gear.father_sword === undefined ? 0 : gear.father_sword;
+        if (!Number.isInteger(existing) || existing < 0 || existing + n > 99)
+          throw new Error('Starter sword migration requires manual review: bag overflow/invalid count');
+        gear.father_sword = existing + n;
+        delete gear.wooden_sword;
+      }
+    }
+    const aidan = out.equipment && out.equipment.state && out.equipment.state.aidan;
+    if (aidan && aidan.weapon === 'wooden_sword') aidan.weapon = 'father_sword';
+    return out;
+  }
+  // Story-driven weapon changes (the bag is not involved): the sword breaks / the oath sword is bound. Locked weapons are only set here.
+  function setStoryWeapon(c, id) {
+    const w = worn(c), prev = w.weapon || null; if (prev === id) return {ok: true, same: true};
+    if (id && why(c, id, 'weapon')) return {ok: false, reason: why(c, id, 'weapon')};
+    if (id) w.weapon = id; else delete w.weapon;
+    syncVariant(c); emit({id: c, slot: 'weapon', item: id || null, prev}); return {ok: true, prev};
+  }
+  const isUnlocked = () => unlocked;
+  function unlock() { if (unlocked) return false; unlocked = true; window.dispatchEvent(new CustomEvent('equipment-unlock')); return true; }
+  const reset = () => load(null);
+  window.EquipmentManager = Object.freeze({migrateStarterSword, setStoryWeapon, isUnlocked, unlock, equip, unequip, get, weaponProfile, attackProfiles, owned, bonus, delta, apply, serialize, load, reset, canEquip: (c, id, slot) => why(c, id, slot), def});
+})();
+
+</script>
+<script>
+// js/battle-tactics-candidate.js @ 36a85c6bb3137e1b991e650fd2d89c33d2e649ad
+// TWO gameplay R01: isolated provisional rules, no runtime activation or save migration.
+function createBattleTactics(){
+  'use strict';
+  const rows=['front','back'], attacks=['melee','ranged','magic'], actions=['attack','amplify','weakshot','guard','evade'];
+  const profiles=Object.freeze({
+    attack:Object.freeze({windowMs:110,factor:1.35}),
+    amplify:Object.freeze({windowMs:140,factor:1.30}),
+    weakshot:Object.freeze({windowMs:95,factor:1.45}),
+    guard:Object.freeze({windowMs:125,factor:0.40}),
+    evade:Object.freeze({windowMs:90,factor:0})
+  });
+  const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
+  const finite=(n,label)=>{if(!Number.isFinite(n))throw new TypeError(label);return n};
+  const valid=(n,list,label)=>{if(!list.includes(n))throw new TypeError(label);return n};
+  function roster(active,members,requested={}){
+    if(!Array.isArray(active)||!members||typeof members!=='object'||!requested||typeof requested!=='object')throw new TypeError('roster');
+    if(active.length<1||active.length>4||new Set(active).size!==active.length)throw new RangeError('active size or duplicate');
+    return active.map((id,i)=>{
+      if(typeof id!=='string'||!Object.prototype.hasOwnProperty.call(members,id)||members[id]?.joined!==true)throw new RangeError('unjoined member');
+      const row=Object.prototype.hasOwnProperty.call(requested,id)?valid(requested[id],rows,'row'):(i<2?'front':'back');
+      return Object.freeze({id,row});
+    });
+  }
+  function formationFactor({kind,sourceRow,targetRow,frontAlive}){
+    valid(kind,attacks,'kind');valid(sourceRow,rows,'source row');valid(targetRow,rows,'target row');
+    if(typeof frontAlive!=='boolean')throw new TypeError('frontAlive');
+    if(kind!=='melee')return 1;
+    return (sourceRow==='back'?.75:1)*(targetRow==='back'&&frontAlive?.65:1);
+  }
+  function createWindow({token,actorId,action,opensAt,impactAt,closesAt,profile=profiles[action]}){
+    if(typeof token!=='string'||!token||typeof actorId!=='string'||!actorId)throw new TypeError('identity');
+    valid(action,actions,'action');
+    [opensAt,impactAt,closesAt].forEach(n=>finite(n,'time'));
+    if(opensAt<0||opensAt>impactAt||impactAt>closesAt)throw new RangeError('time order');
+    const w=finite(profile?.windowMs,'window'),f=finite(profile?.factor,'factor');
+    if(w<=0||w>1000||(['guard','evade'].includes(action)?f<0||f>1:f<1||f>3))throw new RangeError('profile');
+    let result=null;
+    function submit(input){
+      if(result)return Object.freeze({accepted:false,reason:'consumed'});
+      if(!input||input.token!==token||input.actorId!==actorId||input.action!==action)return Object.freeze({accepted:false,reason:'identity'});
+      if(!Number.isFinite(input.at)||input.at<opensAt||input.at>closesAt||input.repeat===true)return Object.freeze({accepted:false,reason:'outside_or_repeat'});
+      const errorMs=Math.abs(input.at-impactAt),success=errorMs<=w;
+      result=Object.freeze({accepted:true,success,errorMs,factor:success?f:1,action});
+      return result;
+    }
+    function cancel(){if(!result)result=Object.freeze({accepted:false,success:false,factor:1,reason:'cancelled',action});return result}
+    return Object.freeze({submit,cancel,get result(){return result}});
+  }
+  function resolveDamage({base,formation=1,timing=null,guard=false}){
+    finite(base,'base damage');finite(formation,'formation factor');
+    if(base<0||formation<=0||formation>1||typeof guard!=='boolean')throw new RangeError('damage input');
+    const action=timing?.action;
+    let factor=1;
+    if(timing?.accepted===true&&timing.success===true){
+      valid(action,actions,'timing action');
+      factor=finite(timing.factor,'timing factor');
+      if(['guard','evade'].includes(action)?factor<0||factor>1:factor<1||factor>3)throw new RangeError('timing factor');
+    }
+    // A successful timed defence replaces ordinary guard, never stacks with it.
+    const timedDefence=timing?.accepted===true&&timing.success===true&&['guard','evade'].includes(action);
+    const value=base*formation*factor*(guard&&!timedDefence?.5:1);
+    return value===0?0:Math.max(1,Math.round(value));
+  }
+  function statScale(base,current,reference){
+    [base,current,reference].forEach(n=>finite(n,'stat'));
+    if(base<0||current<0||reference<=0)throw new RangeError('stat scale');
+    return base===0?0:Math.max(1,Math.round(base*clamp(current/reference,.25,4)));
+  }
+  return Object.freeze({profiles,roster,formationFactor,createWindow,resolveDamage,statScale});
+}
+const BattleTacticsCandidate = createBattleTactics();
+if (typeof module !== 'undefined' && module.exports) module.exports = BattleTacticsCandidate;
+else if (typeof window !== 'undefined') window.BattleTacticsCandidate = BattleTacticsCandidate;
+
+</script><script>
+// js/battle-action-input-candidate.js @ 1c3dd955f252f9a303589999b1fae151bf54cdc1
+// GAMEPLAY-R02: isolated action inputs, provisional values; no runtime activation.
+function createBattleActionInput(T){
+  'use strict';
+  const TAU=2*Math.PI, dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const MAGIC=Object.freeze({durationMs:2600,minDurationMs:250,radius:.32,tolerance:.085,minSweep:5.85,maxBacktrack:.55,maxGap:.78,closure:.14,minSamples:12,factor:1.30});
+  const AIM=Object.freeze({durationMs:1500,reopenMs:350,windowMs:95,factor:1.45,minRadius:.10});
+  function identity(token,actorId){if(typeof token!=='string'||!token||typeof actorId!=='string'||!actorId)throw new TypeError('identity');}
+  function number(n,min,max){if(!Number.isFinite(n)||n<min||n>max)throw new RangeError('profile');return n}
+  function magicProfile(p){
+    const x={...MAGIC,...p};
+    number(x.durationMs,500,10000);number(x.minDurationMs,0,x.durationMs);
+    number(x.radius,.15,.40);number(x.tolerance,.025,.14);if(x.tolerance>=x.radius||x.radius+x.tolerance>.5)throw new RangeError('circle corridor');
+    number(x.minSweep,5.5,TAU);number(x.maxBacktrack,0,.9);number(x.maxGap,.2,1);
+    number(x.closure,.04,.22);number(x.minSamples,8,100);number(x.factor,1,3);
+    return Object.freeze(x);
+  }
+  function createMagic({token,actorId,opensAt,profile={}}){
+    identity(token,actorId);number(opensAt,0,Number.MAX_SAFE_INTEGER);
+    const p=magicProfile(profile),closesAt=opensAt+p.durationMs;
+    let result=null,pointer=null,started=false,start=null,last=null,startedAt=0,lastAt=opensAt,count=0,sweep=0,pathAngle=0,invalid=false;
+    function reject(reason){return Object.freeze({accepted:false,reason})}
+    function finish(success,reason){result=Object.freeze({accepted:true,success,action:'amplify',factor:success?p.factor:1,reason});return result}
+    function check(e){
+      if(result)return 'consumed';
+      if(!e||e.token!==token||e.actorId!==actorId||e.action!=='amplify')return 'identity';
+      if(!Number.isFinite(e.at)||e.at<opensAt||e.at<lastAt)return 'time';
+      if(e.at>closesAt){finish(false,'timeout');return 'timeout'}
+      if(!Number.isInteger(e.pointerId)||e.pointerId<0||e.primary===false)return 'pointer';
+      if(!Number.isFinite(e.x)||!Number.isFinite(e.y))return 'coordinates';
+      return null;
+    }
+    function add(e){
+      if(++count>1024){invalid=true;return}
+      const a={x:e.x,y:e.y};
+      if(a.x<0||a.x>1||a.y<0||a.y>1||Math.abs(Math.hypot(a.x-.5,a.y-.5)-p.radius)>p.tolerance)invalid=true;
+      if(last){
+        const old=Math.atan2(last.y-.5,last.x-.5),next=Math.atan2(a.y-.5,a.x-.5);
+        const d=Math.atan2(Math.sin(next-old),Math.cos(next-old));
+        if(Math.abs(d)>p.maxGap)invalid=true;
+        // Reject shortcuts through the circle as well as off-guide sampled points.
+        const mid={x:(a.x+last.x)/2,y:(a.y+last.y)/2};
+        if(Math.abs(Math.hypot(mid.x-.5,mid.y-.5)-p.radius)>p.tolerance)invalid=true;
+        sweep+=d;pathAngle+=Math.abs(d);
+      }else start=a;
+      last=a;lastAt=e.at;
+    }
+    function begin(e){
+      const reason=check(e);if(reason)return reject(reason);
+      if(started)return reject('already_started');
+      started=true;pointer=e.pointerId;startedAt=e.at;add(e);return Object.freeze({accepted:true});
+    }
+    function sample(e){
+      const reason=check(e);if(reason)return reject(reason);
+      if(!started||e.pointerId!==pointer)return reject('pointer');
+      add(e);return Object.freeze({accepted:true,progress:Math.min(1,Math.abs(sweep)/TAU),valid:!invalid});
+    }
+    function end(e){
+      const r=sample(e);if(!r.accepted)return r;
+      const ok=!invalid&&count>=p.minSamples&&e.at-startedAt>=p.minDurationMs&&Math.abs(sweep)>=p.minSweep&&Math.abs(sweep)<=TAU+.45&&pathAngle-Math.abs(sweep)<=p.maxBacktrack&&dist(start,last)<=p.closure;
+      return finish(ok,ok?'perfect':'trace_incomplete');
+    }
+    function expire(at){if(!result&&Number.isFinite(at)&&at>=closesAt)return finish(false,'timeout');return result}
+    function cancel(){if(!result)result=Object.freeze({accepted:false,success:false,action:'amplify',factor:1,reason:'cancelled'});return result}
+    return Object.freeze({begin,sample,end,expire,cancel,closesAt,profile:p,get result(){return result},get progress(){return Math.min(1,Math.abs(sweep)/TAU)}});
+  }
+  function createAim({token,actorId,opensAt,profile={}}){
+    identity(token,actorId);number(opensAt,0,Number.MAX_SAFE_INTEGER);
+    const p=Object.freeze({...AIM,...profile});
+    number(p.durationMs,300,5000);number(p.reopenMs,100,2000);number(p.windowMs,20,Math.min(p.durationMs,p.reopenMs));number(p.minRadius,.04,.4);number(p.factor,1,3);
+    const impactAt=opensAt+p.durationMs,closesAt=impactAt+p.reopenMs;
+    const window=T.createWindow({token,actorId,action:'weakshot',opensAt,impactAt,closesAt,profile:p});
+    function radiusAt(at){
+      number(at,0,Number.MAX_SAFE_INTEGER);
+      const ratio=at<=impactAt?(impactAt-Math.max(opensAt,at))/p.durationMs:Math.min(1,(at-impactAt)/p.reopenMs);
+      return p.minRadius+(1-p.minRadius)*ratio;
+    }
+    function expire(at){if(Number.isFinite(at)&&at>=closesAt&&!window.result)return window.cancel();return window.result}
+    return Object.freeze({radiusAt,submit:window.submit,cancel:window.cancel,expire,impactAt,closesAt,profile:p,get result(){return window.result}});
+  }
+  return Object.freeze({MAGIC,AIM,createMagic,createAim});
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = createBattleActionInput(require('./battle-tactics-candidate.js'));
+else if (typeof window !== 'undefined') window.BattleActionInputCandidate = createBattleActionInput(window.BattleTacticsCandidate);
+
+</script><script>
+// js/battle-rhythm-candidate.js @ abbc894426c0e863c88a768b8101c44c985118d5
+// GAMEPLAY-R03: standalone rhythm-to-buff evaluator; no live activation.
+function createRhythmCandidate(){
+ 'use strict';
+ const DEFAULT=Object.freeze({bpm:112,beats:Object.freeze([0,1,2,3,4,5,6,7]),leadMs:1000,perfectMs:75,goodMs:150,maxFactor:1.5});
+ const check=(v,min,max)=>{if(!Number.isFinite(v)||v<min||v>max)throw RangeError('profile');return v};
+ function create({token,actorId,opensAt,profile={}}){
+  if(typeof token!=='string'||!token||typeof actorId!=='string'||!actorId)throw TypeError('identity');
+  check(opensAt,0,Number.MAX_SAFE_INTEGER/2);
+  const p={...DEFAULT,...profile};
+  check(p.bpm,60,180);check(p.leadMs,400,3000);check(p.perfectMs,25,150);check(p.goodMs,p.perfectMs,220);check(p.maxFactor,1,2);
+  if(!Array.isArray(p.beats)||p.beats.length<1||p.beats.length>32||p.beats.some((b,i)=>!Number.isFinite(b)||b<0||b>32||i>0&&b<=p.beats[i-1]))throw RangeError('beats');
+  const times=Object.freeze(p.beats.map(b=>opensAt+p.leadMs+b*60000/p.bpm));
+  if(times.some((t,i)=>i>0&&t-times[i-1]<=2*p.goodMs))throw RangeError('overlapping windows');
+  const closesAt=times[times.length-1]+p.goodMs;
+  const hits=times.map(()=>null);let result=null,lastAt=opensAt;
+  const reject=reason=>Object.freeze({accepted:false,reason});
+  function advance(at){for(let i=0;i<times.length;i++)if(hits[i]===null&&at>times[i]+p.goodMs)hits[i]='miss'}
+  function finish(reason){
+   if(result)return result;
+   const perfect=hits.filter(x=>x==='perfect').length,good=hits.filter(x=>x==='good').length,score=(perfect+.5*good)/times.length;
+   const cancelled=reason==='cancelled';
+   result=Object.freeze({accepted:!cancelled,action:'rhythm_buff',success:!cancelled&&score>0,perfect,good,miss:times.length-perfect-good,score:cancelled?0:score,factor:cancelled?1:1+(p.maxFactor-1)*score,reason});return result;
+  }
+  function submit(e){
+   if(result)return reject('consumed');
+   if(!e||e.token!==token||e.actorId!==actorId||e.action!=='rhythm_buff')return reject('identity');
+   if(e.repeat===true||e.primary===false)return reject('repeat_or_secondary');
+   if(!Number.isFinite(e.at)||e.at<lastAt||e.at<opensAt)return reject('time');
+   lastAt=e.at;advance(e.at);if(e.at>closesAt){finish('complete');return reject('timeout')}
+   const i=times.findIndex(t=>Math.abs(e.at-t)<=p.goodMs);
+   if(i<0)return reject('offbeat');
+   if(hits[i]!==null)return reject('note_consumed');
+   const errorMs=Math.abs(e.at-times[i]);hits[i]=errorMs<=p.perfectMs?'perfect':'good';
+   if(hits.every(x=>x!==null))finish('complete');
+   return Object.freeze({accepted:true,note:i,grade:hits[i],errorMs});
+  }
+  function expire(at){if(result)return result;if(!Number.isFinite(at)||at<lastAt)return null;lastAt=at;advance(at);return at>closesAt?finish('complete'):null}
+  function cancel(){return finish('cancelled')}
+  return Object.freeze({times,closesAt,submit,expire,cancel,get result(){return result},get grades(){return Object.freeze([...hits])}});
+ }
+ function amplifyBuff(base,result,cap=1){
+  check(base,0,1);check(cap,base,1);
+  if(result?.action!=='rhythm_buff'||result.accepted!==true||!result.success)return base;
+  return Math.min(cap,base*check(result.factor,1,2));
+ }
+ return Object.freeze({DEFAULT,create,amplifyBuff});
+}
+const BattleRhythmCandidate=createRhythmCandidate();
+if(typeof module!=='undefined'&&module.exports)module.exports=BattleRhythmCandidate;
+else if(typeof window!=='undefined')window.BattleRhythmCandidate=BattleRhythmCandidate;
+
+</script><script>
+// js/battle-skill-contract-candidate.js @ a32bf6e2cff0a566d89b0d4619ce7e69a1a3b35f
+// GAMEPLAY-R07: skill contract / round scheduler, isolated; no live activation.
+function createSkillContract(){
+ 'use strict';
+ const entry=(id,lv,name,kind,target,cost,extra={})=>Object.freeze({id,lv,name,kind,target,cost:cost?Object.freeze(cost):null,...extra});
+ const mp=n=>({key:'mp',amount:n}),tp=n=>({key:'tp',amount:n});
+ const catalog=Object.freeze({
+ aidan:Object.freeze([
+ entry('aidan.issen',1,'一閃','melee','enemy_single',tp(30),{legacy:'skill',timing:'attack',power:55}),
+ entry('aidan.windcut',5,'風切り','melee','enemy_single',tp(25),{timing:'attack',effect:'spd_down'}),
+ entry('aidan.parry',9,'受け流し','defence','self',tp(20),{timing:'guard',effect:'physical_guard'}),
+ entry('aidan.double',14,'二連閃','melee','enemy_single',tp(45),{timing:'attack',hits:2})]),
+ fiona:Object.freeze([
+ entry('fiona.heal',1,'ヒール','heal','ally_single',mp(8),{legacy:'heal'}),
+ entry('fiona.prayer',1,'風の祈り','resource','self',mp(6),{legacy:'prayer',rune:28}),
+ entry('fiona.windbloom',1,'風花の舞','magic','enemy_single',mp(8),{legacy:'windbloom',timing:'amplify',element:'wind',magScale:2}),
+ entry('fiona.leafheal',5,'若葉の癒し','heal','ally_all',mp(14)),
+ entry('fiona.windblessing',9,'風の加護','buff','ally_all',mp(10),{effect:'spd_up'}),
+ entry('fiona.forestembrace',14,'森の抱擁','buff','ally_all',mp(18),{effect:'regen'}),
+ entry('fiona.winddance',1,'風の舞','buff','ally_all',mp(10),{legacy:'winddance',learnFlag:'windDance',effect:'eva_up'})]),
+ liam:Object.freeze([
+ entry('liam.quickslash',1,'クイックスラッシュ','melee','enemy_single',null,{timing:'attack'}),
+ entry('liam.steal',5,'スティール','utility','enemy_single',null),
+ entry('liam.treasure',10,'トレジャーセンス','field','none',null)]),
+ morwen:Object.freeze([
+ entry('morwen.shadowbolt',1,'シャドウボルト','magic','enemy_single',null,{timing:'amplify',element:'shadow',resonanceGain:1}),
+ entry('morwen.runeflare',5,'ルーンフレア','magic','enemy_single',null,{timing:'amplify'}),
+ entry('morwen.abyss',10,'深淵共鳴','magic','enemy_single',null,{timing:'amplify',element:'shadow',resonanceRequired:3})]),
+ dwarf:Object.freeze([
+ entry('dwarf.taunt',1,'挑発','buff','self',null,{effect:'taunt'}),
+ entry('dwarf.cover',5,'かばう','defence','ally_other',null,{timing:'guard',effect:'cover'}),
+ entry('dwarf.shieldbash',10,'シールドバッシュ','melee','enemy_single',null,{timing:'attack',effect:'break'})]),
+ dancer:Object.freeze([
+ entry('dancer.inspire',1,'鼓舞の舞','buff','ally_all',null,{timing:'rhythm_buff',effect:'atk_up'}),
+ entry('dancer.windstep',5,'風舞','buff','ally_all',null,{timing:'rhythm_buff',effect:'spd_up'}),
+ entry('dancer.moonstep',10,'月舞','debuff','enemy_all',null,{effect:'mag_down'})])
+ });
+ const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+ const finite=(n,min=0,max=100000)=>Number.isFinite(n)&&n>=min&&n<=max;
+ const basic=Object.freeze({attack:Object.freeze({id:'attack',lv:1,kind:'attack',target:'enemy_single',cost:Object.freeze({key:'tp',amount:0})}),guard:Object.freeze({id:'guard',lv:1,kind:'defence',target:'self',cost:Object.freeze({key:'tp',amount:0})})});
+ const enemySkills=Object.freeze({
+  'enemy.frenzy':entry('enemy.frenzy',1,'狂爪連撃','melee','enemy_single',tp(0),{hits:2}),
+  'enemy.burst':entry('enemy.burst',1,'腐蝕の波動','debuff','enemy_single',tp(0),{effect:'atk_down'})
+ });
+ function list(actor,level,flags={}){
+  if(!own(catalog,actor)||!Number.isInteger(level)||level<1||level>50)return Object.freeze([]);
+  return Object.freeze(catalog[actor].filter(s=>s.lv<=level&&(!s.learnFlag||flags[s.learnFlag]===true)));
+ }
+ function find(actor,id){return own(basic,id)?basic[id]:own(catalog,actor)?catalog[actor].find(s=>s.id===id):own(enemySkills,id)?enemySkills[id]:undefined}
+ // Only proposals with known execution contracts or explicitly enabled by a reviewed adapter can be dispatched.
+ function createRound({generation,round,units,enabledSkills=[],costOverrides={},attackProfiles={},legacyCritical=true}){
+  if(typeof generation!=='string'||!generation||!Number.isInteger(round)||round<1||!Array.isArray(units)||units.length<2||units.length>12||!Array.isArray(enabledSkills))throw RangeError('round');
+  const enabled=new Set(enabledSkills),states=new Map(),queue=new Map();
+  const overrides=new Map();for(const [id,c] of Object.entries(costOverrides)){const s=Object.values(catalog).flat().find(x=>x.id===id);if(!s||s.cost||!['mp','tp'].includes(c?.key)||!Number.isInteger(c.amount)||c.amount<0||c.amount>100)throw RangeError('cost override');overrides.set(id,Object.freeze({...c}))}
+  const profiles=new Map();for(const [id,v] of Object.entries(attackProfiles)){if(!own(catalog,id)||!['attack','weakshot',null].includes(v))throw RangeError('attack profile');profiles.set(id,v)}
+  const costFor=s=>s.cost??overrides.get(s.id);let sealed=false,closed=false,order=[],cursor=0;
+  for(const u of units){
+   if(typeof u?.id!=='string'||!u.id||states.has(u.id)||!['party','enemy'].includes(u.side)||(u.side==='party'&&(!own(catalog,u.id)||u.joined!==true)||u.side==='enemy'&&own(catalog,u.id))||!finite(u.hp)||!finite(u.spd)||!finite(u.mp)||!finite(u.tp,0,100)||!Number.isInteger(u.level)||u.level<1||u.level>50)throw RangeError('unit');
+   states.set(u.id,{...u,flags:{...u.flags}});
+  }
+  if(![...states.values()].some(u=>u.side==='party')||![...states.values()].some(u=>u.side==='enemy'))throw RangeError('sides');
+  const reject=reason=>Object.freeze({accepted:false,reason});
+  function candidates(actor,skill){
+   const live=[...states.values()].filter(u=>u.hp>0),same=live.filter(u=>u.side===actor.side),other=live.filter(u=>u.side!==actor.side);
+   switch(skill.target){case 'self':return [actor.id];case 'ally_other':return same.filter(u=>u.id!==actor.id).map(u=>u.id);case 'ally_single':case 'ally_all':return same.map(u=>u.id);case 'enemy_single':case 'enemy_all':return other.map(u=>u.id);default:return []}
+  }
+  function gate(actor,skill){
+   if(!actor||actor.hp<=0||!skill)return 'actor_or_skill';
+   if(actor.side==='enemy'&&!own(basic,skill.id)&&(!own(enemySkills,skill.id)||!enabled.has(skill.id)||!actor.flags.enemySkills?.includes(skill.id)))return 'enemy_skill';
+   if(skill.lv>actor.level||skill.learnFlag&&actor.flags[skill.learnFlag]!==true)return 'not_learned';
+   if(skill.kind==='field')return 'field_only';
+   if(!own(basic,skill.id)&&(!enabled.has(skill.id)||!costFor(skill)))return 'not_wired';
+   const cost=costFor(skill);if(cost.amount>actor[cost.key])return 'resource';
+   return null;
+  }
+  function submit({token,actorId,skillId,target}={}){
+   if(closed||sealed||token!==generation)return reject('phase_or_token');
+   if(queue.has(actorId))return reject('duplicate');
+   const actor=states.get(actorId),skill=find(actorId,skillId),err=gate(actor,skill);if(err)return reject(err);
+   const ids=candidates(actor,skill);if(!ids.length||skill.target.endsWith('_all')&&target!==undefined||!skill.target.endsWith('_all')&&!ids.includes(target))return reject('target');
+   queue.set(actorId,Object.freeze({actorId,skillId,target}));return Object.freeze({accepted:true});
+  }
+  function seal(){
+   if(closed||sealed)throw Error('phase');sealed=true;
+   order=[...queue.keys()].sort((a,b)=>states.get(b).spd-states.get(a).spd|| (a<b?-1:a>b?1:0));
+   return Object.freeze([...order]);
+  }
+  function update(id,patch){
+   if(closed||!states.has(id)||!patch||Object.keys(patch).some(k=>!['hp','mp','tp'].includes(k)||!finite(patch[k],0,k==='tp'?100:100000)))throw RangeError('update');
+   Object.assign(states.get(id),patch);
+  }
+  function next(token){
+   if(closed||!sealed||token!==generation)return reject('phase_or_token');
+   if(cursor>=order.length)return reject('complete');
+   const id=order[cursor++],a=queue.get(id),actor=states.get(id),skill=find(id,a.skillId);
+   const err=gate(actor,skill);if(err)return reject(err);
+   const ids=candidates(actor,skill),targets=skill.target.endsWith('_all')?ids:ids.includes(a.target)?[a.target]:[];
+   if(!targets.length)return reject('target');
+   const cost=costFor(skill);actor[cost.key]-=cost.amount;
+   const timing=skill.timing??(skill.id==='attack'&&actor.side==='party'?(profiles.has(id)?profiles.get(id):(['aidan','liam','dwarf'].includes(id)?'attack':null)):null);
+   return Object.freeze({accepted:true,actionId:generation+':'+round+':'+id,actorId:id,skillId:skill.id,kind:skill.kind,targets:Object.freeze(targets),cost,timing,critical:legacyCritical&&skill.id==='attack'&&actor.side==='party',effect:skill.effect??null});
+  }
+  function close(){closed=true;}
+  return Object.freeze({submit,seal,next,update,close,read:id=>states.has(id)?Object.freeze({...states.get(id),flags:Object.freeze({...states.get(id).flags})}):null,get remaining(){return order.length-cursor}});
+ }
+ return Object.freeze({catalog,list,find,createRound});
+}
+const BattleSkillContract=createSkillContract();
+if(typeof module!=='undefined'&&module.exports)module.exports=BattleSkillContract;
+else if(typeof window!=='undefined')window.BattleSkillContract=BattleSkillContract;
+
+</script><script>
+// js/battle-effect-candidate.js @ c3aa31ebdfa54be7637321b79bde2741bd2f4464
+// GAMEPLAY-R08: isolated effect execution ledger; trial-only values, no live activation.
+function createEffectEngine(S,R,T,I){
+ 'use strict';
+ const defaults=Object.freeze({
+  'enemy.frenzy':{attackScale:.6,hits:2},'enemy.burst':{status:'atk_down',magnitude:.2,turns:3},
+  'aidan.windcut':{damage:42,status:'spd_down',magnitude:.2,turns:2},
+  'aidan.parry':{status:'physical_guard',magnitude:.5,turns:1},
+  'fiona.heal':{heal:42},'fiona.leafheal':{heal:24},
+  'fiona.windblessing':{status:'spd_up',magnitude:.2,turns:3},
+  'fiona.forestembrace':{status:'regen',magnitude:.1,turns:3},
+  'fiona.winddance':{status:'eva_up',magnitude:.15,turns:3},
+  'morwen.shadowbolt':{magScale:2,resonanceGain:1},
+  'morwen.runeflare':{magScale:2.5,resonanceRequired:1,resonanceSpend:1},
+  'morwen.abyss':{magScale:4,resonanceRequired:3,resonanceSpend:3},
+  'dwarf.taunt':{status:'taunt',magnitude:1,turns:2},
+  'dwarf.cover':{status:'cover',magnitude:1,turns:2},
+  'dwarf.shieldbash':{damage:35,breakLoss:30},
+  'dancer.inspire':{status:'atk_up',magnitude:.2,turns:3},
+  'dancer.windstep':{status:'spd_up',magnitude:.2,turns:3},
+  'dancer.moonstep':{status:'mag_down',magnitude:.2,turns:3},
+  'aidan.issen':{damage:55},'aidan.double':{damage:30,hits:2},
+  'fiona.windbloom':{magScale:2}
+ });
+ for(const v of Object.values(defaults))Object.freeze(v);
+ const valid=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
+ const types=new Set(['atk_up','atk_down','def_up','spd_up','spd_down','mag_up','mag_down','eva_up','regen','taunt','cover','physical_guard']);
+ const reject=reason=>Object.freeze({accepted:false,reason});
+ function create({generation,units,enabledSkills=[],costOverrides={},attackProfiles={},rhythmProfile={},timedActions=false,defenceProfiles={},statDamage=false,advancedRules=false,seed=1,boltMana=false}){
+  if(typeof generation!=='string'||!generation||!Array.isArray(units)||units.filter(u=>u?.side==='party').length>4||units.filter(u=>u?.side==='enemy').length>8)throw RangeError('encounter');
+  enabledSkills=[...enabledSkills];costOverrides=Object.fromEntries(Object.entries(costOverrides).map(([k,v])=>[k,{...v}]));attackProfiles={...attackProfiles};rhythmProfile={...rhythmProfile,...(Array.isArray(rhythmProfile.beats)?{beats:[...rhythmProfile.beats]}:{})};
+  defenceProfiles={...defenceProfiles};for(const [id,v] of Object.entries(defenceProfiles))if(!units.some(u=>u.id===id&&u.side==='party')||!['guard','evade',null].includes(v))throw RangeError('defence profile');
+  R.create({token:'validate',actorId:'dancer',opensAt:0,profile:rhythmProfile});
+  // validate scheduler's structural contract before any actions
+  S.createRound({generation,round:1,units,enabledSkills,costOverrides,attackProfiles});
+  if(!Number.isSafeInteger(seed)||seed<0||seed>4294967295)throw RangeError('seed');
+  let randomState=seed>>>0;const random=()=>{randomState=(Math.imul(randomState,1664525)+1013904223)>>>0;return randomState/4294967296};
+  const states=new Map(),effects=new Map(),allowed=enabledSkills.filter(id=>Object.hasOwn(defaults,id)),events=[];
+  for(const u of units){
+   if(!['front','back'].includes(u.row??'front')||!valid(u.maxHp,1,100000)||!valid(u.hp,0,u.maxHp)||!valid(u.maxMp,0,100000)||!valid(u.mp,0,u.maxMp)||!valid(u.atk,0,100000)||!valid(u.def,0,100000)||!valid(u.mag,0,100000)||!valid(u.maxBreak??0,0,100000)||!valid(u.break??u.maxBreak??0,0,u.maxBreak??0)||!Number.isInteger(u.resonance??0)||!valid(u.resonance??0,0,3))throw RangeError('stats');
+   if(!valid(u.cri??5,0,100)||!valid(u.drain??0,0,1)||u.flags?.enemySkills!==undefined&&(!Array.isArray(u.flags.enemySkills)||u.flags.enemySkills.some(id=>!['enemy.burst','enemy.frenzy'].includes(id))))throw RangeError('combat stats');
+   states.set(u.id,{...u,flags:{...u.flags,enemySkills:Object.freeze([...(u.flags?.enemySkills??[])])},maxBreak:u.maxBreak??0,break:u.break??u.maxBreak??0,resonance:u.resonance??0,broken:advancedRules&&u.side==='enemy'&&(u.maxBreak??0)>0&&(u.break??u.maxBreak)===0});effects.set(u.id,new Map());
+  }
+  let round=0,queue=null,pending=null,phase='idle',closed=false;
+  const get=id=>states.get(id),live=id=>get(id)?.hp>0,fx=id=>effects.get(id);
+  const read=id=>{const u=get(id);return u?Object.freeze({...u,flags:Object.freeze({...u.flags}),effects:Object.freeze([...fx(id).values()].map(x=>Object.freeze({...x})))}):null};
+  function multiplier(id,stat){return [...fx(id).values()].filter(e=>e.type===stat+'_up'||e.type===stat+'_down').reduce((m,e)=>m*(e.type.endsWith('_up')?1+e.magnitude:1-e.magnitude),1)}
+  function begin(){
+   if(closed||phase!=='idle')throw Error('phase');round++;
+   queue=S.createRound({generation,round,units:[...states.values()].map(u=>({...u,spd:u.spd*multiplier(u.id,'spd')})),enabledSkills:allowed,costOverrides,attackProfiles});
+   phase='collect';return round;
+  }
+  function submit(input){if(phase!=='collect')return reject('phase');const s=defaults[input?.skillId],u=get(input?.actorId);if(s?.resonanceRequired&&(!u||u.resonance<s.resonanceRequired))return reject('resonance');return queue.submit(input)}
+  function seal(){if(phase!=='collect')throw Error('phase');phase='execute';return queue.seal()}
+  function next(token,now=0){
+   if(closed||phase!=='execute'||pending||token!==generation)return reject('phase_or_token');
+   if(!valid(now,0,Number.MAX_SAFE_INTEGER/2-60000))return reject('clock');
+   const a=queue.next(token);if(!a.accepted)return a;
+   const d=defaults[a.skillId]??{},u=get(a.actorId);
+   if(advancedRules&&u.broken){u.broken=false;u.break=u.maxBreak;queue.update(u.id,{[a.cost.key]:u[a.cost.key]});events.push(Object.freeze({accepted:false,reason:'break_skip',actorId:u.id}));return Object.freeze({accepted:false,reason:'break_skip',actorId:u.id})}
+   if(d.resonanceRequired&&u.resonance<d.resonanceRequired){queue.update(u.id,{[a.cost.key]:u[a.cost.key]});return reject('resonance')}
+   let rhythm=null;if(a.timing==='rhythm_buff')rhythm=R.create({token:a.actionId,actorId:a.actorId,opensAt:now,profile:rhythmProfile});
+   let input=null,inputActor=a.actorId,mode=timedActions?a.timing:null,impactAt=null,closesAt=null;
+   if(timedActions&&(a.kind==='attack'||a.kind==='melee')&&u.side==='enemy'){
+    inputActor=enemyTarget(u.id,a.targets[0],'melee',true);mode=defenceProfiles[inputActor]??null;
+   }
+   if(mode==='amplify')input=I.createMagic({token:a.actionId,actorId:inputActor,opensAt:now});
+   else if(mode==='weakshot')input=I.createAim({token:a.actionId,actorId:inputActor,opensAt:now});
+   else if(mode==='attack'||((mode==='guard'||mode==='evade')&&u.side==='enemy')){
+    impactAt=now+1000;closesAt=impactAt+400;
+    input=T.createWindow({token:a.actionId,actorId:inputActor,action:mode,opensAt:now,impactAt,closesAt});
+   }
+   if(input){impactAt=input.impactAt??impactAt;closesAt=input.closesAt??closesAt}
+   pending={a,d,rhythm,input,mode,inputActor,closesAt};
+   return Object.freeze({...a,beats:rhythm?.times??null,inputMode:input?mode:rhythm?'rhythm_buff':null,inputActor,impactAt,closesAt:rhythm?.closesAt??closesAt});
+  }
+  function rhythmInput(input){return pending?.rhythm?pending.rhythm.submit(input):reject('no_rhythm')}
+  function actionInput(input,step='submit'){
+   if(!pending?.input||!['submit','begin','sample','end'].includes(step)||typeof pending.input[step]!=='function')return reject('no_input');
+   return pending.input[step](input);
+  }
+  function apply(id,type,magnitude,turns,source){
+   if(!types.has(type)||!valid(magnitude,0,1)||!Number.isInteger(turns)||turns<1)throw Error('effect');
+   fx(id).set(type,{type,magnitude,turns,source,born:round});
+  }
+  function restore(id,amount){const u=get(id);if(u.hp<=0)return 0;const n=Math.min(u.maxHp-u.hp,Math.max(0,Math.round(amount)));u.hp+=n;return n}
+  function enemyTarget(source,target,kind,single){
+   if(!single)return target;
+   const a=get(source),b=get(target);if(a.side!=='enemy'||b.side!=='party')return target;
+   const taunter=[...states.values()].find(u=>u.side===b.side&&u.hp>0&&fx(u.id).has('taunt'));
+   const actual=taunter?.id??target;
+   if(kind==='magic')return actual;
+   const cover=fx(actual).get('cover');return cover&&live(cover.source)?cover.source:actual;
+  }
+  function strike(source,target,base,kind,single,timing=null,timingActor=null,critical=false){
+   const a=get(source),actual=enemyTarget(source,target,kind,single),b=get(actual);
+   if(!live(actual))return {target:actual,damage:0};
+   const form=T.formationFactor({kind,sourceRow:a.row??'front',targetRow:b.row??'front',frontAlive:[...states.values()].some(u=>u.side===b.side&&u.hp>0&&(u.row??'front')==='front')});
+   const guard=fx(actual).get('physical_guard'),factor=kind==='magic'?1:guard?1-guard.magnitude:1;
+   if(advancedRules&&a.side==='enemy'&&kind!=='magic'&&!(timing?.success&&timingActor===actual&&['guard','evade'].includes(timing.action))){const chance=Math.min(.5,fx(actual).get('eva_up')?.magnitude??0);if(chance>0&&random()<chance)return {target:actual,damage:0,evaded:true}}
+   if(guard&&kind!=='magic')fx(actual).delete('physical_guard');
+   const stat=kind==='magic'?'mag':'atk',raw=base*multiplier(source,stat)/multiplier(actual,'def')*(statDamage?Math.min(4,Math.max(.25,10/Math.max(1,b.def))):1);
+   const success=timing?.accepted===true&&timing.success===true;
+   const defence=success&&timingActor===actual&&['guard','evade'].includes(timing.action);
+   const offence=success&&timingActor===source&&['attack','amplify','weakshot'].includes(timing.action);
+   const f=defence?timing.factor:factor*(offence?timing.factor:1);
+   const n=Math.min(b.hp,raw===0||f===0?0:Math.max(1,Math.round(raw*form*f*(critical?1.5:1))));b.hp-=n;
+   const drained=advancedRules&&a.drain>0&&n>0?restore(source,Math.round(n*a.drain)):0;
+   return {target:actual,damage:n,...(critical?{critical:true}:{}),...(drained?{drained}: {})};
+  }
+  function finish(actionId,{skip=false,at}={}){
+   if(closed||phase!=='execute'||!pending||pending.a.actionId!==actionId)return reject('pending');
+   const {a,d,rhythm,input,inputActor,closesAt}=pending,u=get(a.actorId);
+   if(input&&!input.result){if(skip)input.cancel();else if(Number.isFinite(at)&&at>=closesAt){if(input.expire)input.expire(at);else input.cancel()}if(!input.result)return reject('input_pending')}
+   if(rhythm&&!rhythm.result){if(skip)rhythm.cancel();else if(Number.isFinite(at))rhythm.expire(at);if(!rhythm.result)return reject('rhythm_pending')}
+   const targets=a.targets.filter(live);
+   if(!live(u.id)||!targets.length||u[a.cost.key]<a.cost.amount||(d.resonanceRequired&&u.resonance<d.resonanceRequired)){
+    queue.update(u.id,{[a.cost.key]:u[a.cost.key]});pending=null;return reject('invalidated');
+   }
+   // All input validation completed; mutate the encounter-owned ledger once.
+   pending=null;u[a.cost.key]-=a.cost.amount;
+   const out=[],skill=S.find(u.id,a.skillId),kind=a.kind==='magic'?'magic':a.timing==='weakshot'?'ranged':'melee';
+   if(a.skillId==='guard')apply(u.id,'physical_guard',.5,1,u.id);
+   if(d.resonanceSpend)u.resonance-=d.resonanceSpend;
+   for(const id of targets){
+    if(d.heal)out.push({target:id,heal:restore(id,d.heal)});
+    if(d.damage||d.magScale||d.attackScale||a.skillId==='attack'){
+     const base=d.magScale?u.mag*d.magScale:(d.damage!==undefined&&statDamage?T.statScale(d.damage,u.atk,u.id==='aidan'?18:u.id==='dwarf'?17:20):(d.damage??u.atk*(d.attackScale??1)));
+     const critical=advancedRules&&a.critical&&(u.cri??5)>0&&random()<(u.cri??5)/100;
+     for(let i=0;i<(d.hits??1)&&live(id);i++)out.push(strike(u.id,id,base,kind,skill.target==='enemy_single',input?.result,inputActor,critical));
+     const loss=d.breakLoss??(advancedRules&&u.side==='party'&&a.skillId==='attack'?10:0);
+     if(loss&&live(id)&&(!advancedRules||get(id).maxBreak>0&&out.some(x=>x.target===id&&x.damage>0))){const b=get(id),before=b.break;if(!advancedRules||!b.broken){b.break=Math.max(0,b.break-loss);const broken=before>0&&b.break===0;if(advancedRules&&broken&&b.side==='enemy')b.broken=true;out.push({target:id,breakLoss:before-b.break,broken})}}
+    }
+    if(d.status&&live(id)){
+     const mag=rhythm?R.amplifyBuff(d.magnitude,rhythm.result,d.status==='eva_up'?.5:1):d.magnitude;
+     apply(id,d.status,mag,d.turns,u.id);out.push({target:id,status:d.status,magnitude:mag,turns:d.turns});
+    }
+   }
+   if(d.resonanceGain)u.resonance=Math.min(3,u.resonance+d.resonanceGain);
+   if(advancedRules&&u.side==='party'){const gain=a.skillId==='attack'?15:a.skillId==='guard'?10:0;if(gain){const old=u.tp;u.tp=Math.min(100,u.tp+gain);out.push({target:u.id,tpGain:u.tp-old})}if(boltMana&&u.id==='fiona'&&a.skillId==='attack'&&out.some(x=>x.damage>0)){const old=u.mp;u.mp=Math.min(u.maxMp,u.mp+3);out.push({target:u.id,mpGain:u.mp-old})}}
+   for(const v of states.values())queue.update(v.id,{hp:v.hp,mp:v.mp,tp:v.tp});
+   const result=Object.freeze({accepted:true,actionId,events:Object.freeze(out.map(Object.freeze)),rhythm:rhythm?.result??null,timing:input?.result??null});events.push(result);return result;
+  }
+  function end(){
+   if(closed||phase!=='execute'||pending||queue.remaining>0)return reject('phase');
+   const healed=[];
+   for(const [id,map] of effects)for(const [type,e] of map){
+    if(!live(id)){map.delete(type);continue;}
+    if(type==='regen')healed.push({id,heal:restore(id,get(id).maxHp*e.magnitude)});
+    // cast round counts as first round, including regeneration.
+    if(--e.turns<=0)map.delete(type);
+   }
+   queue.close();phase='idle';return Object.freeze({accepted:true,healed:Object.freeze(healed.map(Object.freeze))});
+  }
+  function close(){closed=true;pending?.rhythm?.cancel();pending?.input?.cancel();pending=null;queue?.close();for(const map of effects.values())map.clear();phase='closed'}
+  return Object.freeze({begin,submit,seal,next,rhythmInput,actionInput,finish,end,close,read,multiplier,get phase(){return phase},get round(){return round},history:()=>Object.freeze([...events])});
+ }
+ return Object.freeze({defaults,create});
+}
+if(typeof module!=='undefined'&&module.exports)module.exports=createEffectEngine(require('./battle-skill-contract-candidate.js'),require('./battle-rhythm-candidate.js'),require('./battle-tactics-candidate.js'),require('./battle-action-input-candidate.js'));
+else if(typeof window!=='undefined')window.BattleEffectCandidate=createEffectEngine(window.BattleSkillContract,window.BattleRhythmCandidate,window.BattleTacticsCandidate,window.BattleActionInputCandidate);
+
+</script><script>
+// js/battle-lab-candidate.js @ 667613ce2b886436518dd04b60af4bbf7974836c
+// GAMEPLAY-R11: testable encounter controller, no live game/save access.
+function createBattleLab(E,S){
+ 'use strict';
+ function create({generation,units,enabledSkills=[],costOverrides={},attackProfiles={},defenceProfiles={},advancedRules=false,seed=1,boltMana=false}){
+  const b=E.create({generation,units,enabledSkills:advancedRules?[...enabledSkills,'enemy.frenzy','enemy.burst']:enabledSkills,costOverrides,attackProfiles,defenceProfiles,timedActions:true,statDamage:true,advancedRules,seed,boltMana});
+  enabledSkills=[...enabledSkills];costOverrides=Object.fromEntries(Object.entries(costOverrides).map(([id,c])=>[id,{...c}]));
+  const ids=units.map(u=>u.id),party=units.filter(u=>u.side==='party').map(u=>u.id),enemy=units.filter(u=>u.side==='enemy').map(u=>u.id);
+  const live=list=>list.filter(id=>b.read(id).hp>0);
+  let status='idle',queued=new Set(),action=null,notices=[];
+  const reject=reason=>Object.freeze({accepted:false,reason});
+  const outcome=()=>!live(party).length?'defeat':!live(enemy).length?'victory':null;
+  function terminal(){const o=outcome();if(o){status=o;b.close();action=null;return true}return false}
+  function begin(){if(status!=='idle'||terminal())return reject('phase');b.begin();queued=new Set();status='collect';return {accepted:true}}
+  function options(id){
+   if(status!=='collect'||!live(party).includes(id)||queued.has(id))return [];
+   const u=b.read(id);return [S.find(id,'attack'),S.find(id,'guard'),...S.list(id,u.level,u.flags).filter(s=>enabledSkills.includes(s.id)&&Object.hasOwn(E.defaults,s.id))].filter(Boolean);
+  }
+  function targets(id,skillId){
+   const s=S.find(id,skillId);if(!s)return [];
+   if(s.target==='self')return [id];if(s.target==='ally_other')return live(party).filter(x=>x!==id);
+   if(s.target==='ally_single'||s.target==='ally_all')return live(party);
+   if(s.target==='enemy_single'||s.target==='enemy_all')return live(enemy);return [];
+  }
+  function commandInfo(id){
+   const u=b.read(id);
+   return Object.freeze(options(id).map(s=>{
+    const cost=s.cost??costOverrides[s.id]??null,required=E.defaults[s.id]?.resonanceRequired??0;
+    const reason=!cost?'cost_unset':u[cost.key]<cost.amount?'resource':u.resonance<required?'resonance':!targets(id,s.id).length?'target':null;
+    return Object.freeze({id:s.id,name:s.name??(s.id==='attack'?'攻撃':'防御'),cost:cost?Object.freeze({...cost}):null,required,available:!reason,reason});
+   }));
+  }
+  function choose(actorId,skillId,target){if(status!=='collect'||!party.includes(actorId)||queued.has(actorId)||!options(actorId).some(s=>s.id===skillId))return reject('choice');const r=b.submit({token:generation,actorId,skillId,target});if(r.accepted)queued.add(actorId);return r}
+  function seal(){if(status!=='collect'||live(party).some(id=>!queued.has(id)))return reject('missing_commands');for(const id of live(enemy)){const target=live(party).sort((a,c)=>b.read(a).hp/b.read(a).maxHp-b.read(c).hp/b.read(c).maxHp||(a<c?-1:1))[0];const u=b.read(id),pattern=u.flags?.enemySkills??[];let skillId='attack';if(advancedRules&&pattern.length&&b.round%3===2&&pattern.includes('enemy.burst'))skillId='enemy.burst';else if(advancedRules&&pattern.includes('enemy.frenzy')&&b.round%3===0)skillId='enemy.frenzy';const r=b.submit({token:generation,actorId:id,skillId,target});if(!r.accepted)throw Error('enemy command '+r.reason)}status='execute';return {accepted:true,order:b.seal()}}
+  function advance(now){if(status!=='execute'||action)return reject('phase');if(terminal())return reject(status);for(let i=0;i<=ids.length;i++){const a=b.next(generation,now);if(a.accepted){action=a;return a}if(a.reason==='complete'){const r=b.end();if(!r.accepted)throw Error('end');status='idle';terminal();return reject(status==='idle'?'round_complete':status)}if(a.reason==='break_skip')notices.push(Object.freeze({type:'break_skip',actorId:a.actorId}));if(['phase_or_token','clock'].includes(a.reason))return a}throw Error('scheduler bound')}
+  function finish(opts={}){if(!action)return reject('no_action');const r=b.finish(action.actionId,opts);if(r.accepted||r.reason==='invalidated'){action=null;terminal()}return r}
+  function close(){b.close();action=null;status='closed'}
+  return Object.freeze({begin,options,commandInfo,targets,choose,seal,advance,finish,close,input:(e,step)=>b.actionInput(e,step),rhythm:e=>b.rhythmInput(e),read:b.read,drainNotices:()=>{const out=Object.freeze([...notices]);notices=[];return out},units:()=>ids.map(b.read),get status(){return status},get action(){return action},get round(){return b.round},get unqueued(){return live(party).filter(id=>!queued.has(id))}});
+ }
+ return Object.freeze({create});
+}
+if(typeof module!=='undefined'&&module.exports)module.exports=createBattleLab(require('./battle-effect-candidate.js'),require('./battle-skill-contract-candidate.js'));
+else if(typeof window!=='undefined')window.BattleLabCandidate=createBattleLab(window.BattleEffectCandidate,window.BattleSkillContract);
+
+</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),names={aidan:'エイダン',fiona:'フィオナ',liam:'リアム',dancer:'セレナ',e1:'異常化ゴブリン',e2:'フォレストバット'};
+const modes={attack:'ジャストアタック',amplify:'魔力増幅',weakshot:'ウィークショット',guard:'ジャストガード',evade:'ジャスト回避',rhythm_buff:'リズム入力'};
+const allowed=['aidan.issen','fiona.heal','fiona.windbloom','dancer.inspire','dancer.windstep'];
+let lab=null,action=null,raf=0,seq=0,points=[],pointer=null,beatGrades=new Map(),started=0;
+const canvas=$('input'),ctx=canvas.getContext('2d');
+function log(s){const el=document.createElement('div');el.textContent=s;$('log').append(el);$('log').scrollTop=$('log').scrollHeight}
+function fixture(id,row,base){const st=EquipmentManager.apply(id,base);return {id,side:'party',joined:true,level:5,row,...st,hp:st.maxHp,mp:st.maxMp,tp:60}}
+function releasePointer(){const old=pointer;pointer=null;if(old!==null&&canvas.hasPointerCapture?.(old))canvas.releasePointerCapture(old)}
+function reset(){cancelAnimationFrame(raf);lab?.close();action=null;releasePointer();$('challenge').hidden=true;$('feedback').textContent='';Inventory.reset();EquipmentManager.load({v:1,state:{aidan:{weapon:'oath_sword'},fiona:{weapon:'willow_staff'},liam:{weapon:'scout_bow'},dancer:{weapon:'dance_bells'}}});
+ const units=[fixture('aidan','front',{maxHp:144,maxMp:16,atk:30,def:21,mag:11,spd:20}),fixture('fiona','back',{maxHp:121,maxMp:52,atk:14,def:18,mag:30,spd:19}),fixture('liam','front',{maxHp:132,maxMp:26,atk:24,def:14,mag:12,spd:30}),fixture('dancer','back',{maxHp:116,maxMp:44,atk:15,def:13,mag:23,spd:29}),{id:'e1',side:'enemy',level:5,row:'front',hp:120,maxHp:120,mp:0,maxMp:0,tp:0,atk:22,def:12,mag:0,spd:21,maxBreak:40,flags:{enemySkills:['enemy.burst','enemy.frenzy']}},{id:'e2',side:'enemy',level:5,row:'back',hp:85,maxHp:85,mp:0,maxMp:0,tp:0,atk:25,def:9,mag:0,spd:33,drain:.6}];
+ lab=BattleLabCandidate.create({generation:'lab'+(++seq),units,advancedRules:true,seed:1,enabledSkills:allowed,costOverrides:{'dancer.inspire':{key:'mp',amount:8},'dancer.windstep':{key:'mp',amount:10}},attackProfiles:EquipmentManager.attackProfiles(['aidan','fiona','liam','dancer']),defenceProfiles:{aidan:'guard',fiona:'evade',liam:'evade',dancer:'evade'}});$('log').replaceChildren();log('戦闘開始');begin()}
+function render(){for(const side of ['party','enemy']){$(side).replaceChildren();for(const u of lab.units().filter(u=>u.side===side)){const d=document.createElement('div');d.className='unit';const n=document.createElement('strong');n.textContent=names[u.id]+' '+(u.row==='front'?'前衛':'後衛');const p=document.createElement('progress');p.max=u.maxHp;p.value=u.hp;const t=document.createElement('small');t.textContent='HP '+u.hp+'/'+u.maxHp+' MP '+u.mp+' TP '+u.tp;const f=document.createElement('small');f.textContent=u.effects.map(x=>x.type+' '+x.turns).join(' ')||(u.hp===0?'戦闘不能':'');d.append(n,p,t,f);if(u.maxBreak>0){const k=document.createElement('small');k.textContent=u.broken?'BREAK / 行動不能':'BREAK '+u.break+'/'+u.maxBreak;d.append(k)}$(side).append(d)}}$('state').textContent='ROUND '+lab.round+' / '+({victory:'勝利',defeat:'敗北',collect:'コマンド',execute:'行動中',idle:'次のラウンド',closed:'終了'}[lab.status]||'');$('next').hidden=lab.status!=='idle'}
+function begin(){lab.begin();render();commands()}
+function opt(el,value,label,disabled=false){const o=document.createElement('option');o.value=value;o.textContent=label;o.disabled=disabled;el.append(o)}
+function commands(){const id=lab.unqueued[0];$('command').hidden=!id;if(!id){const r=lab.seal();if(r.accepted){log('行動順：'+r.order.map(x=>names[x]).join(' → '));render();advance()}return}$('actor').textContent=names[id]+'の行動';$('skill').replaceChildren();for(const s of lab.commandInfo(id)){const reason={resource:'不足',resonance:'共鳴不足',cost_unset:'未調整',target:'対象なし'}[s.reason];opt($('skill'),s.id,s.name+(s.cost?.amount?' '+s.cost.key.toUpperCase()+s.cost.amount:'')+(reason?'（'+reason+'）':''),!s.available)}targetList()}
+function targetList(){const id=lab.unqueued[0],s=BattleSkillContract.find(id,$('skill').value);$('target').replaceChildren();if(!s)return;if(s.target.endsWith('_all'))opt($('target'),'','全体');else for(const t of lab.targets(id,s.id))opt($('target'),t,names[t]);$('choose').disabled=!$('target').options.length}
+$('skill').onchange=targetList;$('choose').onclick=()=>{const r=lab.choose(lab.unqueued[0],$('skill').value,$('target').value||undefined);$('feedback').textContent=r.accepted?'':'使用できません：'+r.reason;if(r.accepted)commands()};
+function advance(){if(!lab||lab.status!=='execute'){render();return}const r=lab.advance(performance.now());for(const n of lab.drainNotices())if(n.type==='break_skip')log(names[n.actorId]+'：BREAKで行動不能 / ゲージ復帰');if(!r.accepted){render();$('challenge').hidden=true;return}action=r;if(!r.inputMode){finish({skip:true});return}started=performance.now();points=[];releasePointer();beatGrades=new Map();$('challenge').hidden=false;$('mode').textContent=names[r.inputActor]+'｜'+modes[r.inputMode];canvas.className=r.inputMode==='amplify'?'magic':'';$('tap').hidden=r.inputMode==='amplify';$('feedback').textContent='タイミングを合わせて入力';draw();if(action===r)$(r.inputMode==='amplify'?'skip':'tap').focus({preventScroll:true})}
+function finish(opts){if(!action)return;const result=lab.finish(opts);if(!result.accepted){if(result.reason==='input_pending'||result.reason==='rhythm_pending')return;log(result.reason)}else{log(names[action.actorId]+'：'+action.skillId+' '+result.events.map(e=>names[e.target]+' '+(e.damage!==undefined?(e.evaded?'回避':'−'+e.damage+(e.critical?' 会心':'')+(e.drained?' / 吸血 '+e.drained:'')):e.heal!==undefined?'回復 '+e.heal:e.tpGain!==undefined?'TP +'+e.tpGain:e.mpGain!==undefined?'MP +'+e.mpGain:e.breakLoss!==undefined?'BREAK −'+e.breakLoss:e.status||'')).join(' / '));$('feedback').textContent=result.timing?.success?'成功！':result.rhythm?'リズム '+Math.round(result.rhythm.score*100)+'%':''}action=null;releasePointer();cancelAnimationFrame(raf);$('challenge').hidden=true;render();advance()}
+function event(at=performance.now()){return {token:action.actionId,actorId:action.inputActor,action:action.inputMode,at}}
+function tap(){if(!action||action.inputMode==='amplify')return;const e=event();if(action.inputMode==='rhythm_buff'){const r=lab.rhythm(e);if(r.accepted){beatGrades.set(r.note,r.grade);$('feedback').textContent=r.grade.toUpperCase()}if(beatGrades.size===action.beats.length)finish({at:e.at})}else{const r=lab.input(e);if(r.accepted)finish({at:e.at})}}
+$('tap').onclick=tap;$('skip').onclick=()=>finish({skip:true});$('next').onclick=begin;$('reset').onclick=reset;
+function trace(e,step){if(!action||action.inputMode!=='amplify')return;const rect=canvas.getBoundingClientRect(),p={...event(),pointerId:e.pointerId,primary:e.isPrimary,x:(e.clientX-rect.left)/rect.width,y:(e.clientY-rect.top)/rect.height};const r=lab.input(p,step);if(r.accepted){points.push([p.x*320,p.y*320]);if(step==='end')finish({at:p.at})}}
+canvas.addEventListener('pointerdown',e=>{if(!e.isPrimary||!action||e.button!==0)return;if(action.inputMode==='amplify'){if(pointer!==null)return;pointer=e.pointerId;canvas.setPointerCapture(e.pointerId);trace(e,'begin')}else tap()});canvas.addEventListener('pointermove',e=>{if(pointer===e.pointerId)trace(e,'sample')});canvas.addEventListener('pointerup',e=>{if(pointer===e.pointerId){trace(e,'end');releasePointer()}});canvas.addEventListener('pointercancel',e=>{if(pointer===e.pointerId&&action?.inputMode==='amplify'){releasePointer();finish({skip:true})}});canvas.addEventListener('lostpointercapture',e=>{if(pointer===e.pointerId&&action?.inputMode==='amplify'){pointer=null;finish({skip:true})}});
+function draw(){if(!action)return;const now=performance.now(),a=action;ctx.clearRect(0,0,320,320);ctx.strokeStyle='#e5cb97';ctx.lineWidth=3;ctx.beginPath();if(a.inputMode==='amplify'){ctx.arc(160,160,102.4,0,Math.PI*2);ctx.stroke();ctx.strokeStyle='#9cd7bb';ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke()}else if(a.inputMode==='rhythm_buff'){ctx.moveTo(40,160);ctx.lineTo(280,160);ctx.stroke();ctx.beginPath();ctx.arc(55,160,15,0,Math.PI*2);ctx.stroke();a.beats.forEach((t,i)=>{if(beatGrades.has(i))return;ctx.beginPath();ctx.fillStyle='#b7a8e1';ctx.arc(55+(t-now)*.22,160,10,0,Math.PI*2);ctx.fill()})}else{ctx.arc(160,160,22,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(160,160,22+Math.min(116,Math.abs(a.impactAt-now)*.115),0,Math.PI*2);ctx.stroke()}if(now>=a.closesAt){finish({at:now+1});if(action===a)raf=requestAnimationFrame(draw);return}raf=requestAnimationFrame(draw)}
+function leave(){if(!lab)return;cancelAnimationFrame(raf);lab.close();action=null;releasePointer();$('challenge').hidden=true;$('command').hidden=true;render();log('画面離脱で試験終了')}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)leave()});window.addEventListener('pagehide',leave);reset();
+</script></body></html>

@@ -1,0 +1,38 @@
+'use strict';
+const T = require('../js/battle-tactics-candidate.js');
+function runTests(T){
+  let n=0;const eq=(a,b)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw new Error(JSON.stringify({a,b}));n++};
+  const throws=fn=>{let caught=false;try{fn()}catch(e){caught=true}eq(caught,true)};
+  const members={a:{joined:true},b:{joined:true},c:{joined:true},d:{joined:true},e:{joined:false}};
+  eq(T.roster(['a','b','c','d'],members).map(x=>x.row),['front','front','back','back']);
+  eq(T.roster(['a'],members,{a:'back'})[0].row,'back');
+  throws(()=>T.roster(['a','a'],members));throws(()=>T.roster(['e'],members));throws(()=>T.roster([],members));throws(()=>T.roster(['a','b','c','d','e'],members));throws(()=>T.roster(['a'],members,{a:'side'}));throws(()=>T.roster(['toString'],members));
+  const ff=(kind,sourceRow,targetRow,frontAlive)=>T.formationFactor({kind,sourceRow,targetRow,frontAlive});
+  eq(ff('melee','front','front',true),1);eq(ff('melee','back','front',true),.75);
+  eq(ff('melee','front','back',true),.65);eq(ff('melee','front','back',false),1);
+  eq(ff('magic','back','back',true),1);eq(ff('ranged','back','back',true),1);
+  eq(T.resolveDamage({base:100,formation:ff('melee','back','back',true)}),49);
+  const input=(action,at,extra={})=>({token:'g1:a1',actorId:'a',action,at,...extra});
+  const win=(action,extra={})=>T.createWindow({token:'g1:a1',actorId:'a',action,opensAt:0,impactAt:500,closesAt:1000,...extra});
+  let w=win('attack');
+  eq(w.submit(input('attack',500,{token:'stale'})).accepted,false);
+  eq(w.submit(input('attack',500,{actorId:'b'})).accepted,false);
+  eq(w.submit(input('amplify',500)).accepted,false);
+  eq(w.submit(input('attack',-1)).accepted,false);
+  eq(w.submit(input('attack',500,{repeat:true})).accepted,false);
+  eq(w.submit(input('attack',610)).success,true);
+  eq(w.submit(input('attack',500)).reason,'consumed');
+  eq(T.resolveDamage({base:100,timing:w.result}),135);
+  w=win('attack');eq(w.submit(input('attack',611)).success,false);eq(w.submit(input('attack',500)).accepted,false);
+  eq(T.resolveDamage({base:100,timing:w.result}),100);
+  w=win('amplify');eq(w.submit(input('amplify',360)).success,true);eq(T.resolveDamage({base:100,timing:w.result}),130);
+  w=win('weakshot');eq(w.submit(input('weakshot',500)).success,true);eq(T.resolveDamage({base:100,timing:w.result}),145);
+  w=win('guard');w.submit(input('guard',500));eq(T.resolveDamage({base:100,timing:w.result,guard:true}),40);
+  w=win('evade');w.submit(input('evade',500));eq(T.resolveDamage({base:100,timing:w.result}),0);
+  w=win('guard');w.submit(input('guard',900));eq(T.resolveDamage({base:100,timing:w.result,guard:true}),50);
+  w=win('attack');w.cancel();eq(w.submit(input('attack',500)).accepted,false);
+  throws(()=>win('attack',{opensAt:600}));throws(()=>win('attack',{profile:{windowMs:0,factor:1}}));throws(()=>win('guard',{profile:{windowMs:100,factor:2}}));
+  eq(T.statScale(34,18,18),34);eq(T.statScale(34,21,18),40);eq(T.statScale(34,23,18),43);eq(T.statScale(0,18,18),0);throws(()=>T.statScale(34,18,0));throws(()=>T.resolveDamage({base:NaN}));
+  return n;
+}
+console.log('TWO gameplay R01 assertions PASS: '+runTests(T));

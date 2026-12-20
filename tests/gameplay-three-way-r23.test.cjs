@@ -1,0 +1,5 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{execFileSync}=require('node:child_process'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'..'),manifest=JSON.parse(fs.readFileSync(path.join(root,'docs/qa/gameplay-r23-three-way.json'),'utf8')),api=require('../tools/gameplay/three-way-r23.cjs');
+const files=manifest.files.map(f=>{const out={path:f.path};for(const k of ['base','main','owner']){const b=execFileSync('git',['show',manifest.refs[k]+':'+f.path],{cwd:root,maxBuffer:4*1024*1024});assert.equal(crypto.createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),f[k]);out[k]=b.toString('utf8')}return out});
+const r=api.verify(files);for(let k=0;k<files.length;k++){const a=files[k].main.split('\n'),f=manifest.files[k];for(const h of [...f.edits].reverse()){assert.deepEqual(a.slice(h.start,h.end),h.old);a.splice(h.start,h.end-h.start,...h.lines)}assert.equal(a.join('\n'),r.results[k].text)}console.log('R23 three-way assertions PASS: '+r.n);
