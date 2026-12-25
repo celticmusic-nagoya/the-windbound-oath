@@ -1,0 +1,150 @@
+name: TWO native SFZ qualification NS03
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/audio-native-sfz-ns03.yml'
+permissions:
+  contents: read
+concurrency:
+  group: audio-native-sfz-ns03
+  cancel-in-progress: true
+jobs:
+  qualify:
+    if: github.event.pull_request.number == 747 && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Obtain pinned BSD-2-Clause sfizz source
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ns03"
+          git init "$RUNNER_TEMP/sfizz"
+          git -C "$RUNNER_TEMP/sfizz" remote add origin https://github.com/sfztools/sfizz.git
+          git -C "$RUNNER_TEMP/sfizz" fetch --depth=1 origin 4e70dc0bef53b41f2853ed46e26f5911114c92d0
+          git -C "$RUNNER_TEMP/sfizz" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/sfizz" rev-parse HEAD)" = 4e70dc0bef53b41f2853ed46e26f5911114c92d0
+          test "$(git -C "$RUNNER_TEMP/sfizz" hash-object LICENSE)" = 28b1f2fea63a3d468b3cc0c5baef03fe1eef3304
+          git -C "$RUNNER_TEMP/sfizz" submodule update --init --recursive --depth=1
+          git -C "$RUNNER_TEMP/sfizz" submodule status --recursive > "$RUNNER_TEMP/ns03/submodules.txt"
+          cp "$RUNNER_TEMP/sfizz/LICENSE" "$RUNNER_TEMP/ns03/engine-license.txt"
+          git -C "$RUNNER_TEMP/sfizz" rev-parse HEAD > "$RUNNER_TEMP/ns03/engine-revision.txt"
+          cmake --version > "$RUNNER_TEMP/ns03/cmake-version.txt"
+          c++ --version > "$RUNNER_TEMP/ns03/compiler-version.txt"
+      - name: Build native shared engine
+        run: |
+          set -euo pipefail
+          cmake -S "$RUNNER_TEMP/sfizz" -B "$RUNNER_TEMP/sfizz-build" -DCMAKE_BUILD_TYPE=Release -DENABLE_LTO=OFF -DSFIZZ_JACK=OFF -DSFIZZ_RENDER=OFF -DSFIZZ_SHARED=ON -DSFIZZ_TESTS=OFF -DSFIZZ_USE_SNDFILE=OFF 2>&1 | tee "$RUNNER_TEMP/ns03/configure.log"
+          cmake --build "$RUNNER_TEMP/sfizz-build" --target sfizz_shared --parallel 3 2>&1 | tee "$RUNNER_TEMP/ns03/build.log"
+          lib="$(find "$RUNNER_TEMP/sfizz-build" -type f -name 'libsfizz.so*' | head -n 1)"
+          test -n "$lib"
+          sha256sum "$lib" > "$RUNNER_TEMP/ns03/engine-sha256.txt"
+          ldd "$lib" > "$RUNNER_TEMP/ns03/engine-dependencies.txt"
+          echo "NS03_LIB=$lib" >> "$GITHUB_ENV"
+      - name: Checkout exact already qualified public acquisition scripts
+        uses: actions/checkout@v4
+        with:
+          ref: 255a532f2d71a6066528c538496a1d2f580d68dc
+          persist-credentials: false
+      - name: Recover exact public CC0 violin bank
+        run: |
+          set -euo pipefail
+          cd tools/audio-production
+          git hash-object stage_public_vsco_solo_violin.py stage_public_vsco_cello.py | tee "$RUNNER_TEMP/ns03/acquisition-script-hashes.txt"
+          test "$(git hash-object stage_public_vsco_solo_violin.py)" = 193d979905d4b4fba618cdd662335315c4caefce
+          test "$(git hash-object stage_public_vsco_cello.py)" = ee8ba6901987315e83df44d49ce5d9d08da4545d
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+          python3 stage_public_vsco_solo_violin.py "$RUNNER_TEMP/violin-bank" > "$RUNNER_TEMP/ns03/transport-log.json"
+          cp "$RUNNER_TEMP/violin-bank/LICENSE" "$RUNNER_TEMP/ns03/source-LICENSE.txt"
+          cp "$RUNNER_TEMP/violin-bank/ATTRIBUTION.txt" "$RUNNER_TEMP/ns03/source-ATTRIBUTION.txt"
+          cp "$RUNNER_TEMP/violin-bank/transport.json" "$RUNNER_TEMP/ns03/transport.json"
+      - name: Native acoustic CC1 comparison
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/ns03"
+          cat > acoustic.py <<'PY'
+          import ctypes as C, math, wave, json, os, hashlib
+          from pathlib import Path
+          from array import array
+          SR=48000; BS=256; N=600; HOLD=480
+          bank=Path(os.environ['RUNNER_TEMP'])/'violin-bank'
+          roots=[(60,'C4',57,62,-13.327934),(64,'E4',63,65,-9.076538),(67,'G4',66,68,-14.212617),(69,'A4',69,70,-8.502717),(72,'C5',71,74,-3.773168),(76,'E5',75,79,-11.999790)]
+          lib=C.CDLL(os.environ['NS03_LIB'])
+          P=C.c_void_p; I=C.c_int; F=C.c_float
+          def bind(name,args,ret=None):
+              f=getattr(lib,'sfizz_'+name); f.argtypes=args; f.restype=ret; return f
+          create=bind('create_synth',[],P); free=bind('free',[P]); load=bind('load_file',[P,C.c_char_p],C.c_bool)
+          rate=bind('set_sample_rate',[P,F]); size=bind('set_samples_per_block',[P,I]); on=bind('send_note_on',[P,I,I,I]); off=bind('send_note_off',[P,I,I,I]); cc=bind('send_cc',[P,I,I,I]); render=bind('render_block',[P,C.POINTER(C.POINTER(F)),I,I])
+          regions=bind('get_num_regions',[P],I)
+          preload=bind('set_preload_size',[P,C.c_uint]); freewheel=bind('enable_freewheeling',[P])
+          def curve(b):
+              if b<100:return 0
+              if b<200:return round((b-100)*127/100)
+              if b<300:return 127
+              if b<400:return round((400-b)*127/100)
+              return 0
+          def config(mode):
+              text='<global> ampeg_attack=0.035 ampeg_release=0.10 amp_veltrack=0 loop_mode=no_loop xf_cccurve=power\n'
+              for root,name,lo,hi,g in roots:
+                  for layer in 'pf':
+                      if mode in ('p','f') and mode!=layer:continue
+                      extra=(' xfout_locc1=0 xfout_hicc1=127' if layer=='p' else ' xfin_locc1=0 xfin_hicc1=127') if mode=='mix' else ''
+                      text+=f'<region> sample=arco/LLVln_ArcoVib_{name}_{layer}.wav lokey={lo} hikey={hi} pitch_keycenter={root} volume={0 if layer=="p" else g}{extra}\n'
+              return text
+          def play(mode):
+              cfg=bank/(mode+'.sfz'); cfg.write_text(config(mode)); Path(mode+'.sfz').write_text(config(mode))
+              s=create(); assert s
+              rate(s,SR); size(s,BS); preload(s,2000000); freewheel(s); assert load(s,os.fsencode(cfg)); assert regions(s)==(12 if mode=='mix' else 6)
+              l=(F*BS)(); r=(F*BS)(); ptrs=(C.POINTER(F)*2)(l,r); data=array('f')
+              try:
+                  for root,*_ in roots:
+                      for b in range(N):
+                          if b==0:cc(s,0,1,0);on(s,0,root,90)
+                          elif b<HOLD and curve(b)!=curve(b-1):cc(s,0,1,curve(b))
+                          if b==HOLD:off(s,0,root,0)
+                          render(s,ptrs,2,BS)
+                          for a,z in zip(l,r):data.extend((a,z))
+              finally:free(s)
+              assert all(math.isfinite(x) for x in data)
+              peak=max(map(abs,data));assert 0<peak<1
+              with wave.open(mode+'.wav','wb') as w:
+                  w.setparams((2,2,SR,0,'NONE','not compressed'))
+                  w.writeframes(array('h',(round(x*32767) for x in data)).tobytes())
+              return data,peak
+          p,pp=play('p');f,fp=play('f');mix,mp=play('mix')
+          def rms(x):return math.sqrt(sum(a*a for a in x)/len(x))
+          def seg(x,k,b,nb=20):return x[2*(k*N+b)*BS:2*(k*N+b+nb)*BS]
+          def rel(x,y):return rms([a-b for a,b in zip(x,y)])/max(rms(y),1e-12)
+          rows=[]
+          for k,(root,name,*_) in enumerate(roots):
+              a=seg(mix,k,50);ap=seg(p,k,50)
+              b=seg(mix,k,250);bf=seg(f,k,250)
+              # Compare actual endpoints to isolated controls; intermediate risk measured separately.
+              e0=rel(a,ap);e1=rel(b,bf)
+              bodyp=rms(seg(p,k,250)); bodyf=rms(bf)
+              dif=20*math.log10(bodyf/bodyp) if min(bodyp,bodyf)>1e-10 else None
+              mid=seg(mix,k,150,10);pm=seg(p,k,150,10);fm=seg(f,k,150,10)
+              expected=math.sqrt((rms(pm)**2+rms(fm)**2)/2)
+              mid_db=20*math.log10(rms(mid)/expected) if min(rms(mid),expected)>1e-10 else None
+              zero_windows={mode:sum(rms(seg(data,k,j,10))<1e-8 for j in range(20,470,10)) for mode,data in [('p',p),('f',f),('mix',mix)]}
+              rows.append(dict(root=root,name=name,p_endpoint_error=e0,f_endpoint_error=e1,endpoint_pass=e0<.05 and e1<.05 and min(rms(ap),rms(bf))>1e-8 and not any(zero_windows.values()),body_f_p_db=dif,midpoint_vs_uncorrelated_db=mid_db,zero_windows=zero_windows))
+          report=dict(engine='sfizz 1.2.3',sample_rate=SR,block_size=BS,frames=len(mix)//2,peaks=dict(p=pp,f=fp,mix=mp),rows=rows,pass_=all(r['endpoint_pass'] for r in rows),scope='public CC0 isolated root-note test, no game score',freewheeling=True,preload_floats=2000000)
+          Path('qa-acoustic.json').write_text(json.dumps(report,indent=2))
+          Path('schedule.json').write_text(json.dumps(dict(roots=[x[0] for x in roots],sample_rate=SR,block_size=BS,blocks_per_note=N,hold_blocks=HOLD,cc1=[curve(b) for b in range(HOLD)],velocity=90),indent=2))
+          print(json.dumps(report,indent=2))
+          files=sorted(p for p in Path('.').iterdir() if p.is_file() and p.name!='manifest.json')
+          Path('manifest.json').write_text(json.dumps([dict(name=p.name,bytes=p.stat().st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest()) for p in files],indent=2))
+          assert report['pass_'], 'endpoint mismatch, preserve evidence'
+          PY
+          python3 acoustic.py
+      - name: Preserve public CC0 diagnostics only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: two-ns03-acoustic-sfz-evidence
+          path: ${{ runner.temp }}/ns03/
+          retention-days: 3
+          if-no-files-found: error

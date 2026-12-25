@@ -1,0 +1,44 @@
+name: TWO VSCO source recovery
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/audio-vsco-source-recovery.yml'
+permissions:
+  contents: read
+concurrency:
+  group: audio-vsco-recovery-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        bank: [orchestra, cello, solo_violin]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify existing acquisition code
+        run: |
+          cd tools/audio-production
+          test "$(git hash-object stage_public_vsco_orchestra.py)" = b9c923b196f160e0edd10d14bdb402afd7d4e98f
+          test "$(git hash-object stage_public_vsco_cello.py)" = ee8ba6901987315e83df44d49ce5d9d08da4545d
+          test "$(git hash-object vsco_orchestra_manifest.txt)" = 509d297e5bd6a99fec6eedf06cc16adc59c6f780
+          test "$(git hash-object stage_public_vsco_solo_violin.py)" = 193d979905d4b4fba618cdd662335315c4caefce
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y ffmpeg
+          fi
+          ffmpeg -version
+      - name: Recover pinned public CC0 source bytes and strict decode
+        env:
+          BANK: ${{ matrix.bank }}
+        run: |
+          python -m py_compile "tools/audio-production/stage_public_vsco_${BANK}.py"
+          python "tools/audio-production/stage_public_vsco_${BANK}.py" "$RUNNER_TEMP/vsco-${BANK}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cc0-vsco-recovery-${{ matrix.bank }}
+          path: ${{ runner.temp }}/vsco-${{ matrix.bank }}/
+          retention-days: 3
+          if-no-files-found: error
