@@ -135,9 +135,9 @@ window.TalkDataCapital = Object.freeze({tables: [
   // ---- ドゥンヴァル砦・酒場「錆びた角笛」 リアム加入イベント
   {npc: 'liam', entries: [
     {id: 'liam_intro', priority: 70, mode: 'once', when: {stage: [15, 99]},
-     lines: [{portraits:[{"char":null},{"char":null},{"char":"aidan","face":"normal","side":"left"},{"char":null},{"char":null},{"char":null},{"char":null}],pages: ['酒場の隅で、赤いバンダナの青年が古びた地図を広げている。', 'リアム「……ん？ 見ない顔だな。その剣、ただの飾りじゃなさそうだ。」', 'エイダン「あなたは？」',
+     lines: [{portraits:[{"char":null},{"char":null},{"char":"aidan","face":"normal","side":"left"},{"char":null},{"char":null},{"char":null},{"char":null}],pages: ['酒場の隅で、赤いバンダナの小柄な少年っぽい青年が古びた地図を広げている。耳の先が、少しだけ尖っている。', 'リアム「……ん？ 見ない顔だな。その剣、ただの飾りじゃなさそうだ。」', 'エイダン「あなたは？」',
                       'リアム「リアム。つい最近まで、王国調査団で遺跡調査員をやってた——今はしがないトレジャーハンターさ。」',
-                      'リアム「調査団の元団員は、王都の門でも顔が利く。連れがいれば、検問も素通りさ。」',
+                      'リアム「調査団の元団員は、王都の門でも顔が利く。連れがいれば、検問も素通りさ。……ああ、見た目で判断するなよ。俺はあんたらより、ずっと長く遺跡を歩いてる。」',
                       'リアム「腰の短めの剣と、背中の弓。道中の面倒ごとなら、これで十分さ。」',
                       'リアム「王都へ戻る連れを探してたんだ。最近の街道は物騒でね。……どうだい、俺を連れていかないか？ 足と目には自信がある。」'],
               choice: {options: [{label: '仲間に誘う', reply: {pages:['リアム「決まりだな！ よろしく頼むぜ、エイダン。」', 'フィオナ「よろしくね、リアムさん。」', '（リアムが仲間に加わった！）'],portraits:[{"char":null},{"char":"fiona","face":"smile","side":"right"},{"char":null}]}, set: {liam_joined: true}, join: 'liam'},
@@ -149,7 +149,7 @@ window.TalkDataCapital = Object.freeze({tables: [
     {id: 'liam_after', priority: 20, mode: 'cycle', when: {flag: 'liam_joined'}, lines: ['リアム「さあ、行こうぜ。」']}]},
   {npc: 'f4_barkeep', entries: [
     {id: 'f4_bk_after', priority: 30, mode: 'cycle', when: {flag: 'liam_joined'}, lines: ['酒場の主人「あの兄ちゃん、やっと連れが見つかったか。道中、気をつけてな。」']},
-    {id: 'f4_bk_a', priority: 10, mode: 'cycle', lines: ['酒場の主人「ようこそ、錆びた角笛へ。……隅の席の兄ちゃんが、ずっと王都行きの連れを探してるよ。話してみちゃどうだい。」']}]},
+    {id: 'f4_bk_a', priority: 10, mode: 'cycle', lines: ['酒場の主人「ようこそ、錆びた角笛へ。……隅の席の坊主が、ずっと王都行きの連れを探してるよ。ああ見えて、腕は立つらしい。話してみちゃどうだい。」']}]},
   {npc: 'f4_patron1', entries: [
     {id: 'f4_p1_a', priority: 10, mode: 'cycle', lines: ['常連の男「砦の兵隊さんは気前がいい。ここで飲む麦酒は、辺境一だぞ。」']}]},
   {npc: 'f4_patron2', entries: [
