@@ -43,7 +43,7 @@ jobs:
           echo "artifact_bytes=$size"
           test "$size" -lt 52428800
       - name: Handoff artifact (1 day)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: two-${{ matrix.lane }}-${{ github.run_id }}
           path: out/result.json
